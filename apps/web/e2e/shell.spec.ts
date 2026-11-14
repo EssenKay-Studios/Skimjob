@@ -53,6 +53,10 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole("navigation", { name: "Game panels" })).toHaveCount(0);
       // One screen: the page itself does not scroll.
       expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+      // design §15.6: the left panel opens on Case; its tabs read Case · Chat · Crew.
+      const side = page.getByRole("group", { name: "Side panel" }).getByRole("button");
+      await expect(side).toHaveText([/^Case/, /^Chat/, /^Crew/]);
+      await expect(side.first()).toHaveAttribute("aria-pressed", "true");
       // The side tabs swap the panel.
       await page.getByRole("button", { name: "Chat" }).click();
       await expect(page.getByText("The crew chat.")).toBeVisible();
@@ -62,6 +66,9 @@ for (const viewport of VIEWPORTS) {
       const bar = await tabs.boundingBox();
       expect(bar!.y + bar!.height).toBeLessThanOrEqual(viewport.height);
       await expect(page.getByRole("button", { name: "Grab coins" })).toBeVisible();
+      // design §15.6: This round first, and no sheet open on entry.
+      await expect(tabs.getByRole("button")).toHaveText([/^This round/, /^Case/, /^Chat/, /^Crew/]);
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
 
       // A tab opens its panel as a sheet that fits the screen, with the focus inside.
       const opener = tabs.getByRole("button", { name: "Case" });

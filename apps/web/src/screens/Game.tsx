@@ -231,9 +231,6 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
     if (bailId) setOpen("round");
   }, [bailId]);
   const panels: readonly ShellPanel[] = [
-    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Seats view={view} presence={channel.presence} offset={offset} /> },
-    { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoard data={caseBoard} people={people} pins={pins} board={board} card={(r) => <RoundCard view={view} send={send} round={r} title={`Round ${r}`} />} /> },
-    { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
     {
       id: "round",
       title: outcome ? "The result" : "This round",
@@ -247,6 +244,9 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
         </div>
       ),
     },
+    { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoard data={caseBoard} people={people} pins={pins} board={board} card={(r) => <RoundCard view={view} send={send} round={r} title={`Round ${r}`} />} /> },
+    { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
+    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Seats view={view} presence={channel.presence} offset={offset} /> },
   ];
   return (
     <MoreInGame.Provider value={() => setRules(true)}>

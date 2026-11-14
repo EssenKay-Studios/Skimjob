@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { settle } from "./setupGame";
+import { openPanel, settle } from "./setupGame";
 
 // M2-5 acceptance (m2-plan): two browsers. The host creates a game, copies the
 // invite link, a guest joins with a nickname, the host adds bots, and start
@@ -59,6 +59,7 @@ test("host creates, copies the invite, guest joins, host adds bots, start lands 
   await expect(guest).toHaveURL(/\/game\//, { timeout: 10_000 });
   // The game screen (M2-6): the HUD, and each player's own seat.
   await expect(host.getByRole("region", { name: "Heist status" })).toBeVisible();
+  await openPanel(guest, "Crew");
   await expect(guest.getByRole("img", { name: "Lucky Lou (you)" })).toBeVisible();
 });
 
