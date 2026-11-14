@@ -15,10 +15,10 @@ import { TopBar } from "./TopBar";
 const Placeholder = ({ children }: { children: ReactNode }) => <p className="meta">{children}</p>;
 
 const PANELS: readonly ShellPanel[] = [
-  { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Placeholder>Seats and who has locked in.</Placeholder> },
+  { id: "round", title: "This round", place: "right", tab: { icon: <Clock /> }, node: <Placeholder>Your move and its preview.</Placeholder> },
   { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoardDemo seed="shell-case" /> },
   { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: 3 }, node: <Placeholder>The crew chat.</Placeholder> },
-  { id: "round", title: "This round", place: "right", tab: { icon: <Clock /> }, node: <Placeholder>Your move and its preview.</Placeholder> },
+  { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Placeholder>Seats and who has locked in.</Placeholder> },
   { id: "pick", title: "Pick a room", place: "sheet", node: <Placeholder>The rooms to choose from.</Placeholder> },
   { id: "grab", title: "Grab and split", place: "sheet", node: <Placeholder>Coins, the duffel and your pocket.</Placeholder> },
 ];
