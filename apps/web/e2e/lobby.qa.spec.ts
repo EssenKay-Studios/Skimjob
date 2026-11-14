@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { settle, DEFAULT_SEED } from "./setupGame";
+import { openPanel, settle, DEFAULT_SEED } from "./setupGame";
 
 // QA (PR #27, M2-5b): lobby flows with two/three browsers. Screens go to
 // /home/claude/pipeline/shots when QA_SHOTS is set (evidence, not assertions).
@@ -241,6 +241,7 @@ test("leave and rejoin; back button and refresh on every route @lobby", async ({
   await hctx.request.post(`/api/games/${g.id}/start`, { data: { seed: DEFAULT_SEED } });
   await expect(guest).toHaveURL(/\/game\//, { timeout: 10_000 });
   await guest.reload();
+  await openPanel(guest, "Crew");
   await expect(guest.getByRole("img", { name: "Lou (you)" })).toBeVisible(); // the game screen's own seat (M2-6)
   await guest.goBack(); // back to the started lobby: bounces to the game again
   await expect(guest).toHaveURL(/\/game\//, { timeout: 10_000 });

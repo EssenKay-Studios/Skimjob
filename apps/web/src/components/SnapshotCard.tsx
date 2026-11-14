@@ -7,7 +7,7 @@
 // each liar drawn again, in a red ring under "really:", in the room they were really in.
 import type { RoomId } from "@skimjob/content";
 import type { AlibiMark, PlayerId } from "@skimjob/engine";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { RoomIcon } from "../art/RoomIcon";
 import { ROOM_WALL } from "../art/rooms";
 import type { BankRoomId } from "../art/bankLayout";
@@ -45,6 +45,7 @@ const MARK_WORD: Record<AlibiMark, string> = { trusted: "Trusted", liar: "Liar" 
 
 export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Round ${snap.round}, as told`, truth }: SnapshotCardProps) {
   const size = useMedia(SHELL_WIDE_QUERY) ? 24 : 22;
+  const headId = useId(); // the Case board and This round can show the same round at once
   const [open, setOpen] = useState<{ target: PlayerId; anchor: HTMLElement } | null>(null);
   const name = (p: PlayerId) => crew.get(p)?.name ?? p;
   const said = new Map(snap.floors.flat().flatMap((r) => r.crooks.flatMap((c) => (c.kind === "says" ? [[c.player, r.id] as const] : []))));
@@ -91,11 +92,11 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
     );
   };
   return (
-    <SketchFrame as="section" seed={`snap-${snap.round}`} radius={14} shadow={0.4} className="snap" aria-labelledby={`snap-h-${snap.round}`}>
+    <SketchFrame as="section" seed={`snap-${snap.round}`} radius={14} shadow={0.4} className="snap" aria-labelledby={headId}>
       <div className="snap__head">
         <div className="snap__title">
           <p className="snap__kicker meta">{truth ? "Every alibi, checked" : "After the alibis"}</p>
-          <h3 id={`snap-h-${snap.round}`} className="hand">
+          <h3 id={headId} className="hand">
             {title}
           </h3>
         </div>

@@ -119,7 +119,7 @@ test.describe("QA #218 the vote window, the Bail prompt and the result card in t
   test("anyone else in the same window: no Bail prompt", async ({ page }) => {
     await open(page, deciding(false), "p2");
     await expect(page.getByRole("region", { name: "The crew is deciding…" })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/Bail/)).toHaveCount(0);
+    await expect(bail(page)).toHaveCount(0);
   });
 
   test("the target after the stash opens: no Bail prompt, the result card instead", async ({ page }) => {
