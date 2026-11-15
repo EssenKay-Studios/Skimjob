@@ -1,5 +1,5 @@
-// The case board (design §15.4): the suspect card, the Players strip (tap a seat
-// for the leads that name them and your private note on them, §15.3), your pins,
+// The case board (design §15.4): the suspect card, the Players strip (avatar +
+// initials chips; tap a seat for the leads that name them and your private note on them, §15.3), your pins,
 // a round picker (one scrolling row that opens on the latest round: its snapshot
 // card and its leads, design §10; or All) and one Leads list, newest first, each
 // lead with its kind's colour, icon and name (#245). It only draws what the adapter
@@ -100,21 +100,16 @@ export function CaseBoard({ data, people, pins, board, card, seed = "case" }: Ca
               <li key={p.id}>
                 <button type="button" className="cb__player" aria-pressed={who === p.id} aria-label={`${p.name}, ${stat.warnings} warnings, ${stat.pins} pins`} onClick={() => setWho(who === p.id ? null : p.id)}>
                   <CrookAvatar name={p.name} look={p.look} tag={p.tag} size={36} bot={p.isBot} />
-                  <span className="cb__pname">{p.name}</span>
-                  {(stat.warnings > 0 || stat.pins > 0) && (
-                    <span className="cb__counts" aria-hidden="true">
-                      {stat.warnings > 0 && (
-                        <span className="cb__warn">
-                          <Warn />
-                          {stat.warnings}
-                        </span>
-                      )}
-                      {stat.pins > 0 && (
-                        <span className="cb__pinct">
-                          <Pin on />
-                          {stat.pins}
-                        </span>
-                      )}
+                  {stat.warnings > 0 && (
+                    <span className="cb__badge cb__warn" aria-hidden="true">
+                      <Warn />
+                      {stat.warnings}
+                    </span>
+                  )}
+                  {stat.pins > 0 && (
+                    <span className="cb__badge cb__pinct" aria-hidden="true">
+                      <Pin on />
+                      {stat.pins}
                     </span>
                   )}
                 </button>
