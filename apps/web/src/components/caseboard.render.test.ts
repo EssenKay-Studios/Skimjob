@@ -96,11 +96,25 @@ describe("the case board shell (design §15.4)", () => {
     }
   });
 
-  it("shows ⚠ and pin counts on a player chip only above zero, and the whole name", () => {
+  it("draws a player chip as avatar + initials, the full name only in its accessible name, ⚠ and pin badges only above zero (design §15.4, #246)", () => {
     const out = html(FIXTURE, pins([]));
+    expect(out).toContain('aria-label="Ben, 1 warnings, 0 pins"');
     expect(out).toContain('aria-label="Cy, 0 warnings, 0 pins"');
-    expect(out.match(/class="cb__counts"/g)).toHaveLength(1); // Ben's ⚠ only
-    expect(out).toContain('<span class="cb__pname">Ben</span>');
+    const chips = [...out.matchAll(/<button type="button" class="cb__player"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!);
+    expect(chips).toHaveLength(2);
+    for (const [i, c] of chips.entries()) {
+      // The avatar (its <title> is hidden by the button's own label) with its two-letter initials badge, then only count badges.
+      const [, avatar, rest] = c.match(/^(<svg class="crook-avatar".*?<\/svg>)(.*)$/)!;
+      expect(avatar).toContain(`>${["Be", "Cy"][i]}</text>`);
+      expect(rest!.replace(/<[^>]+>/g, "")).toMatch(/^\d*$/);
+    }
+    expect(out.match(/class="cb__badge cb__warn"/g)).toHaveLength(1); // Ben's ⚠ only
+    expect(out).not.toContain("cb__pname");
+    const css = readFileSync(new URL("./caseboard.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.cb__player \{[^}]*position: relative;[^}]*min-width: 52px;[^}]*min-height: 52px;/);
+    expect(css).toMatch(/\.cb__player\[aria-pressed="true"\] \{[^}]*background: var\(--clay-l\);/);
+    expect(css).toMatch(/\.cb__badge \{[^}]*position: absolute;[^}]*right: 1px;/);
+    expect(css).toMatch(/\.cb__warn \{\s*top: 1px;/);
   });
 
   it("draws a pinned pin differently from an unpinned one (shape, not colour alone), and tints the Pinned rows", () => {
@@ -165,6 +179,5 @@ describe("the board's place and look (design §15.6, ui-style)", () => {
     expect(css("./CaseBoard.tsx")).toMatch(/holes/);
     const cb = css("./caseboard.css");
     expect(cb).toMatch(/\.cb__players \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
-    expect(cb).not.toMatch(/\.cb__pname \{[^}]*overflow-wrap/);
   });
 });

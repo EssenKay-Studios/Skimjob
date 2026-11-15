@@ -83,7 +83,7 @@
   color: var(--ink);
 }
 
-/* Players: one scrollable row of chips; names whole, an ellipsis only when very long. */
+/* Players: one scrollable row of chips. */
 .cb__players {
   list-style: none;
   margin: 0;
@@ -99,43 +99,45 @@
   flex: none;
   scroll-snap-align: start;
 }
+/* A chip is the avatar with its initials badge (#246); ⚠ stacked top-right, pins bottom-right, inside the
+   chip so the scrolling row never clips them or scrolls vertically. */
 .cb__player {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 10px 4px 6px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 6px 10px 6px 6px;
   border: 1.6px solid var(--ink);
   border-radius: var(--radius-chip);
   background: var(--paper-hi);
   color: var(--ink);
-  font: 400 15px/1.2 var(--font-hand);
-  white-space: nowrap;
   cursor: pointer;
 }
 .cb__player[aria-pressed="true"] {
   background: var(--clay-l);
 }
-.cb__pname {
-  max-width: 11ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cb__counts {
-  display: inline-flex;
-  gap: 6px;
-  font: 600 12px/1 var(--font-ui);
-}
-.cb__warn,
-.cb__pinct {
+.cb__badge {
+  position: absolute;
+  right: 1px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  padding: 0 3px;
+  border: 1.2px solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--paper-hi);
+  font: 600 11px/14px var(--font-ui);
 }
-.cb__warn svg,
-.cb__pinct svg {
-  width: 14px;
-  height: 14px;
+.cb__warn {
+  top: 1px;
+}
+.cb__pinct {
+  bottom: 1px;
+}
+.cb__badge svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* Pinned and Leads: paper cards of dashed rows. */

@@ -71,6 +71,9 @@ for (const viewport of VIEWPORTS) {
     await expect(board.getByRole("button", { name: "Ben, 1 warnings, 1 pins" })).toBeVisible();
     await board.getByRole("button", { name: /^Ben,/ }).click();
     await expect(leads.locator(".cb__title")).toHaveText(["Vault"]);
+    // The full name shows only once tapped: in the filter line and on your note (#246).
+    await expect(leads.locator(".cb__filter")).toContainText("About Ben");
+    await expect(board.getByRole("group", { name: "Your note on Ben" })).toBeVisible();
     await board.getByRole("button", { name: "All leads" }).click();
     await expect(leads.locator(".cb__title")).toHaveCount(4);
 
@@ -108,21 +111,35 @@ test("reduced motion: the pin does not animate @caseboard", async ({ browser }) 
   await ctx.close();
 });
 
-test("the Players strip is one scrolling row of whole names at 360 px @caseboard", async ({ browser }) => {
-  const { ctx, board } = await open(browser, VIEWPORTS[0]!);
-  const chips = board.locator(".cb__player");
-  await expect(chips).toHaveCount(3);
-  const tops = await chips.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  expect(new Set(tops).size, "one row").toBe(1);
-  // Names are whole (no mid-word break, no ellipsis for short names), and zero counts are not drawn.
-  for (const [i, name] of ["Ben", "Cy", "DotB"].entries()) {
-    const n = chips.nth(i).locator(".cb__pname");
-    await expect(n).toHaveText(name);
-    expect(await n.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getClientRects().length === 1)).toBe(true);
-  }
-  await expect(chips.nth(2).locator(".cb__counts")).toHaveCount(0);
-  await ctx.close();
-});
+for (const viewport of VIEWPORTS) {
+  test(`the Players strip is one row of compact avatar + initials chips at ${viewport.width}px, ⚠ on the top-right corner @caseboard`, async ({ browser }) => {
+    const { ctx, board } = await open(browser, viewport);
+    const strip = board.locator(".cb__players");
+    const chips = strip.locator(".cb__player");
+    await expect(chips).toHaveCount(3);
+    const tops = await chips.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size, "one row").toBe(1);
+    // No full names on the strip: each chip is the avatar (its initials badge) plus count badges.
+    for (const [i, tag] of ["Be", "Cy", "Do"].entries()) {
+      await expect(chips.nth(i).locator(".crook-tag__text")).toHaveText(tag);
+      // Outside the avatar only count digits are drawn.
+      expect(await chips.nth(i).evaluate((el) => [...el.children].filter((c) => !c.matches(".crook-avatar")).map((c) => c.textContent).join(""))).toMatch(/^\d*$/);
+    }
+    await expect(chips.nth(2).locator(".cb__badge")).toHaveCount(0);
+    // design §15.4: the ⚠ count sits on the chip's top-right corner, inside the chip.
+    const [chip, warn] = await Promise.all([chips.first().boundingBox(), chips.first().locator(".cb__warn").boundingBox()]);
+    expect(warn!.y - chip!.y).toBeLessThanOrEqual(4);
+    expect(chip!.x + chip!.width - (warn!.x + warn!.width)).toBeLessThanOrEqual(4);
+    expect(warn!.x + warn!.width / 2).toBeGreaterThan(chip!.x + chip!.width / 2);
+    // The strip never scrolls vertically, nor sideways for three chips.
+    expect(await strip.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const b of await chips.all()) {
+      const r = (await b.boundingBox())!;
+      expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
+    }
+    await ctx.close();
+  });
+}
 
 test("a pinned pin looks different from an unpinned one, and the pinned row sits in the Pinned group @caseboard", async ({ browser }) => {
   const { ctx, board } = await open(browser, VIEWPORTS[1]!);
