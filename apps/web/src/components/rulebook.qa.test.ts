@@ -162,3 +162,13 @@ describe("QA: the rulebook's Endings term — design §6.2, §20.5", () => {
     expect(endings(view(config({ ruleset: "learn" })))).toContain("round 6 ends");
   });
 });
+
+describe("the rulebook opens with The game — design §1, §6, §8, §15.6", () => {
+  it("puts the about-and-objective section before Roles, with the game's own honesty line", () => {
+    const h = html(createElement(Rulebook, { view: view(config({ contentOverrides: { honestyLine: 0.5 } })) }));
+    expect(h.indexOf('id="rb-about"')).toBeGreaterThan(-1);
+    expect(h.indexOf('id="rb-about"')).toBeLessThan(h.indexOf('id="rb-roles"'));
+    expect(text(view(config()))).toContain("two-thirds");
+    expect(h).toContain("50%");
+  });
+});

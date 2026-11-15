@@ -2,6 +2,7 @@
 // numbers in the lines match the data, and infoText finds what an InfoTip asks for.
 import { describe, expect, it } from "vitest";
 import {
+  aboutFor,
   BANK_JOB,
   BUST_ROLE_TEXT,
   EVENTS,
@@ -133,5 +134,16 @@ describe("infoText — design §20.5", () => {
     expect(infoText({ kind: "role", id: "muscle" })).toBeUndefined();
     expect(infoText({ kind: "perk", id: "nope" })).toBeUndefined();
     expect(infoText({ kind: "event", id: "nope" })).toBeUndefined();
+  });
+});
+
+describe("aboutFor — design §1, §6, §8, §15.6", () => {
+  it("says what the game is about and how you win and lose, with the job's honesty line", () => {
+    const a = aboutFor({ honestyLine: 2 / 3 });
+    expect(a.about).toContain("robs one bank");
+    expect(a.win).toContain("two-thirds");
+    expect(a.win).toContain("biggest stash");
+    expect(a.lose).toContain("nobody wins");
+    expect(aboutFor({ honestyLine: 0.5 }).win).toContain("50%");
   });
 });
