@@ -32,6 +32,10 @@ const panel = (over: Partial<ChatPanelProps> = {}) =>
       evidence: [],
       drafts: {},
       onDraft: () => {},
+      thread: "crew",
+      opened: [],
+      onThread: () => {},
+      scroll: { current: null },
       ...over,
     }),
   );

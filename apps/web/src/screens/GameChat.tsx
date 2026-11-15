@@ -2,9 +2,9 @@
 // from 1024 px and a bottom sheet below that. Read marks are kept per game in
 // localStorage. design §12.1, ui-style §10, docs/m2-plan.md M2-8
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PlayerView } from "@skimjob/engine";
+import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat";
-import { feedWorthy, markRead, mergeRead, shareableEntries, totalUnread, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
+import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
 import { describeEvent } from "../game/describeEvent";
 import { namesOf, seatsOf } from "../game/hud";
 import type { GameChannel } from "../game/useGame";
@@ -79,12 +79,31 @@ function useLiveEvents(view: PlayerView, offset: number): readonly FeedEvent[] {
   return events;
 }
 
+/**
+ * The open thread, the DMs opened without a message yet (they keep their tab)
+ * and where the open thread is scrolled to (null: following the latest). Held
+ * here, not in the panel, so a laptop side-tab switch comes back to the same
+ * place (#221).
+ */
+export function useChatPlace(): [ThreadId, (t: ThreadId) => void, readonly PlayerId[], React.RefObject<number | null>] {
+  const [thread, setThread] = useState<ThreadId>("crew");
+  const [opened, setOpened] = useState<readonly PlayerId[]>([]);
+  const scroll = useRef<number | null>(null);
+  const onThread = useCallback((t: ThreadId) => {
+    setThread(t);
+    const p = partnerOf(t);
+    if (p) setOpened((xs) => (xs.includes(p) ? xs : [...xs, p]));
+  }, []);
+  return [thread, onThread, opened, scroll];
+}
+
 /** The chat panel for the game shell, and the unread count for its tab (the read marks and the feed live here, so they follow the game while the panel is closed). */
 export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: string; view: PlayerView; channel: GameChannel; dmNotices: boolean }) {
   const [read, onRead] = useChatRead(gameId, view.me.id);
   // Held here, not in the panel: the shell unmounts the panel when its sheet closes or a meeting takes the sheet.
   const [drafts, setDrafts] = useState<ChatDrafts>({});
   const onDraft = useCallback((thread: ThreadId, text: string) => setDrafts((d) => ({ ...d, [thread]: text })), []);
+  const [thread, onThread, opened, scroll] = useChatPlace();
   const events = useLiveEvents(view, channel.offset);
   const me = view.me.id;
   const people = useMemo<ChatPerson[]>(() => seatsOf(view).map((s) => ({ id: s.id, name: s.name, isBot: s.isBot })), [view]);
@@ -109,6 +128,10 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
       dmNotices={dmNotices}
       drafts={drafts}
       onDraft={onDraft}
+      thread={thread}
+      opened={opened}
+      onThread={onThread}
+      scroll={scroll}
       className="shell-chat"
     />
   );

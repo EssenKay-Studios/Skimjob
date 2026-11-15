@@ -154,13 +154,19 @@ export interface ChatPanelProps {
   /** Unsent drafts per thread. Held by the caller, so one survives the panel closing (the phone sheet) and a tab switch. */
   readonly drafts: ChatDrafts;
   readonly onDraft: (thread: ThreadId, text: string) => void;
+  /** The open thread and the DMs opened without a message yet. Held by the caller, so they survive a tab switch. */
+  readonly thread: ThreadId;
+  readonly opened: readonly PlayerId[];
+  readonly onThread: (thread: ThreadId) => void;
+  /** Where the open thread is scrolled to, null while it follows the latest. Held by the caller, so it survives a tab switch. */
+  readonly scroll: React.RefObject<number | null>;
   readonly className?: string;
 }
 
 export type ChatDrafts = Readonly<Partial<Record<ThreadId, string>>>;
 
 export function ChatPanel(props: ChatPanelProps) {
-  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, drafts, onDraft, className } = props;
+  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, drafts, onDraft, thread, opened, onThread, scroll, className } = props;
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const ctx = useMemo(
     () => ({
@@ -171,8 +177,6 @@ export function ChatPanel(props: ChatPanelProps) {
     }),
     [me, byId],
   );
-  const [thread, setThread] = useState<ThreadId>("crew");
-  const [opened, setOpened] = useState<readonly PlayerId[]>([]);
   const [picker, setPicker] = useState<"none" | "dm" | "evidence">("none");
   const partners = dmPartners(chat, me, opened);
   const partner = partnerOf(thread);
@@ -188,20 +192,42 @@ export function ChatPanel(props: ChatPanelProps) {
   const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
   const [newBelow, setNewBelow] = useState(false);
-  const lastThread = useRef<ThreadId | null>(null);
+  // The thread and latest item the feed last showed, and whether it has been placed (it needs a size first).
+  const seen = useRef<{ thread: ThreadId; key: string | undefined } | null>(null);
+  const placed = useRef(false);
   const last = items.at(-1);
   const toEnd = () => {
     const el = feed.current;
     if (el) el.scrollTop = el.scrollHeight;
+    scroll.current = null;
     atBottomRef.current = true;
     setAtBottom(true);
     setNewBelow(false);
   };
+  // Place the feed once it first has a size: on mount on a laptop, once the sheet is up on a phone (it opens after its content mounts).
+  // Back after a tab switch or a closed sheet, the thread is where you left it.
   useLayoutEffect(() => {
-    const jump = lastThread.current !== thread;
-    lastThread.current = thread;
+    const el = feed.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (el.clientHeight === 0) return;
+      ro.disconnect();
+      placed.current = true;
+      if (scroll.current === null) return toEnd();
+      el.scrollTop = scroll.current;
+      atBottomRef.current = false;
+      setAtBottom(false);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => {
+    const was = seen.current;
+    seen.current = { thread, key: last?.key };
+    if (!placed.current || !was || (was.thread === thread && was.key === last?.key)) return; // not placed yet, or nothing new (StrictMode runs this twice)
     const mine = last?.kind === "message" && last.message.from === me;
-    if (jump || atBottomRef.current || mine) toEnd();
+    if (was.thread !== thread || atBottomRef.current || mine) toEnd();
     else if (last) setNewBelow(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.key, thread]);
@@ -209,6 +235,7 @@ export function ChatPanel(props: ChatPanelProps) {
     const el = feed.current;
     if (!el) return;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    scroll.current = bottom ? null : el.scrollTop;
     atBottomRef.current = bottom;
     setAtBottom(bottom);
     if (bottom) setNewBelow(false);
@@ -221,11 +248,10 @@ export function ChatPanel(props: ChatPanelProps) {
   }, [pageVisible, atBottom, latest, thread, onRead]);
 
   const openThread = (t: ThreadId) => {
-    setThread(t);
+    onThread(t);
     setPicker("none");
   };
   const startDm = (p: PlayerId) => {
-    setOpened((xs) => (xs.includes(p) ? xs : [...xs, p]));
     openThread(dmThread(p));
     composer.current?.focus({ preventScroll: true });
   };
