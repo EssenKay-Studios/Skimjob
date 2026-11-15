@@ -171,3 +171,38 @@ describe("the rulebook opens with The game — design §1, §6, §8, §15.6", ()
     expect(h).toContain("two-thirds");
   });
 });
+
+describe("QA #325: The game section — design §1, §6, §8, §15.6", () => {
+  const about = (v: PlayerView) => {
+    const t = text(v);
+    return t.slice(t.indexOf("The game"), t.indexOf("Roles in play"));
+  };
+
+  it("is the rulebook's very first heading, on every ruleset and role list", () => {
+    for (const cfg of [config(), config({ ruleset: "learn" }), config({ eventsEnabled: true })]) {
+      const h = html(createElement(Rulebook, { view: view(cfg) }));
+      expect(h.match(/<h3[^>]*id="([^"]+)"/)?.[1]).toBe("rb-about");
+    }
+  });
+
+  it("says about, win and lose, and points to an Endings entry the Terms really have", () => {
+    const t = text(view(config()));
+    const a = about(view(config()));
+    expect(a).toContain("Steal from your crew — just don");
+    expect(a).toContain("How you win: If at least two-thirds");
+    expect(a).toContain("How the crew loses:");
+    expect(a).toContain("only the Rooftop gets away");
+    expect(a).toContain("see Endings in Terms");
+    // The Endings entry it points to sits after it, under Terms (#255): not repeated here.
+    expect(t.indexOf(TERMS.endings.name, t.indexOf("Terms"))).toBeGreaterThan(t.indexOf("see Endings in Terms"));
+    expect(a).not.toContain(`round ${BANK_JOB.roundCap}`);
+  });
+
+  it("uses the same honesty line as the Honesty term", () => {
+    const t = text(view(config()));
+    expect(BANK_JOB.honestyLine).toBeCloseTo(2 / 3);
+    expect(TERMS.honesty.text).toContain("⅔");
+    expect(about(view(config()))).toContain("two-thirds");
+    expect(t).toContain(TERMS.honesty.text);
+  });
+});
