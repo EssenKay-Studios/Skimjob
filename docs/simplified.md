@@ -241,7 +241,7 @@ Rule changes keep the engine's non-negotiables (`CLAUDE.md`): deterministic, eve
    - **One Leads list, newest first:** each lead combines the facts about one thing in one round (a room, a meeting, the black market, missing coins, Wanted, the round, the crew); tap one to open its facts.
    - **⚠ "doesn't add up" warnings, never verdicts,** each naming the players it points at (design §15.4). The checks are pure functions over your own view, with tests.
    - **Pins: your own evidence board.** Pin a whole lead or one fact inside it, kept across rounds, alongside your trusted / unsure / suspicious tags and notes.
-   - **Players:** a strip of seats with each one's ⚠ count, pins and your tag.
+   - **Players:** a strip of seats, each with its ⚠ count and pin count; tapping one shows the leads that name them and your note on them.
    - **Suspect card:** the most likely liar with a one-line reason, from your pins when you have 2 or more, otherwise from every lead.
    - **Built only from your own `viewFor`:** nothing new is revealed, it's only shown better.
    - **The usability test for S2:** a new player can answer "who might have stolen in round 4?" within about 10 seconds, starting from the Leads list and following one ⚠.
