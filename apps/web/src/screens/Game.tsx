@@ -155,7 +155,7 @@ export function Game({ id }: { id: string }) {
       ) : (
         <>
         <GuidePopup step={guide.step} place={guide.place} onGotIt={guide.gotIt} />
-        {tips.me && <TeachingPopups view={view} player={tips.me.id} tips={tips.me.tips} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
+        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
         <Board
           view={view}
           timers={channel.timers}
