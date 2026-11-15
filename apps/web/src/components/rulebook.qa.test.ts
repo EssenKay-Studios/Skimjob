@@ -142,3 +142,23 @@ describe("QA round 3: the Terms read the game's own alarm numbers — design §2
     for (const f of ["../game/describeEvent.ts", "../game/reveal.ts"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/two-thirds|⅔/);
   });
 });
+
+// QA (PR #314, #255): the Endings term in the rendered rulebook reads the game's own
+// round cap, bust stars and honesty line, and names every ending in design §6.2.
+describe("QA: the rulebook's Endings term — design §6.2, §20.5", () => {
+  const endings = (v: PlayerView) => /The bank empties[^.]*\.[^.]*\./.exec(text(v))?.[0];
+
+  it("at content's numbers it lists the bank, the round cap, the bust and the ⅔ line", () => {
+    const t = endings(view(config()))!;
+    expect(t).toBe(TERMS.endings.text);
+    for (const part of ["bank empties", `round ${BANK_JOB.roundCap} ends`, `Wanted ${BANK_JOB.alarm.bustStars}`, "⅔", "nobody wins", "tied for the biggest stash", "Rooftop"]) expect(t).toContain(part);
+  });
+
+  it("follows overrides and the learn ruleset's round cap, never the defaults", () => {
+    const odd = endings(view(config({ contentOverrides: { roundCap: 9, alarm: { bustStars: 4 } } })))!;
+    expect(odd).toContain("round 9 ends");
+    expect(odd).toContain("Wanted 4");
+    expect(odd).not.toContain(`round ${BANK_JOB.roundCap} ends`);
+    expect(endings(view(config({ ruleset: "learn" })))).toContain("round 6 ends");
+  });
+});
