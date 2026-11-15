@@ -57,10 +57,11 @@ reset() {
   qa_as_review=""; review_as_comment=""; statuses=""
   checks='{"name":"Typecheck","status":"completed","conclusion":"success"},{"name":"CI ok","status":"completed","conclusion":"success"}'
   compare_status=ahead; since_files='["apps/web/src/x.qa.test.ts"]'; prev=""; nofull=
+  pr_by=karthik24iyer; pr_repo=EssenKay-Studios/Skimjob
 }
 write() {
   cat >"$FIX/pr.json" <<J
-{"head":{"sha":"$H","ref":"feat/x","repo":{"full_name":"EssenKay-Studios/Skimjob"}},"draft":$draft,
+{"user":{"login":"$pr_by"},"head":{"sha":"$H","ref":"feat/x","repo":{"full_name":"$pr_repo"}},"draft":$draft,
  "mergeable_state":"$mstate","mergeable":$mable,"state":"$state","merged":$merged}
 J
   jq -n --arg c "$C" --argjson a "$authors" --arg m "feat: x\n\n$body" \
@@ -119,6 +120,8 @@ expect() {
 reset; expect yes "all green, review and QA on head"
 reset; review="VERDICT: APPROVE\nHead: $R"; expect yes "approved older sha, only *.qa.test.ts since"
 reset; review="VERDICT: APPROVE\nHead: $R"; since_files='["apps/web/e2e/notes.qa.spec.ts"]'; expect yes "approved older sha, only *.qa.spec.ts since"
+reset; pr_repo=mallory/Skimjob; expect no "PR from a fork"
+reset; pr_by=mallory; expect no "PR opened by another user"
 reset; review=""; expect no "no reviews"
 reset; review="VERDICT: APPROVE"; expect no "APPROVE without Head line"
 reset; review="VERDICT: APPROVE\nHead: ${H:0:7}"; expect no "APPROVE with short sha"

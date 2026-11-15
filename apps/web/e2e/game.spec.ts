@@ -239,7 +239,8 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   await page.getByRole("button", { name: "Lock it in" }).click();
   await expect(page.getByText("Locked in: Office")).toBeVisible();
 
-  // Claim a role from the role card, any time (owner, 2 Nov): once between meetings.
+  // Claim a role from the role card in Crew (#327), any time (owner, 2 Nov): once between meetings.
+  await openPanel(page, "Crew");
   const card = page.locator(".role-card");
   await card.getByRole("button", { name: "Claim role" }).click();
   await card.getByRole("group", { name: "Role to claim" }).getByRole("button", { name: "Lookout" }).click();

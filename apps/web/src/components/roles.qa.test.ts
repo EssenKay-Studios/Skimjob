@@ -195,7 +195,7 @@ describe("role cards and the rulebook match design §11.1 and §20.2", () => {
 // ---------------------------------------------------------------- use power
 
 describe("the role card's Use power button — design §11.1, §17.2", () => {
-  const card = (role: RoleId) => html(createElement(RoleCardDialog, { view: viewFor(game(config(4), { roles: [role] }), "p0"), open: true, onClose: () => {}, send: async () => ({ ok: true as const }), claim: null }));
+  const card = (role: RoleId) => html(createElement(RoleCardDialog, { view: viewFor(game(config(4), { roles: [role] }), "p0"), open: true, onClose: () => {}, toMove: () => {}, send: async () => ({ ok: true as const }), claim: null }));
 
   it("move powers and Detective/Auditor have it; passive powers (Locksmith, Smooth Talker) have none", () => {
     for (const r of ["lookout", "hacker", "electrician", "priest", "mole", "fixer", "detective", "auditor"]) expect(card(r), r).toContain("Use power");
@@ -214,7 +214,7 @@ describe("the role panel (design §11, §15.6)", () => {
   const view = viewFor(game(config(4), { roles: ["locksmith"] }), "p0");
 
   it("keeps the tip out of the heading: the tip popover must not inherit the h2's font, and the name stays plain", () => {
-    const ui = html(createElement(RoleCard, { view, send: async () => ({ ok: true as const }) }));
+    const ui = html(createElement(RoleCard, { view, send: async () => ({ ok: true as const }), toMove: () => {} }));
     const heading = /<h2 id="role-h"[^>]*>(.*?)<\/h2>/.exec(ui)![1]!;
     expect(heading).not.toContain("infotip");
     expect(heading).not.toContain("About ");

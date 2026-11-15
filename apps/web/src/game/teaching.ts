@@ -1,7 +1,7 @@
 // Which teaching pop-up is due (design §15.6, §20.6): the first lesson, in
 // priority order, that happened in about the last two rounds (or, for the Wanted
 // warning, holds now) and that this player has not seen. Pure over the
-// player's own view; the seen set lives in localStorage per player.
+// player's own view; the seen set lives on the account (a guest's in localStorage).
 import { LESSONS, type LessonId } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { jobOf } from "./hud";
@@ -38,7 +38,7 @@ export function dueLesson(view: PlayerView, seen: ReadonlySet<string>, tips: boo
 /** The lesson on screen: the one already open stays until dismissed, a newer one queues behind it (§20.6); Tips off closes it. */
 export const latch = (current: LessonId | null, due: LessonId | null, tips: boolean): LessonId | null => (tips ? (current ?? due) : null);
 
-/** Where a player's seen lessons are kept. */
+/** Where a guest's seen lessons are kept on this device. */
 export const lessonsKey = (player: string) => `skimjob.lessons.${player}`;
 
 /** The pop-ups already shown, stored under `key`; junk and ids not in `known` are dropped. */

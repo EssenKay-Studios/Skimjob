@@ -109,7 +109,7 @@ function RoleSections() {
         </ul>
       </Section>
       <Section id="role-card" title="Role card" note="design §11, §20.2 · your role card (Role card button), Claim and Use power, Roles in play chips open each role's card">
-        <RoleCard view={game.view} send={game.send} />
+        <RoleCard view={game.view} send={game.send} toMove={() => undefined} />
       </Section>
       <Section id="rolelist" title="Role list" note="host setting: Exact, Possible or Hidden (design §11.3)">
         <div className="g-stack">

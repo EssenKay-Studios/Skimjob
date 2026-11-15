@@ -57,7 +57,9 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
 
     // design §9.5, §11.3: every seat is dealt a role, and a Smooth Talker's skip counts twice, so with Guest 2
     // as the Smooth Talker the 2 ballots for Guest 2 tie the skip's 2 and nothing passes.
+    await openPanel(g2, "Crew"); // the role section (#327)
     const talker = (await g2.locator("#role-h").textContent())?.trim() === "Smooth Talker";
+    await openPanel(g2, "This round");
     // Guest 2 can't make it: seals a skip , then leaves.
     const panel2 = g2.getByRole("region", { name: "Crew meetings" });
     await panel2.getByText("Can't make the meeting?").click();

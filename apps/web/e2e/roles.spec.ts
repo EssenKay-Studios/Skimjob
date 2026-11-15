@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { startGame, settle } from "./setupGame";
+import { isWide, openPanel, startGame, settle } from "./setupGame";
 
 // The role card, "Roles in play" and the "This game" rulebook (design §11, §12,
 // §15.6, §20) on the gallery at the five launch widths and in a real game, the
@@ -81,6 +81,7 @@ test("a real game: the role card, roles in play, Rules, and More in This game fr
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
   await page.goto(`/game/${game.id}`);
+  await openPanel(page, "Crew"); // the role section (#327)
   const panel = page.locator(".role-card");
   await expect(panel).toContainText("only you see this", { timeout: 20_000 });
   await expect(panel).not.toContainText(/token/i);
@@ -137,6 +138,35 @@ test("a real game: the role card, roles in play, Rules, and More in This game fr
   await expect(page.getByRole("dialog", { name: "This game" })).toBeVisible();
 });
 
+test("Crew holds the crew list then the role section; a move power's Use power brings up the move panel (#327) @roles", async ({ page }) => {
+  test.setTimeout(90_000);
+  const game = await startGame(page.request, { bots: 4, sessionLength: "1h" });
+  await page.goto(`/game/${game.id}`);
+  // design §15.6: "This round" keeps the move, not the role section.
+  await openPanel(page, "This round");
+  await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".round .role-card")).toHaveCount(0);
+
+  // Crew: the seats first, then the whole role section (role, power, stash, claim, Role card, Rules, roles in play).
+  await openPanel(page, "Crew");
+  await expect(page.locator(".crew-panel > section")).toHaveClass([/\bcrew\b/, /\brole-card\b/]);
+  const panel = page.locator(".crew-panel .role-card");
+  await expect(panel.locator(".role-card__stash")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Claim role" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Rules", exact: true })).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Roles in play" })).toBeVisible();
+
+  // design §11.1: the seed deals the host a move power, used in the move.
+  await expect(panel.locator("#role-h")).toHaveText(/Electrician/);
+  await panel.getByRole("button", { name: "Role card", exact: true }).click();
+  const card = page.getByRole("dialog").filter({ hasText: "Your role · secret" });
+  await card.getByRole("button", { name: "Use power" }).click();
+  await expect(card).toHaveCount(0);
+  // Phones: the Crew sheet gives way to This round; laptops: This round is always on screen.
+  if (!isWide(page)) await expect(page.locator("dialog.bsheet[open] .bsheet__head h2")).toHaveText("This round");
+  await expect(page.locator("#move-h")).toBeInViewport();
+});
+
 test("a real game shows the round cap, the Wanted stars and the bank count @shop", async ({ page }) => {
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
@@ -145,8 +175,9 @@ test("a real game shows the round cap, the Wanted stars and the bank count @shop
   await expect(page.locator(".hud__kicker")).toContainText(/^Round 1 of 12$/);
   // design §5.4: Wanted is public from the start.
   await expect(page.getByRole("img", { name: /^Wanted \d of 3$/ })).toBeVisible();
-  // design §6.1: the bank starts full, "N/total".
-  await expect(page.locator(".hud__bank .hud__big")).toHaveText(/^(\d+)\/\1$/);
+  // design §6.1: the bank starts full; only the coins left are written in the safe.
+  await expect(page.getByRole("img", { name: /^Bank: \d+ coins left$/ })).toBeVisible();
+  await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
 });
 
 test("lobby: the role list persists, and there is no deck, deal or role picker (design §11.3, §16) @lobby", async ({ page }, info) => {

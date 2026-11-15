@@ -4,6 +4,7 @@
 import { LESSONS, type GuideStep, type LessonId } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { useEffect, useState } from "react";
+import { saveLesson, type Me } from "../api";
 import { dueLesson, heldByMeeting, latch, lessonsKey, loadSeen, saveSeen } from "../game/teaching";
 import { Button } from "./Button";
 import { DialogSheet } from "./MeetingKit";
@@ -65,12 +66,14 @@ export function GuidePopup({ step, place, onGotIt }: { step: GuideStep | null; p
 }
 
 /**
- * Shows the due pop-up for this player, if any; "Got it" (or Esc) marks it seen for good.
+ * Shows the due pop-up for this player, if any; "Got it" (or Esc) marks it seen for good:
+ * on the account, so it follows them to every device, or on this device for a guest.
  * One at a time: the lesson on screen stays until dismissed and a newer one queues behind it,
  * and the sheet steps aside while a meeting's vote window or result card is open (§20.6).
  */
-export function TeachingPopups({ view, player, tips, saving, held, onTipsOff }: { view: PlayerView; player: string; tips: boolean; saving: boolean; held: boolean; onTipsOff: () => void }) {
-  const [seen, setSeen] = useState(() => loadSeen(lessonsKey(player), Object.keys(LESSONS)));
+export function TeachingPopups({ view, me, saving, held, onTipsOff }: { view: PlayerView; me: Me; saving: boolean; held: boolean; onTipsOff: () => void }) {
+  const tips = me.tips;
+  const [seen, setSeen] = useState(() => (me.guest ? loadSeen(lessonsKey(me.id), Object.keys(LESSONS)) : new Set(me.lessons)));
   const [current, setCurrent] = useState<LessonId | null>(null);
   const due = dueLesson(view, seen, tips);
   const latched = latch(current, due, tips);
@@ -80,7 +83,9 @@ export function TeachingPopups({ view, player, tips, saving, held, onTipsOff }: 
     // The dialog's own close event lands here once more after it hides: nothing is showing then.
     if (!lesson) return;
     const next = new Set(seen).add(lesson);
-    saveSeen(lessonsKey(player), next);
+    if (me.guest) saveSeen(lessonsKey(me.id), next);
+    // A failed save shows the pop-up again on the next visit, which is harmless.
+    else saveLesson(lesson).catch(() => {});
     setSeen(next);
     setCurrent(null);
   };

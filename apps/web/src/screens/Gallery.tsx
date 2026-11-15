@@ -30,6 +30,7 @@ import { BANK_JOB } from "@skimjob/content";
 import { AlarmBell, WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { CoinBags } from "../components/CoinBags";
+import { bagCoins, MoneyArt, safeCoins } from "../components/MoneyBag";
 import { Banner, ClockFace, DialogSheet, ProtectedBanner, TallyBars } from "../components/MeetingKit";
 import { navigate } from "../router";
 
@@ -339,12 +340,33 @@ export function Gallery() {
             <Section id="game" title="Game kit" note="M2-6, S4.1, S4.2 · coins and the two bags, alarm bells, Wanted stars">
               <GameKitSamples />
             </Section>
+            <Section id="money-bags" title="Top bar money" note="stash pouch and share duffel draw one coin per coin up to the cap; the safe empties as a share of the starting bank">
+              <MoneySamples />
+            </Section>
             <MarketSection />
           </div>
         </SketchFrame>
       </main>
     </div>
   );
+}
+
+/** The stash, share and bank drawings at a few fill levels (#240). */
+function MoneySamples() {
+  const BANK = 96;
+  const rows = [
+    { kind: "pouch", name: "Stash", values: [0, 3, 8, 12, 27] },
+    { kind: "duffel", name: "Share", values: [0, 4, 9, 12, 18] },
+    { kind: "safe", name: "Bank", values: [BANK, 60, 30, 9, 0] },
+  ] as const;
+  return rows.map(({ kind, name, values }) => (
+    <div key={kind} className="g-row g-row--center">
+      {values.map((v) => (
+        <MoneyArt key={v} kind={kind} value={v} coins={kind === "safe" ? safeCoins(v, BANK) : bagCoins(v)} label={`${name}: ${v} coins`} />
+      ))}
+      <span className="meta">{kind === "safe" ? `${name}: ${values.join(", ")} of ${BANK} left` : `${name}: ${values.join(", ")} (full from the cap)`}</span>
+    </div>
+  ));
 }
 
 /** The game screen's building blocks (M2-6, S4.2), live. */

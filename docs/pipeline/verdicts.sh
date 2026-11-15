@@ -16,7 +16,7 @@
 # S_r..head touches only *.qa.test.ts / *.qa.spec.ts (else a delta re-review is needed); every
 # check-run on the head completed as success/skipped/neutral and `CI ok` succeeded; a `Full suite` run
 # (ci.yml run in full on the branch, started by the runner after QA) succeeded on the head; PR open, not draft,
-# mergeable_state clean; every commit authored by karthik24iyer <karthik24iyer@gmail.com>
+# mergeable_state clean; opened by karthik24iyer from a branch in this repo (not a fork); every commit authored by karthik24iyer <karthik24iyer@gmail.com>
 # and no commit message has a co-authored-by / claude-session / generated-by line.
 # A rebase onto main keeps the verdicts: an APPROVE (or QA PASS) whose sha has the same own changes as the
 # head (the PR's diff against main, hunk line numbers aside; QA test files aside for the review) still counts.
@@ -54,15 +54,15 @@ pages() {
 }
 
 # REST only (gh api), so this runs anywhere gh is logged in, GraphQL or not.
-prq='[.head.sha, (.draft | tostring), (.mergeable_state // "unknown"), .state, (.merged | tostring), (.mergeable | tostring)] | @tsv'
+prq='[.head.sha, (.draft | tostring), (.mergeable_state // "unknown"), .state, (.merged | tostring), (.mergeable | tostring), .user.login, (.head.repo.full_name // "")] | @tsv'
 pr=$(gh api "$A/pulls/$N" --jq "$prq") || fatal "cannot read PR #$N"
-IFS=$'\t' read -r head draft mstate state merged mable <<<"$pr"
+IFS=$'\t' read -r head draft mstate state merged mable prauthor prrepo <<<"$pr"
 [[ $head =~ ^[0-9a-f]{40}$ ]] || fatal "cannot read the head sha of PR #$N"
 # GitHub computes mergeability lazily (mergeable null, state unknown); ask again once.
 if [ "$mable" = null ] && [ "$state" = open ]; then
   sleep 3
   pr=$(gh api "$A/pulls/$N" --jq "$prq") || fatal "cannot read the merge state"
-  IFS=$'\t' read -r head2 draft mstate state merged mable <<<"$pr"
+  IFS=$'\t' read -r head2 draft mstate state merged mable prauthor prrepo <<<"$pr"
   [ "$head2" = "$head" ] || fatal "head moved while reading PR #$N"
 fi
 if [ "$merged" = true ]; then shown=closed/merged; else shown=$state; fi
@@ -70,6 +70,8 @@ echo "PR #$N  state $shown  draft $draft  merge-state $mstate"
 echo "head:   $head"
 [ "$state" = open ] || no "PR is $shown"
 [ "$draft" = false ] || no "PR is a draft"
+[ "$prauthor" = "$AUTHOR_NAME" ] || no "PR opened by $prauthor, not $AUTHOR_NAME"
+[ "$prrepo" = "$REPO" ] || no "PR branch is in ${prrepo:-an unknown repo}, not $REPO"
 [ "$mstate" = clean ] || no "merge state $mstate (want clean)"
 
 # Verdicts count only from karthik24iyer (the repo is public, so anyone can comment).

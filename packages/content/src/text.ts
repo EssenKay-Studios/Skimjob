@@ -141,7 +141,7 @@ export const EVENT_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The glossary for a job's numbers (a game may override them); each line is also the InfoTip wherever its word appears. design §20.5 */
-export const termsFor = ({ alarm, honestyLine }: Pick<JobDef, "alarm" | "honestyLine">) => ({
+export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" | "honestyLine" | "roundCap">) => ({
   duffel: { name: "Duffel", text: "The crew bag. Split equally every round." },
   share: { name: "Share", text: "Your equal cut of every split so far." },
   pocket: { name: "Pocket", text: "Coins you skimmed. Yours alone." },
@@ -153,7 +153,19 @@ export const termsFor = ({ alarm, honestyLine }: Pick<JobDef, "alarm" | "honesty
   raid: { name: "Raid", text: `The ${ordinal(alarm.bulbs)} bulb lights: grabs there are seized.` },
   bust: { name: "Bust", text: `Wanted ${alarm.bustStars}. Only the Rooftop gets away.` },
   honesty: { name: "Honesty", text: `Coins that reached the duffel ÷ coins taken. Line: ${lineText(honestyLine)}.` },
+  endings: {
+    name: "Endings",
+    text: `The bank empties or round ${roundCap} ends: under ${lineText(honestyLine)} honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted ${alarm.bustStars}) ends it at once: only the Rooftop gets away, and the biggest stash there wins.`,
+  },
 }) as const satisfies Record<string, InfoText>;
+
+/** The rulebook's opening: what the game is about and how you win or lose (the honesty line may be overridden). design §1, §6, §8, §15.6 */
+export const aboutFor = ({ honestyLine }: Pick<JobDef, "honestyLine">) => ({
+  title: "The game",
+  about: "Your crew robs one bank together. Every round, each of you secretly picks a room, grabs coins and drops each one in the crew duffel or your own pocket. Steal from your crew — just don't sink the job.",
+  win: `If at least ${lineWords(honestyLine)} of the coins taken reached the duffel, the biggest stash wins (everyone tied for it, or the whole crew if all stashes are equal). When it ends: see Endings in Terms.`,
+  lose: "The crew loses two ways: pocket too much and the heist fails, so nobody wins; or get busted, and only the Rooftop gets away.",
+}) as const;
 
 /** The glossary at content's own numbers. */
 export const TERMS = termsFor(BANK_JOB);

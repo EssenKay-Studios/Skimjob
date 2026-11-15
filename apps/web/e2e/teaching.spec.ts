@@ -129,8 +129,39 @@ test("with Tips on a lesson opens in a live game, Got it keeps it away after a r
   await resolved(page);
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible(); // /api/me has answered
   await expect(page.getByRole("dialog", { name: title, exact: true })).toHaveCount(0);
-  const me = (await (await page.request.get("/api/me")).json()).user as { id: string };
+  // A guest's seen lessons stay on this device, not on the server (#257).
+  const me = (await (await page.request.get("/api/me")).json()).user as { id: string; guest: boolean; lessons: string[] };
+  expect(me).toMatchObject({ guest: true, lessons: [] });
   expect(await page.evaluate((k) => localStorage.getItem(k), `skimjob.lessons.${me.id}`)).toContain(id);
+});
+
+test("an account's Got it is saved on the account and holds on another device @teaching", async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  // e2e players are guests: the page is told this same user is an account, so it keeps lessons on the server (#257).
+  const asAccount = (p: Page) =>
+    p.route("**/api/me", async (r) => {
+      const res = await r.fetch();
+      const body = (await res.json()) as { user: object };
+      await r.fulfill({ response: res, json: { ...body, user: { ...body.user, guest: false } } });
+    });
+  await asAccount(page);
+  await playRound1(page, { tips: true });
+  const dialog = lessonDialog(page);
+  await showsAfterCards(page, dialog, 120_000);
+  const title = (await dialog.getByRole("heading").textContent())!;
+  const id = Object.entries(LESSONS).find(([, l]) => l.title === title)![0];
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect.poll(async () => (await (await page.request.get("/api/me")).json()).user.lessons).toContain(id);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("skimjob.lessons.")))).toEqual([]);
+  // Device B: the same sign-in in a fresh browser with nothing stored on it.
+  const deviceB = await browser.newContext({ storageState: { cookies: await page.context().cookies(), origins: [] } });
+  const other = await deviceB.newPage();
+  await asAccount(other);
+  await other.goto(page.url());
+  await resolved(other);
+  await expect(other.getByRole("button", { name: "Menu" })).toBeVisible(); // /api/me has answered
+  await expect(other.getByRole("dialog", { name: title, exact: true })).toHaveCount(0);
+  await deviceB.close();
 });
 
 test("with Tips off no lesson opens once round 1 has resolved @teaching", async ({ page }) => {

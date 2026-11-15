@@ -97,7 +97,7 @@ describe("QA: the Bail chip's InfoTip — design §12, §15.6", () => {
   it("is a native button with an accessible name, reachable by Tab (no tabindex=-1)", () => {
     const v = view(config(), ["lookout", "mole", "hacker", "detective", "priest"]);
     const withBail = { ...v, me: { ...v.me, roleState: { ...v.me.roleState, bail: true } } } as PlayerView;
-    const h = html(createElement(RoleCard, { view: withBail, send: async () => ({ ok: true }) as never }));
+    const h = html(createElement(RoleCard, { view: withBail, send: async () => ({ ok: true }) as never, toMove: () => {} }));
     const perks = h.slice(h.indexOf('aria-label="Your perks"'));
     expect(perks).toMatch(/<button[^>]*aria-label="About Bail"/);
     expect(perks.match(/<button[^>]*aria-label="About Bail"[^>]*>/)![0]).not.toContain('tabindex="-1"');
@@ -140,5 +140,69 @@ describe("QA round 3: the Terms read the game's own alarm numbers — design §2
 
   it("the sunk-by-theft lines say two-thirds through lineWords, and no literal is left in describeEvent or reveal", () => {
     for (const f of ["../game/describeEvent.ts", "../game/reveal.ts"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/two-thirds|⅔/);
+  });
+});
+
+// QA (PR #314, #255): the Endings term in the rendered rulebook reads the game's own
+// round cap, bust stars and honesty line, and names every ending in design §6.2.
+describe("QA: the rulebook's Endings term — design §6.2, §20.5", () => {
+  const endings = (v: PlayerView) => /The bank empties[^.]*\.[^.]*\./.exec(text(v))?.[0];
+
+  it("at content's numbers it lists the bank, the round cap, the bust and the ⅔ line", () => {
+    const t = endings(view(config()))!;
+    expect(t).toBe(TERMS.endings.text);
+    for (const part of ["bank empties", `round ${BANK_JOB.roundCap} ends`, `Wanted ${BANK_JOB.alarm.bustStars}`, "⅔", "nobody wins", "tied for the biggest stash", "Rooftop"]) expect(t).toContain(part);
+  });
+
+  it("follows overrides and the learn ruleset's round cap, never the defaults", () => {
+    const odd = endings(view(config({ contentOverrides: { roundCap: 9, alarm: { bustStars: 4 } } })))!;
+    expect(odd).toContain("round 9 ends");
+    expect(odd).toContain("Wanted 4");
+    expect(odd).not.toContain(`round ${BANK_JOB.roundCap} ends`);
+    expect(endings(view(config({ ruleset: "learn" })))).toContain("round 6 ends");
+  });
+});
+
+describe("the rulebook opens with The game — design §1, §6, §8, §15.6", () => {
+  it("puts the about-and-objective section before Roles, with the job's honesty line", () => {
+    const h = html(createElement(Rulebook, { view: view(config()) }));
+    expect(h.indexOf('id="rb-about"')).toBeGreaterThan(-1);
+    expect(h.indexOf('id="rb-about"')).toBeLessThan(h.indexOf('id="rb-roles"'));
+    expect(h).toContain("two-thirds");
+  });
+});
+
+describe("QA #325: The game section — design §1, §6, §8, §15.6", () => {
+  const about = (v: PlayerView) => {
+    const t = text(v);
+    return t.slice(t.indexOf("The game"), t.indexOf("Roles in play"));
+  };
+
+  it("is the rulebook's very first heading, on every ruleset and role list", () => {
+    for (const cfg of [config(), config({ ruleset: "learn" }), config({ eventsEnabled: true })]) {
+      const h = html(createElement(Rulebook, { view: view(cfg) }));
+      expect(h.match(/<h3[^>]*id="([^"]+)"/)?.[1]).toBe("rb-about");
+    }
+  });
+
+  it("says about, win and lose, and points to an Endings entry the Terms really have", () => {
+    const t = text(view(config()));
+    const a = about(view(config()));
+    expect(a).toContain("Steal from your crew — just don");
+    expect(a).toContain("How you win: If at least two-thirds");
+    expect(a).toContain("How the crew loses:");
+    expect(a).toContain("only the Rooftop gets away");
+    expect(a).toContain("see Endings in Terms");
+    // The Endings entry it points to sits after it, under Terms (#255): not repeated here.
+    expect(t.indexOf(TERMS.endings.name, t.indexOf("Terms"))).toBeGreaterThan(t.indexOf("see Endings in Terms"));
+    expect(a).not.toContain(`round ${BANK_JOB.roundCap}`);
+  });
+
+  it("uses the same honesty line as the Honesty term", () => {
+    const t = text(view(config()));
+    expect(BANK_JOB.honestyLine).toBeCloseTo(2 / 3);
+    expect(TERMS.honesty.text).toContain("⅔");
+    expect(about(view(config()))).toContain("two-thirds");
+    expect(t).toContain(TERMS.honesty.text);
   });
 });

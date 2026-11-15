@@ -2,6 +2,7 @@
 // numbers in the lines match the data, and infoText finds what an InfoTip asks for.
 import { describe, expect, it } from "vitest";
 import {
+  aboutFor,
   BANK_JOB,
   BUST_ROLE_TEXT,
   EVENTS,
@@ -75,15 +76,23 @@ describe("the numbers in the §20.5 lines come from the data", () => {
     expect(TERMS.wanted.text).toBe(`One star per raid. Three is a bust.`);
     expect(TERMS.honesty.text).toContain(`Line: ${lineText(BANK_JOB.honestyLine)}.`);
   });
+
+  // design §6.2, §5.5, §8.1: every ending with its outcome — bank empty, round cap, bust, the honesty line, and the tie for the biggest stash.
+  it("Endings lists every way the heist ends and who wins", () => {
+    expect(TERMS.endings.text).toBe(
+      `The bank empties or round ${BANK_JOB.roundCap} ends: under ⅔ honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted ${BANK_JOB.alarm.bustStars}) ends it at once: only the Rooftop gets away, and the biggest stash there wins.`,
+    );
+  });
 });
 
 describe("a game's own numbers in the glossary — design §20.5", () => {
   it("termsFor reads the job it is given; TERMS is content's own", () => {
-    const odd = termsFor({ alarm: { bulbs: 5, tapedRounds: 2, bustStars: 4 }, honestyLine: 0.7 });
+    const odd = termsFor({ alarm: { bulbs: 5, tapedRounds: 2, bustStars: 4 }, honestyLine: 0.7, roundCap: 8 });
     expect(odd.raid.text).toBe("The 5th bulb lights: grabs there are seized.");
     expect(odd.wanted.text).toBe("One star per raid. Four is a bust.");
     expect(odd.bust.text).toBe("Wanted 4. Only the Rooftop gets away.");
     expect(odd.honesty.text).toContain("Line: 70%.");
+    expect(odd.endings.text).toBe("The bank empties or round 8 ends: under 70% honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted 4) ends it at once: only the Rooftop gets away, and the biggest stash there wins.");
     expect(TERMS).toEqual(termsFor(BANK_JOB));
   });
 
@@ -125,5 +134,16 @@ describe("infoText — design §20.5", () => {
     expect(infoText({ kind: "role", id: "muscle" })).toBeUndefined();
     expect(infoText({ kind: "perk", id: "nope" })).toBeUndefined();
     expect(infoText({ kind: "event", id: "nope" })).toBeUndefined();
+  });
+});
+
+describe("aboutFor — design §1, §6, §8, §15.6", () => {
+  it("says what the game is about and how you win and lose, with the job's honesty line", () => {
+    const a = aboutFor({ honestyLine: 2 / 3 });
+    expect(a.about).toContain("robs one bank");
+    expect(a.win).toContain("two-thirds");
+    expect(a.win).toContain("biggest stash");
+    expect(a.lose).toContain("nobody wins");
+    expect(aboutFor({ honestyLine: 0.5 }).win).toContain("50%");
   });
 });

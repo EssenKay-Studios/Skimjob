@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { openPanel } from "./setupGame";
 
 // Adversarial QA for the role cards and rulebook: private purchases across
 // clients (design §12, §18) and the role list host setting in a real game (§11.3).
@@ -51,6 +52,7 @@ test.describe("private purchases, two real clients", () => {
       await host.goto(`/game/${game.id}`);
       await guest.goto(`/game/${game.id}`);
       for (const p of [host, guest]) {
+        await openPanel(p, "Crew"); // the role section (#327)
         const card = p.locator(".role-card");
         await expect(card).toContainText("only you see this", { timeout: 20_000 });
         await expect(card).not.toContainText(/token/i);
@@ -86,6 +88,7 @@ test.describe("private purchases, two real clients", () => {
     test.setTimeout(60_000);
     const hidden = await start(page.request, { sessionLength: "1h", roleList: "hidden" }, [], 4, "roles-1");
     await page.goto(`/game/${hidden.id}`);
+    await openPanel(page, "Crew");
     const panel = page.locator(".rolesinplay");
     await expect(panel).toContainText("hidden in this game", { timeout: 20_000 });
     await expect(panel.getByRole("button")).toHaveCount(0);
@@ -94,6 +97,7 @@ test.describe("private purchases, two real clients", () => {
 
     const possible = await start(page.request, { sessionLength: "1h", roleList: "possible" }, [], 4, "roles-1");
     await page.goto(`/game/${possible.id}`);
+    await openPanel(page, "Crew");
     await expect(panel).toContainText("Roles that could be in play", { timeout: 20_000 });
     await expect(panel.getByRole("list", { name: "Roles that could be in play" }).getByRole("listitem").first()).toBeVisible();
   });
@@ -102,6 +106,7 @@ test.describe("private purchases, two real clients", () => {
     test.setTimeout(60_000);
     const game = await start(page.request, { sessionLength: "1h" }, [], 4, "roles-1");
     await page.goto(`/game/${game.id}`);
+    await openPanel(page, "Crew");
     await expect(page.locator(".hud__kicker")).toContainText(/Round 1 of 12/, { timeout: 20_000 });
     // design §15.6: an opponent's role card names who could explain the tell.
     await page.locator(".rolesinplay").getByRole("button").filter({ hasNotText: "(you)" }).first().click();

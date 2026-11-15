@@ -68,7 +68,7 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     title: "Your secret role",
     lines: [
       "Everyone has a role with one power. Here they are the Lookout, Locksmith, Detective and Hacker, one each.",
-      "Open your role card to read yours and use it. Nobody else sees your role.",
+      "Your role is in the Crew panel: open its role card to read it and use it. Nobody else sees your role.",
     ],
   },
   {

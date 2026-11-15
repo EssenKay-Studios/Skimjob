@@ -25,6 +25,7 @@
   "apps/web/src/components/HostPanel.tsx": "@host",
   "apps/web/src/components/InfoTip.tsx": "@infotip",
   "apps/web/src/components/MeetingKit.tsx": "@meeting",
+  "apps/web/src/components/MoneyBag.tsx": "@board",
   "apps/web/src/components/MyGames.tsx": "@auth",
   "apps/web/src/components/Reveal.tsx": "@reveal",
   "apps/web/src/components/SeatNote.tsx": "@caseboard",

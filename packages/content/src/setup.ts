@@ -51,3 +51,9 @@ export const ALIBI_WINDOW_MS = 20_000;
 
 /** The host is offered "replace with a bot" for a player who missed this many rounds in a row. design §15 */
 export const REPLACE_AFTER_MISSED_ROUNDS = 2;
+
+/**
+ * Coins drawn in the top bar's stash pouch and share duffel: one coin per coin up to this many; past it the
+ * bag stays full and only its number keeps counting [tunable]. A backend value, not a setting (owner, 15 Nov, #240).
+ */
+export const BAG_COINS_MAX = 12;

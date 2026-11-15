@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
+import { bagCoins, MoneyBag, safeCoins } from "../components/MoneyBag";
 import { GameShell, type ShellPanel } from "../components/GameShell";
 import { Bubble, Clock, Evidence, Star } from "../components/icons";
 import { InfoTip, MoreInGame } from "../components/InfoTip";
@@ -155,7 +156,7 @@ export function Game({ id }: { id: string }) {
       ) : (
         <>
         <GuidePopup step={guide.step} place={guide.place} onGotIt={guide.gotIt} />
-        {tips.me && <TeachingPopups view={view} player={tips.me.id} tips={tips.me.tips} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
+        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
         <Board
           view={view}
           timers={channel.timers}
@@ -230,6 +231,11 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   useEffect(() => {
     if (bailId) setOpen("round");
   }, [bailId]);
+  // design §11.1: a move power is used in your move, so the role card's "Use power" brings up This round at the move panel (on phones that sheet replaces Crew).
+  const [toMove, setToMove] = useState(0);
+  useEffect(() => {
+    if (toMove) document.getElementById("move-h")?.scrollIntoView({ block: "center" });
+  }, [toMove]);
   const panels: readonly ShellPanel[] = [
     {
       id: "round",
@@ -246,7 +252,26 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
     },
     { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoard data={caseBoard} people={people} pins={pins} board={board} card={(r) => <RoundCard view={view} send={send} round={r} title={`Round ${r}`} />} /> },
     { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
-    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Seats view={view} presence={channel.presence} offset={offset} /> },
+    {
+      id: "crew",
+      title: "Crew",
+      place: "left",
+      tab: { icon: <Star /> },
+      // The crew, then your role section (design §11, §15.6).
+      node: (
+        <div className="crew-panel">
+          <Seats view={view} presence={channel.presence} offset={offset} />
+          <RoleCard
+            view={view}
+            send={send}
+            toMove={() => {
+              setOpen("round");
+              setToMove((n) => n + 1);
+            }}
+          />
+        </div>
+      ),
+    },
   ];
   return (
     <MoreInGame.Provider value={() => setRules(true)}>
@@ -319,38 +344,56 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
             </span>
           </p>
         )}
+        {/* design §13: this round's event card, public. Under the timer, so it never moves a stat off the baseline. */}
+        {view.card && view.card.round === view.round && <p className="meta hud__card">Card: {cardLabel(view)}</p>}
         {emergency && emergencyIn && (
           <p className="hud__alert">
             Emergency meeting in <b className="num">{emergencyIn.text}</b>
           </p>
         )}
       </div>
-      {/* design §7.3: the share is public. */}
-      <div className="hud__stat hud__share">
-        <span className="meta">
-          Share <InfoTip info={{ kind: "term", id: "share" }} />
-        </span>
-        <span className="num hud__big">{view.share}</span>
+      <div className="hud__bags">
+        {/* design §7: your stash is private, so this is only ever yours. */}
+        <MoneyBag
+          className="hud__stash"
+          kind="pouch"
+          name="Stash"
+          info={{ kind: "term", id: "stash" }}
+          value={view.me.stash}
+          coins={bagCoins(view.me.stash)}
+          label={`Your stash: ${view.me.stash} coins`}
+        />
+        {/* design §7.3: the share is public. */}
+        <MoneyBag
+          className="hud__share"
+          kind="duffel"
+          name="Share"
+          info={{ kind: "term", id: "share" }}
+          value={view.share}
+          coins={bagCoins(view.share)}
+          label={`Share: ${view.share} coins`}
+        />
+        {/* design §6.1: the bank's coins left, public; the safe empties as a share of the starting bank. */}
+        <MoneyBag
+          className="hud__bank"
+          kind="safe"
+          name="Bank"
+          info={{ kind: "tip", id: "bank" }}
+          value={view.bank}
+          coins={safeCoins(view.bank, bankTotal(view))}
+          label={`Bank: ${view.bank} coins left`}
+        />
       </div>
-      {/* design §6.1: the bank's coins left, public. */}
-      <div className="hud__stat hud__bank">
-        <span className="meta">
-          Bank <InfoTip info={{ kind: "tip", id: "bank" }} />
-        </span>
-        <span className="num hud__big">
-          {view.bank}
-          <small>/{bankTotal(view)}</small>
-        </span>
-      </div>
-      {/* design §7.5: honesty against the line, public. */}
-      <HonestyMeter reached={view.honesty.reached} taken={view.honesty.taken} line={honestyLine} />
-      {/* design §5.4: Wanted stars, public; at the bust line the heist is busted (§5.5). */}
-      <div className="hud__stat hud__wanted">
-        <span className="meta">
-          Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
-        </span>
-        <WantedStars stars={view.wanted} max={bust} />
-        {view.card && view.card.round === view.round && <span className="meta">Card: {cardLabel(view)}</span>}
+      <div className="hud__risk">
+        {/* design §7.5: honesty against the line, public. */}
+        <HonestyMeter reached={view.honesty.reached} taken={view.honesty.taken} line={honestyLine} />
+        {/* design §5.4: Wanted stars, public; at the bust line the heist is busted (§5.5). */}
+        <div className="hud__stat hud__wanted">
+          <WantedStars stars={view.wanted} max={bust} />
+          <span className="meta">
+            Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
+          </span>
+        </div>
       </div>
     </section>
   );
@@ -462,7 +505,6 @@ function Actions({ view, timers, offset, send, autoMeetings, pick }: BoardProps 
       ) : voting ? null : (
         <WaitPanel view={view} />
       )}
-      <RoleCard view={view} send={send} />
       {!voting && <MeetingsPanel view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} />}
     </>
   );

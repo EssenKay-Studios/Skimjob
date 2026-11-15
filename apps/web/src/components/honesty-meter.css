@@ -2,7 +2,7 @@
 .honesty {
   position: relative;
   height: 14px;
-  min-width: 120px;
+  min-width: 155px;
   background: var(--paper2);
   border: 1.4px solid var(--ink);
   border-radius: var(--radius-chip);
