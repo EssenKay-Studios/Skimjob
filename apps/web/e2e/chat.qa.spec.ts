@@ -483,3 +483,62 @@ test("QA: layout at 360 and 1280 px with five long-named humans, DM tabs, an evi
   }
   for (const g of guests) await g.context().close();
 });
+
+// QA for PR #336 (#221): the open thread and its scroll position survive the panel unmounting (laptop side
+// tab, phone sheet). Edge cases the builder's spec leaves out: messages that arrive while the chat is away,
+// a thread switch after coming back, and the crew thread. design §15.2, §15.6
+test("QA: away from the chat while a DM arrives: scrolled up you come back to your place, at the bottom you follow it; a thread switch still starts at the latest @chat", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const guest = await player(browser, page);
+  for (const p of [page, guest]) p.on("pageerror", (e) => errors.push(e.message));
+  const game = await startGame(page.request, { bots: 1, guests: [guest.request], sessionLength: "1w" });
+  for (const p of [page, guest]) await p.goto(`/game/${game.id}`);
+  await openChat(page);
+  await openChat(guest);
+  await page.getByRole("button", { name: "DM", exact: true }).click();
+  await page.getByRole("group", { name: "Message a player privately" }).getByRole("button", { name: /Guest 1/ }).click();
+  const lines = (n: number) => Array.from({ length: 30 }, (_, i) => `line ${n}.${i}`).join("\n");
+  for (const n of [1, 2, 3]) await say(page, lines(n));
+  await expect(feed(page)).toContainText("line 3.29");
+  await feed(page).evaluate((el) => (el.scrollTop = 200));
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(200);
+
+  // Scrolled up: a DM arrives while the chat is away. Back, the same thread at the same place.
+  await closeChat(page);
+  await expect(page.getByRole("region", { name: "Chat" })).toHaveCount(0);
+  await guest.getByRole("group", { name: "Conversations" }).getByRole("button", { name: /^Host/ }).click();
+  await say(guest, "while you were away");
+  await expect(chatTab(page)).toHaveAccessibleName(/1 new/);
+  await openChat(page);
+  const dmTab = page.getByRole("group", { name: "Conversations" }).getByRole("button", { name: /^Guest 1 \(direct message\)/ });
+  await expect(dmTab).toHaveAttribute("aria-pressed", "true");
+  await expect(feed(page)).toContainText("while you were away");
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(200);
+  // The DM below the view is still unread, and the hint points to it (as when it arrives while you're scrolled up).
+  await expect(page.getByRole("button", { name: /New messages/ })).toBeVisible();
+  await expect(chatTab(page)).toHaveAccessibleName(/1 new/);
+  await page.getByRole("button", { name: /New messages/ }).click();
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  await expect(chatTab(page)).not.toHaveAccessibleName(/new/);
+  await feed(page).evaluate((el) => (el.scrollTop = 200));
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(200);
+
+  // A thread switch and back starts at the latest, as before #221.
+  await page.getByRole("group", { name: "Conversations" }).getByRole("button", { name: /^Crew/ }).click();
+  await dmTab.click();
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  await expect(chatTab(page)).not.toHaveAccessibleName(/new/);
+
+  // At the bottom: a DM arrives while away, and coming back shows it at the end.
+  await closeChat(page);
+  await say(guest, "second while away");
+  await expect(chatTab(page)).toHaveAccessibleName(/1 new/);
+  await openChat(page);
+  await expect(dmTab).toHaveAttribute("aria-pressed", "true");
+  await expect(feed(page)).toContainText("second while away");
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  await expect(chatTab(page)).not.toHaveAccessibleName(/new/);
+  expect(errors).toEqual([]);
+  await guest.context().close();
+});

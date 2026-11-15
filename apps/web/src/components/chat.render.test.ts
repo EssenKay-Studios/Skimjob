@@ -32,6 +32,10 @@ const panel = (over: Partial<ChatPanelProps> = {}) =>
       evidence: [],
       drafts: {},
       onDraft: () => {},
+      thread: "crew",
+      opened: [],
+      onThread: () => {},
+      scroll: { current: null },
       ...over,
     }),
   );
@@ -64,6 +68,24 @@ describe("ChatPanel", () => {
     expect(out).toMatch(/Crew<\/span><span class="chat-badge num" aria-hidden="true">2<\/span>/);
     expect(out).toContain(">Cyd</span>");
     expect(out).toContain("(direct message), 1 unread");
+  });
+
+  // #221: the caller holds the open thread and the DMs opened without a message, so a tab switch keeps them. design §15.6
+  it("opens the thread it is given and keeps a tab for an opened DM with no messages", () => {
+    const out = panel({ chat: state([text("a", "p2", null, 1, "crew talk"), text("c", "p3", "p1", 3, "psst")]), thread: "dm:p3", opened: ["p2"] });
+    expect(out).toContain("Only you and Cyd see");
+    expect(out).toContain("psst");
+    expect(out).not.toContain("crew talk");
+    expect(out).toMatch(/aria-pressed="true"><span class="btn__label"><span class="chat__ellipsis">Cyd</);
+    expect(out).toContain(">Ben</span>");
+  });
+
+  // #221: back scrolled up, a DM that came while the chat was away is still pointed to (not jumped past, not marked read). design §15.2
+  it("back at a kept scroll offset, points to messages newer than the read mark", () => {
+    const chat = state([text("c", "p3", "p1", 3, "psst")]);
+    expect(panel({ chat, thread: "dm:p3", scroll: { current: 200 } })).toContain("New messages ↓");
+    expect(panel({ chat, thread: "dm:p3", scroll: { current: 200 }, read: { "dm:p3": at(3) } })).not.toContain("New messages ↓");
+    expect(panel({ chat, thread: "dm:p3" })).not.toContain("New messages ↓");
   });
 
   it("shows others' DMs as notices in the crew feed (design §12.1)", () => {

@@ -1,5 +1,5 @@
 import { expect as baseExpect, test, type Browser, type Page } from "@playwright/test";
-import { chatTab, openChat, openPanel, startGame, settle } from "./setupGame";
+import { chatTab, closeChat, openChat, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
 
 // Several browsers and a server share the machine: allow for slow round trips.
@@ -145,6 +145,42 @@ test("two tabs of one player share read marks: a DM read in one stays read (QA, 
   await openChat(page);
   await expect(dmTab(page)).toBeVisible();
   await expect(dmTab(page)).not.toHaveAccessibleName(/unread/);
+  await guest.context().close();
+});
+
+// #221: the shell unmounts the chat when you switch side tab (or close its sheet); coming back shows the same thread, scrolled where you left it, draft and all. design §15.6
+test("switching away from the chat and back keeps the open thread, its scroll position and the draft @chat", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const guest = await player(browser, page);
+  const game = await startGame(page.request, { bots: 1, guests: [guest.request], sessionLength: "1w" });
+  await page.goto(`/game/${game.id}`);
+  await openChat(page);
+  await page.getByRole("button", { name: "DM", exact: true }).click();
+  await page.getByRole("group", { name: "Message a player privately" }).getByRole("button", { name: /Guest 1/ }).click();
+  const lines = (n: number) => Array.from({ length: 30 }, (_, i) => `note ${n}.${i}`).join("\n");
+  for (const n of [1, 2, 3]) await say(page, lines(n));
+  await expect(feed(page)).toContainText("note 3.29");
+  const top = await feed(page).evaluate((el) => {
+    el.scrollTop = 120;
+    return el.scrollTop;
+  });
+  expect(top).toBe(120);
+  await composer(page).fill("half a thought");
+
+  await closeChat(page);
+  await expect(page.getByRole("region", { name: "Chat" })).toHaveCount(0);
+  await openChat(page);
+
+  await expect(page.locator(".chat__note")).toContainText("Only you and Guest 1");
+  await expect(page.getByRole("group", { name: "Conversations" }).getByRole("button", { name: /^Guest 1 \(direct message\)/ })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(120);
+  await expect(composer(page)).toHaveValue("half a thought");
+
+  // Back at the bottom it follows the latest again, also after a switch.
+  await feed(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await closeChat(page);
+  await openChat(page);
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
   await guest.context().close();
 });
 
