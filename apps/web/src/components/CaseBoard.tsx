@@ -1,5 +1,5 @@
 // The case board (design §15.4): the suspect card, the Players strip (avatar +
-// initials chips, #246; tap a seat for the leads that name them and your private note on them, §15.3), your pins,
+// initials chips; tap a seat for the leads that name them and your private note on them, §15.3), your pins,
 // a round picker (one scrolling row that opens on the latest round: its snapshot
 // card and its leads, design §10; or All) and one Leads list, newest first, each
 // lead with its kind's colour, icon and name (#245). It only draws what the adapter
