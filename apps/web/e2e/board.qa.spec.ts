@@ -86,6 +86,7 @@ for (const seats of [12, 3]) {
       await check(page, "locked in");
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/qa-board-${seats}p-${viewport.width}.png`, fullPage: true });
 
+      await openPanel(page, "Crew");
       const card = page.locator(".role-card");
       await card.getByRole("button", { name: "Claim role" }).click();
       const group = card.getByRole("group", { name: "Role to claim" });

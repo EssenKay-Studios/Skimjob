@@ -53,7 +53,7 @@ export function RoleCardBody({ info, as: Name = "h3", id }: { info: RoleInfo; as
 }
 
 /** Detective and Auditor use their power from the card (`useAbility`); the rest choose it in their move. design §11.1, §17.2 */
-function UsePower({ view, info, send, onClose }: { view: PlayerView; info: RoleInfo; send: Send; onClose: () => void }) {
+function UsePower({ view, info, send, onClose, toMove }: { view: PlayerView; info: RoleInfo; send: Send; onClose: () => void; toMove: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const panel = useId();
@@ -67,7 +67,7 @@ function UsePower({ view, info, send, onClose }: { view: PlayerView; info: RoleI
         icon={icon}
         onClick={() => {
           onClose();
-          document.getElementById("move-h")?.scrollIntoView({ block: "center" });
+          toMove();
         }}
       >
         Use power
@@ -102,13 +102,15 @@ export interface RoleCardDialogProps {
   readonly view: PlayerView;
   readonly open: boolean;
   readonly onClose: () => void;
+  /** A move power's "Use power": brings up the move panel (This round). */
+  readonly toMove: () => void;
   readonly send: Send;
   /** The Claim control, which knows the claim rules (meetings screen). */
   readonly claim: ReactNode;
 }
 
 /** Your role card: secret, only you see it. */
-export function RoleCardDialog({ view, open, onClose, send, claim }: RoleCardDialogProps) {
+export function RoleCardDialog({ view, open, onClose, toMove, send, claim }: RoleCardDialogProps) {
   const info = roleInfo(view.me.role, rolesOf(view));
   const look = seatLooks(view).get(view.me.id)?.look ?? 0;
   if (!info) return null;
@@ -129,7 +131,7 @@ export function RoleCardDialog({ view, open, onClose, send, claim }: RoleCardDia
         </div>
         <div className="rolecard__actions">
           {claim}
-          <UsePower view={view} info={info} send={send} onClose={onClose} />
+          <UsePower view={view} info={info} send={send} onClose={onClose} toMove={toMove} />
         </div>
       </div>
     </DialogSheet>

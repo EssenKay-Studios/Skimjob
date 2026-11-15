@@ -77,7 +77,8 @@ for (const viewport of VIEWPORTS) {
       expect(o3.scroll).toBeLessThanOrEqual(o3.client);
       expect(await smallTargets(page)).toEqual([]);
 
-      // R4b: the role card's Claim role list open.
+      // R4b: the role card's Claim role list open, in Crew below the crew list (#327).
+      await openPanel(page, "Crew");
       await page.locator(".role-card").getByRole("button", { name: "Claim role" }).click();
       await expect(page.locator(".role-card").getByRole("group", { name: "Role to claim" })).toBeVisible();
       const o4 = await overflow(page);

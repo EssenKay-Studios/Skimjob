@@ -1,8 +1,9 @@
 /* Game screen (M2-6): HUD, seats, move panel, records, game over.
    ui-style §8 (in-game HUD), §10 (mobile), "Applying this to Skimjob". Tokens only. */
 
-/* The panels of the "This round" column stack. */
-.round {
+/* The panels of the "This round" column and of Crew (the crew, then your role) stack. */
+.round,
+.crew-panel {
   display: grid;
   gap: 18px;
   align-content: start;
