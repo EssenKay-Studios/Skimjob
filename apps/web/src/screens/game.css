@@ -20,14 +20,20 @@
 }
 
 /* ---------- HUD ---------- */
+/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted. Every stat ends in a
+   label line of the same size, so bottom-aligned they share one baseline (#236). */
 .hud {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) repeat(4, auto);
-  gap: 18px 26px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 14px 34px;
+  align-items: end;
   padding: 10px 4px 12px;
   /* Fills the status strip of the shell. */
   flex: 1;
+  min-width: 0;
+}
+.hud__phase {
+  align-self: center;
   min-width: 0;
 }
 .hud__kicker {
@@ -63,6 +69,17 @@
   color: var(--bad);
   font-weight: 650;
 }
+/* The three money drawings, set further apart than the other stats. */
+.hud__bags {
+  display: flex;
+  align-items: end;
+  gap: 56px;
+}
+.hud__risk {
+  display: flex;
+  align-items: end;
+  gap: 34px;
+}
 .hud__stat {
   display: grid;
   gap: 5px;
@@ -73,29 +90,16 @@
   align-items: center;
   gap: 2px;
 }
-/* The i keeps its 44 px target but doesn't make its label taller than Share's, so the values line up. */
+/* The i keeps its 44 px target but doesn't make its label taller than the others, so the labels line up. */
 .hud__stat > .meta .infotip {
   margin-block: -14px;
 }
-/* Share and the bank stand on the same line whatever else is in the row; their values are the same size, so the bottoms meet. */
-.hud__share,
-.hud__bank,
-.hud__honesty {
-  align-self: end;
+.hud__card {
+  margin-top: 6px;
 }
-/* Wanted: the stars, and this round's event card under them. */
+/* Wanted: the stars and its label. */
 .hud__wanted {
-  justify-items: start;
-}
-.hud__big {
-  font-size: 24px;
-  line-height: 1.05;
-  color: var(--ink);
-}
-.hud__big small {
-  font-size: 13px;
-  color: var(--mute);
-  font-weight: 600;
+  justify-items: center;
 }
 .ranking__loss {
   color: var(--bad);
@@ -348,35 +352,26 @@
   justify-self: start;
 }
 
-/* Tablets: the honesty meter takes a row of its own so the phase column keeps its width. */
-@media (max-width: 960px) {
-  .hud__honesty {
-    grid-column: 1 / -1;
-  }
+/* ---------- Phones and tablets (the narrow shell, below 1024 px) ---------- */
+/* Row 1: Stash, Share, Bank; row 2: Honesty and Wanted (#240). */
+.shell--narrow .hud {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
 }
-
-/* ---------- Phones and small tablets ---------- */
-@media (max-width: 720px) {
-  .hud {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 8px 4px 10px;
-    gap: 14px 18px;
-  }
-  /* Share and the bank side by side; Wanted gets a row of its own, its card beside the stars. */
-  .hud__honesty,
-  .hud__wanted {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-  }
-  .hud__phase {
-    grid-column: 1 / -1;
-  }
-  .hud__title {
-    font-size: 22px;
-  }
+.shell--narrow .hud__bags {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.shell--narrow .hud__risk {
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1.3px dashed var(--rule);
+}
+.shell--narrow .hud__title {
+  font-size: 22px;
 }
 @media (max-width: 560px) {
   .move__lock {

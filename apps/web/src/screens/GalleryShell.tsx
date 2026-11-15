@@ -34,7 +34,7 @@ export function ShellDemo() {
         </Button>
       </TopBar>
       <GameShell
-        status={<span className="hand">Round 5 of 12 · Bank 58/96</span>}
+        status={<span className="hand">Round 5 of 12 · Bank 58 left</span>}
         board={
           <SketchFrame seed="shell-board" radius={16} shadow={0.5} className="shell-demo__board">
             <Placeholder>The bank board</Placeholder>
