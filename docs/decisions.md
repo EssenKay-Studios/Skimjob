@@ -1,6 +1,6 @@
 # Decisions
 
-The decisions that hold today, one short entry each with its why, grouped by topic. Each is **confirmed** (the owner decided or accepted it) or **provisional** (a PM or builder call, owner to confirm; open questions are GitHub issues flagged `owner-decision` on the board). The rules are `docs/design.md`, the single spec; this file records the choices behind them.
+The decisions that hold today, one short entry each with its why, grouped by topic. Each is **confirmed** (the owner decided or accepted it) or **provisional** (a PM or builder call, owner to confirm; open questions are GitHub issues). The rules are `docs/design.md`, the single spec; this file records the choices behind them.
 
 Update in place: change or delete an entry when a decision changes; never add "was X" notes. History lives in git and `docs/archive/decisions-history.md`.
 
@@ -210,7 +210,7 @@ The approved S2 mockups (linked from `docs/STATUS.md`) are the S4 reference.
   - The Mac and Linux runners update themselves from `main`.
 - **The gate scripts use only the GitHub REST API** (`gh api`), so the pipeline runs from the Mac and from cloud sessions where GraphQL is blocked. *Confirmed.*
 - **Commits are authored as karthik24iyer <karthik24iyer@gmail.com>, with no AI attribution lines;** the gate refuses them, and the runner starts Claude Code with attribution off. *Confirmed (owner; #267).*
-- **Tasks, follow-ups and owner questions are GitHub issues** (milestone "R7 Simplified", the private R7 board). Bug, Feature or Task is the issue Type; Area, Step, Model, PR and Flags are board fields; the only labels are the agent labels (owner, 10 and 11 Nov). Rules and decisions stay in the repo. Builders and QA don't edit STATUS or this file: they put "Closes #N", `## Decisions` and `## Follow-ups` in the PR body, the PM folds decisions in and creates the follow-up issues. *Confirmed (owner, 4 Nov).*
+- **Tasks, follow-ups and owner questions are GitHub issues** (milestone "R7 Simplified", the private R7 board). Bug, Feature or Task is the issue Type; Area, Step, PR and Flags are board fields, and Effort is GitHub's issue field; the only labels are the agent labels (owner, 10 and 11 Nov). Rules and decisions stay in the repo. Builders and QA don't edit STATUS or this file: they put "Closes #N", `## Decisions` and `## Follow-ups` in the PR body, the PM folds decisions in and creates the follow-up issues. *Confirmed (owner, 4 Nov).*
 - **Testing speed** *(QA scope confirmed, owner, 10 Nov; the rest provisional, #251):*
   - Builders run locally only the static checks, the unit tests their diff needs and the e2e specs they added or changed (×3). They push a draft PR, fix CI until it is green, then mark the PR ready.
   - QA is risk-scoped: changed and touched-area specs, screenshots at the five widths, and repeats only where chance is involved.
