@@ -128,9 +128,9 @@ test.describe("landing behaviour", () => {
           : r.fulfill({ json: { user: { id: "u1", name: "Riya", guest: false, tips: true } } }),
       );
       await page.goto("/");
-      expect(await page.locator(".enter-sheet").first().evaluate((e) => getComputedStyle(e).animationName)).toBe("none");
+      await expect(page.locator(".enter-sheet").first()).toHaveCSS("animation-name", "none");
       await page.getByRole("group", { name: "Tips" }).getByRole("button", { name: "Off" }).click(); // a failed save raises a toast
-      expect(await page.locator(".toast").first().evaluate((e) => getComputedStyle(e).animationName)).toBe("none");
+      await expect(page.locator(".toast").first()).toHaveCSS("animation-name", "none");
     });
   });
 
