@@ -75,15 +75,23 @@ describe("the numbers in the §20.5 lines come from the data", () => {
     expect(TERMS.wanted.text).toBe(`One star per raid. Three is a bust.`);
     expect(TERMS.honesty.text).toContain(`Line: ${lineText(BANK_JOB.honestyLine)}.`);
   });
+
+  // design §6.2, §5.5, §8.1: every ending with its outcome — bank empty, round cap, bust, the honesty line, and the tie for the biggest stash.
+  it("Endings lists every way the heist ends and who wins", () => {
+    expect(TERMS.endings.text).toBe(
+      `The bank empties or round ${BANK_JOB.roundCap} ends: under ⅔ honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted ${BANK_JOB.alarm.bustStars}) ends it at once: only the Rooftop gets away, and the biggest stash there wins.`,
+    );
+  });
 });
 
 describe("a game's own numbers in the glossary — design §20.5", () => {
   it("termsFor reads the job it is given; TERMS is content's own", () => {
-    const odd = termsFor({ alarm: { bulbs: 5, tapedRounds: 2, bustStars: 4 }, honestyLine: 0.7 });
+    const odd = termsFor({ alarm: { bulbs: 5, tapedRounds: 2, bustStars: 4 }, honestyLine: 0.7, roundCap: 8 });
     expect(odd.raid.text).toBe("The 5th bulb lights: grabs there are seized.");
     expect(odd.wanted.text).toBe("One star per raid. Four is a bust.");
     expect(odd.bust.text).toBe("Wanted 4. Only the Rooftop gets away.");
     expect(odd.honesty.text).toContain("Line: 70%.");
+    expect(odd.endings.text).toBe("The bank empties or round 8 ends: under 70% honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted 4) ends it at once: only the Rooftop gets away, and the biggest stash there wins.");
     expect(TERMS).toEqual(termsFor(BANK_JOB));
   });
 

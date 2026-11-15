@@ -669,6 +669,7 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 | Raid | The 5th bulb lights: grabs there are seized. |
 | Bust | Wanted 3. Only the Rooftop gets away. |
 | Honesty | Coins that reached the duffel ÷ coins taken. Line: ⅔. |
+| Endings | The bank empties or round 12 ends: under ⅔ honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted 3) ends it at once: only the Rooftop gets away, and the biggest stash there wins. |
 
 **Other InfoTips:**
 
