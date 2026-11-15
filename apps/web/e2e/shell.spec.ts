@@ -238,13 +238,12 @@ test("a chat draft survives closing the sheet by every route and reopening it @s
   await page.getByRole("button", { name: "DM", exact: true }).click();
   await page.getByRole("group", { name: "Message a player privately" }).getByRole("button").first().click();
   await input.fill("a private draft");
+  // Reopening keeps the open DM thread (#221), with its draft; the crew's is still there.
   await page.locator(".bsheet__close").click();
   await openChat(page);
-  await expect(input).toHaveValue("half-typed, keep me");
-  // (A DM with nothing sent has no tab yet: pick the person again and the thread opens with its draft.)
-  await page.getByRole("button", { name: "DM", exact: true }).click();
-  await page.getByRole("group", { name: "Message a player privately" }).getByRole("button").first().click();
   await expect(input).toHaveValue("a private draft");
+  await page.getByRole("group", { name: "Conversations" }).getByRole("button", { name: "Crew" }).click();
+  await expect(input).toHaveValue("half-typed, keep me");
   await ctx.close();
   await guestCtx.close();
 });
