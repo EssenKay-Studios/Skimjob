@@ -344,6 +344,8 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
             </span>
           </p>
         )}
+        {/* design §13: this round's event card, public. Under the timer, so it never moves a stat off the baseline. */}
+        {view.card && view.card.round === view.round && <p className="meta hud__card">Card: {cardLabel(view)}</p>}
         {emergency && emergencyIn && (
           <p className="hud__alert">
             Emergency meeting in <b className="num">{emergencyIn.text}</b>
@@ -391,7 +393,6 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
           <span className="meta">
             Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
           </span>
-          {view.card && view.card.round === view.round && <span className="meta">Card: {cardLabel(view)}</span>}
         </div>
       </div>
     </section>

@@ -123,7 +123,7 @@ export function MoneyArt({ kind, value, coins, label }: { kind: MoneyKind; value
         ))}
       </g>
       <Trim kind={kind} />
-      <text x={tx} y={ty} className="money-bag__num" textAnchor="middle" dominantBaseline="middle">
+      <text x={tx} y={ty} className={`money-bag__num${value >= 100 ? " money-bag__num--long" : ""}`} textAnchor="middle" dominantBaseline="middle">
         {value}
       </text>
     </svg>

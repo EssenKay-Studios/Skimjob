@@ -25,3 +25,7 @@
   stroke-linejoin: round;
   paint-order: stroke;
 }
+/* Three digits (a big crew's bank) stay inside the safe's door. */
+.money-bag__num--long {
+  font-size: 14px;
+}

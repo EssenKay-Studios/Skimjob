@@ -50,6 +50,11 @@ describe("the bank's safe (design §6.1)", () => {
     expect(out).toContain(">60</text>");
     expect(out).not.toContain("/96");
   });
+
+  it("writes a three-digit bank smaller, so it stays inside the door", () => {
+    expect(art("safe", 192, safeCoins(192, 192))).toContain('class="money-bag__num money-bag__num--long"');
+    expect(art("safe", 99, safeCoins(99, 192))).toContain('class="money-bag__num"');
+  });
 });
 
 describe("a top-bar stat", () => {

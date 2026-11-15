@@ -140,7 +140,19 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
   test.skip(info.project.name !== "mobile", "one run is enough");
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
+  // design §13: this round's event card (Lockdown, the vault closed) on every view the real server sends, so the
+  // baseline below is checked in a round with a card line, which must not lift Wanted (#240 review).
+  await page.routeWebSocket(/\/api\/games\/.*\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => {
+      if (typeof m !== "string" || !m.startsWith('{"view"')) return ws.send(m);
+      const msg = JSON.parse(m) as { view: { round: number; card: unknown } };
+      msg.view.card = { round: msg.view.round, id: "lockdown", room: "vault" };
+      ws.send(JSON.stringify(msg));
+    });
+  });
   await page.goto(`/game/${game.id}`);
+  await expect(page.locator(".hud").getByText("Card: Lockdown (Vault closed)")).toBeVisible();
   // design §7: your own stash only, the first stat, before Share.
   await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__stash/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
   await expect(page.getByRole("img", { name: "Your stash: 0 coins" })).toBeVisible();
@@ -161,8 +173,12 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       expect(fit.left, `${width}px left padding`).toBeGreaterThanOrEqual(14);
       expect(fit.right, `${width}px right padding`).toBeGreaterThanOrEqual(14);
       expect(fit.overflow, `${width}px overflow`).toBe(false);
+      // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the card line).
       const rows = await page.evaluate(() =>
-        [".hud__bags", ".hud__risk"].map((q) => [...document.querySelectorAll(`${q} > .hud__stat`)].map((s) => Math.round(s.lastElementChild!.getBoundingClientRect().bottom))),
+        [
+          [".hud__stash > .meta", ".hud__share > .meta", ".hud__bank > .meta"],
+          [".hud__honesty > .meta:last-child", ".hud__wanted > .meta"],
+        ].map((row) => row.map((q) => Math.round(document.querySelector(q)!.getBoundingClientRect().bottom))),
       );
       const all = width >= 1024 ? [rows.flat()] : rows;
       for (const row of all) expect(Math.max(...row) - Math.min(...row), `${width}px: ${row}`).toBeLessThanOrEqual(2);

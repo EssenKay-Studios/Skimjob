@@ -94,7 +94,10 @@
 .hud__stat > .meta .infotip {
   margin-block: -14px;
 }
-/* Wanted: the stars, its label, and this round's event card under them. */
+.hud__card {
+  margin-top: 6px;
+}
+/* Wanted: the stars and its label. */
 .hud__wanted {
   justify-items: center;
 }
