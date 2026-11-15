@@ -27,7 +27,7 @@ async function botGame(page: Page, roleList: List) {
   await ok(await r.post(`/api/games/${game.id}/start`, { data: { seed: DEFAULT_SEED } }));
   await ok(await r.patch("/api/me", { data: { tips: false } })); // no teaching pop-up (design §15.6) over the cards
   await page.goto(`/game/${game.id}`);
-  await openPanel(page, "This round"); // below 1024 px the role card is in this sheet
+  await openPanel(page, "Crew"); // the role section is in Crew (#327)
   const panel = page.locator(".role-card");
   await expect(panel).toContainText("only you see this", { timeout: 20_000 });
   return panel;
@@ -85,7 +85,7 @@ for (const list of ["exact", "possible", "hidden"] as const) {
     for (const width of list === "exact" ? WIDTHS : [360, 1280]) {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
       await expect(page.locator(".shell--wide")).toHaveCount(width >= 1024 ? 1 : 0); // the layout swap at 1024 px remounts the panel and closes the sheet
-      await openPanel(page, "This round");
+      await openPanel(page, "Crew");
       await panel.scrollIntoViewIfNeeded();
       expect(await overflow(page), `${width} page`).toBeLessThanOrEqual(0);
       expect(await small(panel), `${width} panel`).toEqual([]);
@@ -286,7 +286,7 @@ test("QA round 4: a tip inside the rulebook has the same header, title, body and
     const outside = await look();
     await shot(page, `r4-${width}-tip-outside`, pop(page));
     await page.keyboard.press("Escape");
-    await openPanel(page, "This round");
+    await openPanel(page, "Crew");
     await panel.getByRole("button", { name: "Rules", exact: true }).click();
     const book = page.getByRole("dialog", { name: "This game" });
     for (const [what, tip] of [

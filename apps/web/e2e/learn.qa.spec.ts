@@ -69,6 +69,7 @@ test("a Learn game has no black market or events in its rulebook, and each lesso
   for (const id of ["welcome", "role", "move"]) await gotIt(page, id);
   await openPanel(page, "This round");
   await expect(page.getByRole("button", { name: "Black market" })).toHaveCount(0);
+  await openPanel(page, "Crew"); // the Rules button is in the role section (#327)
   await page.getByRole("button", { name: "Rules", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Rooms" })).toBeVisible();
   await expect(page.getByRole("list", { name: "This game's black market" })).toHaveCount(0);

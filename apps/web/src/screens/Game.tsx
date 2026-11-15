@@ -230,6 +230,11 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   useEffect(() => {
     if (bailId) setOpen("round");
   }, [bailId]);
+  // design §11.1: a move power is used in your move, so the role card's "Use power" brings up This round at the move panel (on phones that sheet replaces Crew).
+  const [toMove, setToMove] = useState(0);
+  useEffect(() => {
+    if (toMove) document.getElementById("move-h")?.scrollIntoView({ block: "center" });
+  }, [toMove]);
   const panels: readonly ShellPanel[] = [
     {
       id: "round",
@@ -246,7 +251,26 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
     },
     { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoard data={caseBoard} people={people} pins={pins} board={board} card={(r) => <RoundCard view={view} send={send} round={r} title={`Round ${r}`} />} /> },
     { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
-    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Seats view={view} presence={channel.presence} offset={offset} /> },
+    {
+      id: "crew",
+      title: "Crew",
+      place: "left",
+      tab: { icon: <Star /> },
+      // The crew, then your role section (design §11, §15.6).
+      node: (
+        <div className="crew-panel">
+          <Seats view={view} presence={channel.presence} offset={offset} />
+          <RoleCard
+            view={view}
+            send={send}
+            toMove={() => {
+              setOpen("round");
+              setToMove((n) => n + 1);
+            }}
+          />
+        </div>
+      ),
+    },
   ];
   return (
     <MoreInGame.Provider value={() => setRules(true)}>
@@ -462,7 +486,6 @@ function Actions({ view, timers, offset, send, autoMeetings, pick }: BoardProps 
       ) : voting ? null : (
         <WaitPanel view={view} />
       )}
-      <RoleCard view={view} send={send} />
       {!voting && <MeetingsPanel view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} />}
     </>
   );

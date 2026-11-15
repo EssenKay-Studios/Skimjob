@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { openPanel } from "./setupGame";
 
 // QA for #325: the rulebook opens with "The game" (design §1, §6, §8, §15.6) and
 // fits at every launch width (CLAUDE.md UI rules).
@@ -18,6 +19,7 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
   await ok(await req.post(`/api/games/${game.id}/start`, { data: { seed: "rb-about" } }));
   await ok(await req.patch("/api/me", { data: { tips: false } }));
   await page.goto(`/game/${game.id}`);
+  await openPanel(page, "Crew");
   await page.locator(".role-card").getByRole("button", { name: "Rules", exact: true }).click({ timeout: 20_000 });
   const sheet = page.getByRole("dialog", { name: "This game" });
   await expect(sheet).toBeVisible();

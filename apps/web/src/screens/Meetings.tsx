@@ -537,7 +537,7 @@ export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: Playe
 // ---------------------------------------------------------------- your role card
 
 /** Your role at a glance, the Bail chip, and the role card, the rulebook and the roles in play one tap away. */
-export function RoleCard({ view, send }: { view: PlayerView; send: Send }) {
+export function RoleCard({ view, send, toMove }: { view: PlayerView; send: Send; toMove: () => void }) {
   const [open, setOpen] = useState(false);
   const openRules = useContext(MoreInGame);
   const info = roleInfo(view.me.role, rolesOf(view));
@@ -577,7 +577,7 @@ export function RoleCard({ view, send }: { view: PlayerView; send: Send }) {
         )}
       </div>
       <RolesInPlay view={view} />
-      <RoleCardDialog view={view} open={open} onClose={() => setOpen(false)} send={send} claim={<ClaimRole view={view} send={send} />} />
+      <RoleCardDialog view={view} open={open} onClose={() => setOpen(false)} toMove={toMove} send={send} claim={<ClaimRole view={view} send={send} />} />
     </SketchFrame>
   );
 }

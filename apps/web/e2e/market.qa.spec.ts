@@ -116,6 +116,7 @@ test.describe("QA black market, real games", () => {
     // After the rebase onto the move (#201) and the rulebook (#207): the market button sits in the
     // move panel, and the rulebook's black market lists the sheet's perks.
     await shoot(page, "open-movepanel", page.getByRole("button", { name: "Black market", exact: true }));
+    await openPanel(page, "Crew"); // the Rules button is in the role section (#327)
     await page.getByRole("button", { name: "Rules", exact: true }).click();
     const book = page.getByRole("list", { name: "This game's black market" });
     await expect(book.locator(".rulebook__name b")).toHaveText(perkNames);
@@ -140,6 +141,7 @@ test.describe("QA black market, real games", () => {
     await expect(sheet.getByRole("status")).toContainText("You bought Bail this round");
     await page.keyboard.press("Escape");
 
+    await openPanel(page, "Crew"); // the role section (#327)
     const perks = page.getByRole("list", { name: "Your perks" });
     await expect(perks).toContainText("Bail", { timeout: 5_000 });
     const openTip = async () => {

@@ -3,7 +3,7 @@ import { openPanel, startGame, settle } from "./setupGame";
 
 /** A public event any time (design §11.3): the player claims the Lookout from the role card. */
 async function claimLookout(page: Page): Promise<void> {
-  await openPanel(page, "This round");
+  await openPanel(page, "Crew");
   const card = page.locator(".role-card");
   await card.getByRole("button", { name: "Claim role" }).click();
   await card.getByRole("group", { name: "Role to claim" }).getByRole("button", { name: "Lookout" }).click();
