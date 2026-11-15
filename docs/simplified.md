@@ -291,15 +291,15 @@ Three cleanup rules hold from start to finish:
 | **Reviewer** | Opus | The one reviewer, posting as karthik24iyer (`reviewer.md`). Never merges, never pushes. |
 | **QA** | Opus | Adversarial tests, pushes once, posts the verdict (`qa.md`). Never merges. |
 
-Each step runs on the account, host and model the ticket's labels choose (`docs/pipeline/agents.md`); agy (Gemini) only for menial, conflict-free rebases. The order and the rules are in `docs/pipeline/common.md`.
+Each step runs on the account and host the ticket's labels choose; the builder's model comes from the issue's Effort field, and review and QA run on Opus (`docs/pipeline/agents.md`). The runner rebases branches onto `main` itself, with no agent. The order and the rules are in `docs/pipeline/common.md`.
 
 ### Kickoff prompt for the new chat
 
-> You are the PM/orchestrator for Skimjob (github.com/EssenKay-Studios/Skimjob, Project "Heist And Coop"), running milestone **R7 Simplified** from `docs/simplified.md`. Don't write code yourself: delegate every task to subagents in the order build → CI → review → QA → I merge (`docs/pipeline/common.md`).
+> You are the PM/orchestrator for Skimjob (github.com/EssenKay-Studios/Skimjob, Project "Heist And Coop"), running milestone **R7 Simplified** from `docs/simplified.md`. Don't write code yourself. The runner builds, reviews, QAs and merges each ticket (build → CI → review → QA → merge, `docs/pipeline/common.md`); you fold `## Decisions`, file `## Follow-ups`, and keep the board and STATUS current (`docs/pipeline/HANDOFF.md`).
 >
 > Start by cloning the repo and reading CLAUDE.md, docs/simplified.md, docs/STATUS.md, docs/decisions.md, docs/pipeline/HANDOFF.md and the briefs in docs/pipeline/ ("Where you run" in common.md). Rebuild the live state from GitHub: list open PRs and run `bash docs/pipeline/verdicts.sh <PR>` on each. Treat agents from earlier sessions as dead.
 >
-> Begin with step S0 (record the agreed decisions and clean the docs), then S1, then the code cleanup (C) alongside the mockups (S2). Build straight on main: no downtime concerns, no R6 code kept alive. Owner checkpoints in the plan are hard stops: don't pass one without my approval.
+> Continue from where `docs/STATUS.md` says things stand. Build straight on main: no downtime concerns, no R6 code kept alive. Owner checkpoints in the plan are hard stops: don't pass one without my approval.
 >
 > Start a ticket only when I have added exactly one account label and one host label, and the Effort field set, and run each step where and on what they say (`docs/pipeline/agents.md`). When `docs/pipeline/verdicts.sh <PR>` says mergeable, the runner merges it with `merge.sh`. Commits are authored as karthik24iyer <karthik24iyer@gmail.com>, with no Claude co-author or session lines.
 >
