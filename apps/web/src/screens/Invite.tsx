@@ -112,7 +112,7 @@ export function Invite({ code }: { code: string }) {
                   }}
                   {...(error ? { error } : { hint: "Your crew sees this. No account needed." })}
                 />
-                <Button type="submit" variant="primary" seed="join-crew" icon={<Play />} block disabled={busy}>
+                <Button type="submit" variant="primary" seed="join-crew" icon={<Play />} block busy={busy}>
                   Join the crew
                 </Button>
               </form>

@@ -80,6 +80,8 @@ export function Lobby({ id }: { id: string }) {
   // Responses are applied in request order, so a slow poll never undoes a newer change.
   const seq = useRef(0);
   const applied = useRef(0);
+  // Settings saves still out (sent or queued): a poll meanwhile would undo a tap on screen, so it's not applied.
+  const savesOut = useRef(0);
   const apply = useCallback((n: number, view: LobbyView) => {
     if (n < applied.current) return;
     applied.current = n;
@@ -100,7 +102,8 @@ export function Lobby({ id }: { id: string }) {
   const refresh = useCallback(async (): Promise<boolean> => {
     const n = ++seq.current;
     try {
-      apply(n, await api<LobbyView>("GET", `/games/${id}`));
+      const view = await api<LobbyView>("GET", `/games/${id}`);
+      if (!savesOut.current) apply(n, view);
       setOffline(false);
       return true;
     } catch (err) {
@@ -148,10 +151,12 @@ export function Lobby({ id }: { id: string }) {
     if (game && game.status !== "lobby") navigate(`/game/${game.id}`);
   }, [game]);
 
-  /** Runs a host action that answers with the new lobby view. */
-  const act = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, optimistic?: LobbyView) => {
+  // Settings saves go out one at a time, in tap order: a tap while one is saving shows at once and is sent next (#191).
+  const settingsSaves = useRef<Promise<unknown>>(Promise.resolve());
+
+  /** Runs a host action that answers with the new lobby view. `shown`: the change is already on screen. */
+  const act = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, shown?: boolean) => {
     const n = ++seq.current;
-    if (optimistic) apply(n, optimistic);
     setBusy(true);
     try {
       apply(n, await api<LobbyView>(method, path, body));
@@ -159,7 +164,7 @@ export function Lobby({ id }: { id: string }) {
     } catch (err) {
       failed(err);
       // An optimistic change that didn't reach the server must not look saved (PR #27 review).
-      if (optimistic && err instanceof ApiError && err.unreachable) toast("That change wasn't saved: can't reach the hideout.", "bad");
+      if (shown && err instanceof ApiError && err.unreachable) toast("That change wasn't saved: can't reach the hideout.", "bad");
       void refresh();
       return false;
     } finally {
@@ -223,7 +228,11 @@ export function Lobby({ id }: { id: string }) {
 
   const changeSetting = (key: keyof LobbySettings, value: string | boolean) => {
     const patch = { [key]: value };
-    void act("PATCH", `/games/${id}/settings`, { settings: patch }, { ...game, settings: { ...game.settings, ...patch } });
+    apply(++seq.current, { ...game, settings: { ...game.settings, ...patch } });
+    savesOut.current++;
+    settingsSaves.current = settingsSaves.current
+      .then(() => act("PATCH", `/games/${id}/settings`, { settings: patch }, true))
+      .finally(() => savesOut.current--);
   };
 
   const leave = async () => {
@@ -283,7 +292,8 @@ export function Lobby({ id }: { id: string }) {
                     variant="secondary"
                     seed="add-bot-btn"
                     icon={<Plus />}
-                    disabled={busy || full}
+                    disabled={full}
+                    busy={busy}
                     onClick={() => void act("POST", `/games/${id}/bots`, { personality })}
                   >
                     {full ? "Crew is full" : "Add bot"}
@@ -330,7 +340,7 @@ export function Lobby({ id }: { id: string }) {
                     options={def.options}
                     value={game.settings[def.key]}
                     readOnly={!game.youAreHost}
-                    disabled={busy}
+                    busy={offline}
                     onChange={(v) => changeSetting(def.key, v)}
                     wide={def.options.length > 2}
                   />
@@ -349,7 +359,8 @@ export function Lobby({ id }: { id: string }) {
                   seed="start-job"
                   icon={<Play />}
                   className="lobby__start-btn"
-                  disabled={busy || !canStart}
+                  disabled={!canStart}
+                  busy={busy}
                   onClick={() => void act("POST", `/games/${id}/start`)}
                 >
                   Start the job
@@ -398,14 +409,14 @@ function SeatRow({
         </span>
       </div>
       {game.youAreHost && s.bot && (
-        <Button variant="small" seed={`rm-${s.seat}`} disabled={busy} aria-label={`Remove ${s.nickname}`} onClick={() => void act("DELETE", `/games/${game.id}/bots/${s.seat}`)}>
+        <Button variant="small" seed={`rm-${s.seat}`} busy={busy} aria-label={`Remove ${s.nickname}`} onClick={() => void act("DELETE", `/games/${game.id}/bots/${s.seat}`)}>
           Remove
         </Button>
       )}
       {game.youAreHost && !s.bot && !s.you && (
         <DangerButton
           seed={`host-${s.seat}`}
-          disabled={busy}
+          busy={busy}
           armedLabel="Hand over?"
           aria-label={`Make ${s.nickname} host`}
           onConfirm={() =>
@@ -416,7 +427,7 @@ function SeatRow({
         </DangerButton>
       )}
       {game.youAreHost && !s.bot && !s.you && (
-        <DangerButton seed={`kick-${s.seat}`} disabled={busy} armedLabel="Remove?" aria-label={`Remove ${s.nickname}`} onConfirm={() => void act("DELETE", `/games/${game.id}/seats/${s.seat}`)}>
+        <DangerButton seed={`kick-${s.seat}`} busy={busy} armedLabel="Remove?" aria-label={`Remove ${s.nickname}`} onConfirm={() => void act("DELETE", `/games/${game.id}/seats/${s.seat}`)}>
           Remove
         </DangerButton>
       )}

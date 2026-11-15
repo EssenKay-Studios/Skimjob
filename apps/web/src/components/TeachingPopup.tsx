@@ -31,7 +31,7 @@ export function TeachingPopup({ lesson, busy, onGotIt, onTipsOff }: { lesson: Le
               Got it
             </Button>
             {/* Busy, not disabled: one save at a time, and a disabled button drops keyboard focus. */}
-            <Button variant="small" seed="teaching-off" aria-disabled={busy || undefined} onClick={() => !busy && onTipsOff()}>
+            <Button variant="small" seed="teaching-off" busy={busy} onClick={onTipsOff}>
               Turn tips off
             </Button>
           </div>

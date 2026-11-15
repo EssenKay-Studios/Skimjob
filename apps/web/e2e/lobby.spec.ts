@@ -160,21 +160,21 @@ test.describe("lobby and invite at every width", () => {
   }
 });
 
+async function lobbyPage(browser: Browser) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto("/");
+  const id = await page.evaluate(async () => {
+    const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+    await post("/api/auth/guest", { nickname: "Mara" });
+    return (await post("/api/games", {})).id as string;
+  });
+  return { ctx, page, id };
+}
+
 // PR #27 QA/review: one poll loop, a clear state when the server is down on load, no edits while offline.
 test.describe("lobby while the server is unreachable", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "one run is enough"));
-
-  async function lobbyPage(browser: Browser) {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    await page.goto("/");
-    const id = await page.evaluate(async () => {
-      const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-      await post("/api/auth/guest", { nickname: "Mara" });
-      return (await post("/api/games", {})).id as string;
-    });
-    return { ctx, page, id };
-  }
 
   test("an 'online' event mid-poll never starts a second poll loop @lobby", async ({ browser }) => {
     const { page, id } = await lobbyPage(browser);
@@ -231,5 +231,69 @@ test.describe("lobby while the server is unreachable", () => {
     await group.getByRole("button", { name: "Off" }).click();
     await expect(page.getByText("That change wasn't saved")).toBeVisible();
     await expect(group.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+// #191: a save in flight marks the lobby's controls busy (aria-disabled), never
+// disabled, so keyboard focus stays put; a settings tap during a save is sent next.
+test.describe("lobby saves keep keyboard focus", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "one run is enough"));
+
+  test("a settings tap while a save is out shows at once, keeps focus and is saved next, in order @lobby", async ({ browser }) => {
+    const { page, id } = await lobbyPage(browser);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const sent: unknown[] = [];
+    await page.route(`**/api/games/${id}/settings`, async (r) => {
+      sent.push(r.request().postDataJSON());
+      if (sent.length === 1) await held;
+      await r.continue();
+    });
+    await page.goto(`/lobby/${id}`);
+    const votes = page.getByRole("group", { name: "Votes" });
+    const open = votes.getByRole("button", { name: "Open" });
+    const secret = votes.getByRole("button", { name: "Secret" });
+    const addBot = page.getByRole("button", { name: "Add bot" });
+    await open.focus();
+    await page.keyboard.press("Space");
+    await expect(open).toHaveAttribute("aria-pressed", "true");
+    await expect(addBot).toHaveAttribute("aria-disabled", "true"); // the first save is out
+    await expect(open).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(secret).toBeFocused();
+    await page.keyboard.press("Enter"); // a tap mid-save: shown at once, not lost
+    await expect(secret).toHaveAttribute("aria-pressed", "true");
+    await expect(secret).toBeFocused();
+    expect(sent).toHaveLength(1); // sent only once the first save is back
+    release();
+    await expect.poll(() => sent).toEqual([{ settings: { voteVisibility: "open" } }, { settings: { voteVisibility: "secret" } }]);
+    await expect(addBot).not.toHaveAttribute("aria-disabled");
+    await expect(secret).toBeFocused();
+    await expect(secret).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await (await page.request.get(`/api/games/${id}`)).json()).settings.voteVisibility).toBe("secret");
+  });
+
+  test("Add bot keeps focus through its save and ignores a second press @lobby", async ({ browser }) => {
+    const { page, id } = await lobbyPage(browser);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let adds = 0;
+    await page.route(`**/api/games/${id}/bots`, async (r) => {
+      adds++;
+      await held;
+      await r.continue();
+    });
+    await page.goto(`/lobby/${id}`);
+    const addBot = page.getByRole("button", { name: "Add bot" });
+    await addBot.focus();
+    await page.keyboard.press("Enter");
+    await expect(addBot).toHaveAttribute("aria-disabled", "true");
+    await expect(addBot).toBeFocused();
+    await page.keyboard.press("Enter"); // ignored: the first add is still out
+    release();
+    await expect(page.locator(".seat--bot")).toHaveCount(1);
+    await expect(addBot).not.toHaveAttribute("aria-disabled");
+    await expect(addBot).toBeFocused();
+    expect(adds).toBe(1);
   });
 });
