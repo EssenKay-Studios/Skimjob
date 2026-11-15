@@ -201,6 +201,37 @@ describe("poll.sh check", () => {
   });
 });
 
+describe("poll.sh check: whose PR counts (#329)", () => {
+  const pr = (number: number, by: string, repo: string) => ({ number, body: "Closes #9", user: { login: by }, head: { repo: { full_name: repo } } });
+  const run = (prs: unknown[]) => {
+    const w = world();
+    const at = "2026-11-10T10:00:00Z";
+    w.fixture(`${R}/issues/9`, {
+      number: 9, title: "T", user: { login: "karthik24iyer" }, type: { name: "Task" }, body: "### Area\n\nci",
+      labels: ["agent:max", "on:mac"].map((name) => ({ name })), issue_field_values: [{ issue_field_name: "Effort", single_select_option: { name: "Low" } }],
+    });
+    w.fixture(`${R}/issues/9/events?per_page=100`, ["agent:max", "on:mac"].map((name) => ({ event: "labeled", label: { name }, actor: { login: "karthik24iyer" }, created_at: at })));
+    w.fixture(`${R}/issues/9/comments?per_page=100`, []);
+    w.fixture(`${R}/issues?state=open&per_page=100`, []);
+    w.fixture(`${R}/pulls?state=open&per_page=100`, prs);
+    mkdirSync(join(w.repo, "docs/pipeline"), { recursive: true });
+    writeFileSync(join(w.repo, "docs/pipeline/verdicts.sh"), 'echo "MERGEABLE: no (x)"\n');
+    return spawnSync("bash", [join(ROOT, "docs/pipeline/runner/poll.sh"), "check", "9"], { env: { ...w.env, DRY_RUN: "1" }, encoding: "utf8" }).stdout;
+  };
+
+  it("ignores a fork PR that says Closes #N", () => {
+    expect(run([pr(12, "karthik24iyer", "mallory/Skimjob")])).toContain("start build");
+  });
+  it("ignores a same-repo PR opened by another user", () => {
+    expect(run([pr(12, "mallory", "EssenKay-Studios/Skimjob")])).toContain("start build");
+  });
+  it("still finds karthik24iyer's same-repo PR, even behind a stranger's lower-numbered one", () => {
+    const out = run([pr(11, "mallory", "mallory/Skimjob"), pr(12, "karthik24iyer", "EssenKay-Studios/Skimjob")]);
+    expect(out).not.toContain("start build");
+    expect(out).toContain("the gate can't read the PR");
+  });
+});
+
 describe("poll.sh check: the Effort field", () => {
   const ticket = (w: ReturnType<typeof world>, fields: unknown) => {
     const at = "2026-11-10T10:00:00Z";
@@ -244,7 +275,7 @@ describe("poll.sh merges once the gate passes (#270)", () => {
     w.fixture(`${R}/issues/9/events?per_page=100`, labels.map((name) => ({ event: "labeled", label: { name }, actor: { login: "karthik24iyer" }, created_at: "2026-11-10T10:00:00Z" })));
     w.fixture(`${R}/issues/9/comments?per_page=100`, []);
     w.fixture(`${R}/issues?state=open&per_page=100`, []);
-    w.fixture(`${R}/pulls?state=open&per_page=100`, [{ number: 12, body: "Closes #9" }]);
+    w.fixture(`${R}/pulls?state=open&per_page=100`, [{ number: 12, body: "Closes #9", user: { login: "karthik24iyer" }, head: { repo: { full_name: "EssenKay-Studios/Skimjob" } } }]);
     mkdirSync(join(w.repo, "docs/pipeline"), { recursive: true });
     writeFileSync(join(w.repo, "docs/pipeline/verdicts.sh"), 'echo "MERGEABLE: yes"\n');
     writeFileSync(join(w.repo, "docs/pipeline/merge.sh"), `echo "GH_TOKEN=$GH_TOKEN" > ${join(w.dir, "merged")}\n${merge}\n`);
@@ -395,7 +426,7 @@ describe("poll.sh check sets the stage label while CI runs", () => {
     w.fixture(`${R}/issues/9/events?per_page=100`, labels.map((name) => ({ event: "labeled", label: { name }, actor: { login: "karthik24iyer" }, created_at: "2026-11-10T10:00:00Z" })));
     w.fixture(`${R}/issues/9/comments?per_page=100`, []);
     w.fixture(`${R}/issues?state=open&per_page=100`, []);
-    w.fixture(`${R}/pulls?state=open&per_page=100`, [{ number: 12, body: "Closes #9" }]);
+    w.fixture(`${R}/pulls?state=open&per_page=100`, [{ number: 12, body: "Closes #9", user: { login: "karthik24iyer" }, head: { repo: { full_name: "EssenKay-Studios/Skimjob" } } }]);
     mkdirSync(join(w.repo, "docs/pipeline"), { recursive: true });
     const h = "a".repeat(40);
     writeFileSync(join(w.repo, "docs/pipeline/verdicts.sh"), `printf '%s\\n' "PR #12  state open  draft false  merge-state clean" "head:   ${h}" "review: none  @ <no Head: line>" "qa:     none  @ <no Head: line>" "ci:     3 check-runs" "  pending: e2e" "commits: 1 ok" "MERGEABLE: no (CI pending: e2e)"\n`);

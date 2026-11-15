@@ -99,7 +99,7 @@ gather() {
   comments=$(gh api --paginate "$R/issues/$n/comments?per_page=100" --jq '.[] | {author: .user.login, body: (.body // ""), at: .created_at}' | jq -s .) || return 1
   working=$(gh api "$R/issues?state=open&per_page=100" --jq '[.[] | select(.pull_request == null)
     | select([.labels[].name] | any(. == "agent:dev" or . == "agent:review" or . == "agent:qa" or . == "agent:working")) | {number, body: (.body // "")}]') || return 1
-  [ -n "$prs" ] || prs=$(gh api --paginate "$R/pulls?state=open&per_page=100" --jq '.[] | {number, body: (.body // "")}' | jq -s .) || return 1
+  [ -n "$prs" ] || prs=$(gh api --paginate "$R/pulls?state=open&per_page=100" --jq '.[] | select(.user.login == "'"$OWNER"'" and .head.repo.full_name == "'"$REPO"'") | {number, body: (.body // "")}' | jq -s .) || return 1
   pr=$(jq -r --argjson n "$n" '[.[] | select(.body | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #\($n)\\b"))] | min_by(.number) | .number // empty' <<<"$prs")
   if [ -n "$pr" ]; then
     v=$(bash "$REPO_DIR/docs/pipeline/verdicts.sh" "$pr" 2>&1)
