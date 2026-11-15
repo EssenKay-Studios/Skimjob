@@ -1,8 +1,9 @@
-// The "This game" rulebook (design §15.6, §20): only this game's roles (per the
+// The "This game" rulebook (design §15.6, §20): what the game is about and how
+// you win, then only this game's roles (per the
 // role list), this game's three black-market perks, the events deck and the
 // numbers, plus the Terms glossary. Every line and number comes from content
 // or the player's own view.
-import { ROOM_TEXT, infoText, termsFor } from "@skimjob/content";
+import { ROOM_TEXT, aboutFor, infoText, termsFor } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { RoleIcon } from "../art/RoleIcon";
 import { jobOf, rulesetOfView, setupOf } from "../game/hud";
@@ -26,6 +27,7 @@ function Section({ id, title, note, children }: { id: string; title: string; not
 
 /** The rulebook's content, in columns that follow the width it has. */
 export function Rulebook({ view }: { view: PlayerView }) {
+  const about = aboutFor(jobOf(view));
   const list = roleListInfo(view);
   const roles = rolesOf(view);
   const deck = setupOf(view)?.eventsEnabled ? rulesetOfView(view).events : [];
@@ -33,6 +35,15 @@ export function Rulebook({ view }: { view: PlayerView }) {
     // The tips in here are already in This game: no "More in This game" link.
     <MoreInGame.Provider value={null}>
       <div className="rulebook">
+        <Section id="about" title={about.title}>
+          <p>{about.about}</p>
+          <p>
+            <b>How you win:</b> {about.win}
+          </p>
+          <p>
+            <b>How the crew loses:</b> {about.lose}
+          </p>
+        </Section>
         <Section id="roles" title={list.title} note={list.note}>
           {list.roles.length === 0 ? (
             <p className="meta">The role list is hidden in this game.</p>
