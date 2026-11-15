@@ -141,7 +141,7 @@ export const EVENT_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The glossary for a job's numbers (a game may override them); each line is also the InfoTip wherever its word appears. design §20.5 */
-export const termsFor = ({ alarm, honestyLine }: Pick<JobDef, "alarm" | "honestyLine">) => ({
+export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" | "honestyLine" | "roundCap">) => ({
   duffel: { name: "Duffel", text: "The crew bag. Split equally every round." },
   share: { name: "Share", text: "Your equal cut of every split so far." },
   pocket: { name: "Pocket", text: "Coins you skimmed. Yours alone." },
@@ -153,6 +153,10 @@ export const termsFor = ({ alarm, honestyLine }: Pick<JobDef, "alarm" | "honesty
   raid: { name: "Raid", text: `The ${ordinal(alarm.bulbs)} bulb lights: grabs there are seized.` },
   bust: { name: "Bust", text: `Wanted ${alarm.bustStars}. Only the Rooftop gets away.` },
   honesty: { name: "Honesty", text: `Coins that reached the duffel ÷ coins taken. Line: ${lineText(honestyLine)}.` },
+  endings: {
+    name: "Endings",
+    text: `The bank empties or round ${roundCap} ends: under ${lineText(honestyLine)} honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted ${alarm.bustStars}) ends it at once: only the Rooftop gets away, and the biggest stash there wins.`,
+  },
 }) as const satisfies Record<string, InfoText>;
 
 /** The glossary at content's own numbers. */
