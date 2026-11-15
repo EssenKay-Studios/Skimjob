@@ -26,7 +26,7 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
   await expect(headings.nth(1)).toHaveAttribute("id", "rb-roles");
   const about = sheet.locator("section[aria-labelledby='rb-about']");
   await expect(about).toContainText("robs one bank");
-  await expect(about).toContainText("How you win: The game ends when the bank is empty");
+  await expect(about).toContainText("How you win: If at least");
   await expect(about).toContainText("two-thirds");
   await expect(about).toContainText("How the crew loses:");
   for (const width of [360, 390, 768, 1024, 1280]) {

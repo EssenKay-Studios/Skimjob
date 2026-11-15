@@ -163,8 +163,8 @@ export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" 
 export const aboutFor = ({ honestyLine }: Pick<JobDef, "honestyLine">) => ({
   title: "The game",
   about: "Your crew robs one bank together. Every round, each of you secretly picks a room, grabs coins and drops each one in the crew duffel or your own pocket. Steal from your crew — just don't sink the job.",
-  win: `The game ends when the bank is empty or the round cap is reached. If at least ${lineWords(honestyLine)} of the coins taken reached the duffel, the biggest stash wins (everyone tied for it, or the whole crew if all stashes are equal).`,
-  lose: `Too much pocketed and the heist fails: nobody wins. A bust ends the game at once, and only the Rooftop gets away.`,
+  win: `If at least ${lineWords(honestyLine)} of the coins taken reached the duffel, the biggest stash wins (everyone tied for it, or the whole crew if all stashes are equal). When it ends: see Endings in Terms.`,
+  lose: "The crew loses two ways: pocket too much and the heist fails, so nobody wins; or get busted, and only the Rooftop gets away.",
 }) as const;
 
 /** The glossary at content's own numbers. */
