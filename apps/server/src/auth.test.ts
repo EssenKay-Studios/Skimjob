@@ -102,7 +102,7 @@ afterAll(async () => {
 const sessionOf = (res: { cookies: { name: string; value: string }[] }) => res.cookies.find((c) => c.name === SESSION_COOKIE && c.value)?.value ?? null;
 const me = async (session: string | null) => {
   const res = await app.inject({ method: "GET", url: "/me", cookies: session ? { [SESSION_COOKIE]: session } : {} });
-  return res.statusCode === 200 ? (res.json().user as { id: string; name: string; guest: boolean; tips: boolean }) : null;
+  return res.statusCode === 200 ? (res.json().user as { id: string; name: string; guest: boolean; tips: boolean; lessons: string[] }) : null;
 };
 const guest = async (nickname: string) => sessionOf(await app.inject({ method: "POST", url: "/auth/guest", payload: { nickname } }))!;
 const api = async (method: "GET" | "POST", url: string, session: string, payload?: object) =>
@@ -287,6 +287,48 @@ describe("Tips setting (S3b.3)", () => {
     const g = await guest("Strict");
     for (const bad of [{}, { tips: "no" }, { tips: 0 }, { tips: null }, { tips: false, name: "Hacked" }, { tips: false, guest: false }, null]) expect((await patch(g, bad)).statusCode).toBe(400);
     expect(await tipsOf(g)).toBe(true);
+  });
+});
+
+// design §20.6, #257: seen teaching pop-ups are kept on the user, so they follow an account across devices.
+describe("Seen lessons", () => {
+  const post = (session: string | null, payload: unknown) =>
+    app.inject({ method: "POST", url: "/me/lessons", cookies: session ? { [SESSION_COOKIE]: session } : {}, payload: payload as object });
+  const lessonsOf = async (session: string) => (await me(session))!.lessons;
+  const account = async (hint: string) => {
+    const s = await start("dev", `?hint=${hint}`);
+    return sessionOf(await callback(s.location, s.signin.value))!;
+  };
+
+  it("start empty, are saved once each, and show in the account's other sessions (another device)", async () => {
+    const phone = await account("Lessoned");
+    expect(await lessonsOf(phone)).toEqual([]);
+    const res = await post(phone, { lesson: "raid" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().user).toMatchObject({ name: "Lessoned", lessons: ["raid"] });
+    expect((await post(phone, { lesson: "raid" })).json().user.lessons).toEqual(["raid"]);
+    expect((await post(phone, { lesson: "bell" })).json().user.lessons).toEqual(["raid", "bell"]);
+    const laptop = await account("Lessoned");
+    expect(await lessonsOf(laptop)).toEqual(["raid", "bell"]);
+  });
+
+  it("only touch the session's own user: another's id in the body is refused, nobody else changes", async () => {
+    const a = await account("Ownera");
+    const b = await account("Ownerb");
+    const bob = (await me(b))!;
+    for (const body of [{ lesson: "raid", id: bob.id }, { lesson: "raid", userId: bob.id }, { lesson: "raid", lessons: ["raid"] }]) expect((await post(a, body)).statusCode).toBe(400);
+    expect(await lessonsOf(a)).toEqual([]);
+    expect((await post(a, { lesson: "missing" })).statusCode).toBe(200);
+    expect(await lessonsOf(b)).toEqual([]);
+    expect(await lessonsOf(a)).toEqual(["missing"]);
+  });
+
+  it("refuse a signed-out or forged session (401) and anything but a known lesson id (400)", async () => {
+    expect((await post(null, { lesson: "raid" })).statusCode).toBe(401);
+    expect((await post("forged-token", { lesson: "raid" })).statusCode).toBe(401);
+    const a = await account("Strictl");
+    for (const bad of [{}, null, { lesson: "nope" }, { lesson: "toString" }, { lesson: "__proto__" }, { lesson: 1 }, { lesson: ["raid"] }, { lessons: "raid" }]) expect((await post(a, bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    expect(await lessonsOf(a)).toEqual([]);
   });
 });
 

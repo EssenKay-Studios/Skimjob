@@ -51,6 +51,8 @@ export interface Me {
   readonly guest: boolean;
   /** The Tips setting: teaching pop-ups and tips on (default) or off. */
   readonly tips: boolean;
+  /** Teaching pop-ups dismissed with "Got it", for an account (design §20.6); a guest's stay on the device. */
+  readonly lessons: readonly string[];
 }
 
 /** What every "server unreachable" case says (offline, proxy 502/503/504, a non-JSON body). */
@@ -105,6 +107,9 @@ export const fetchMe = () =>
 
 /** Saves the Tips setting; answers the updated user. */
 export const setTips = (tips: boolean) => api<{ user: Me }>("PATCH", "/me", { tips }).then((r) => r.user);
+
+/** Saves a teaching pop-up as seen on the signed-in user (design §20.6). */
+export const saveLesson = (lesson: string) => api<{ user: Me }>("POST", "/me/lessons", { lesson });
 
 /** The redirect sign-in providers the server has on ("google" with a client id, "dev" with DEV_LOGIN=1). */
 export const fetchProviders = () =>

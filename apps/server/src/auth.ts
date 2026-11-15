@@ -8,6 +8,7 @@
 //   a short-lived cookie. A guest who signs in keeps their user (and seats)
 //   when the account is new here.
 import { createHash, randomBytes } from "node:crypto";
+import { LESSONS } from "@skimjob/content";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Clock } from "./clock";
 import type { Db, Queryable } from "./db";
@@ -24,6 +25,8 @@ export interface User {
   readonly guest: boolean;
   /** Teaching pop-ups and tips (design §15.6); on by default, follows the user across games. */
   readonly tips: boolean;
+  /** Teaching pop-ups dismissed with "Got it" (design §20.6); the web keeps a guest's on the device instead. */
+  readonly lessons: readonly string[];
 }
 
 /** Who an AuthProvider says the browser is. */
@@ -75,7 +78,7 @@ const token = () => randomBytes(32).toString("base64url");
 export async function createGuestUser(db: Queryable, name: string): Promise<User> {
   const [row] = await db.query<{ id: string }>("insert into users (display_name) values ($1) returning id", [name]);
   if (!row) throw new Error("user not created");
-  return { id: row.id, name, guest: true, tips: true };
+  return { id: row.id, name, guest: true, tips: true, lessons: [] };
 }
 
 /**
@@ -88,26 +91,26 @@ async function userForIdentity(db: Db, provider: string, who: Identity, guest: U
   const externalId = `${provider}:${who.subject}`;
   if (guest?.guest) {
     try {
-      const [linked] = await db.query<{ id: string; display_name: string; tips: boolean }>(
+      const [linked] = await db.query<{ id: string; display_name: string; tips: boolean; lessons: string[] }>(
         `update users set external_id = $1 where id = $2 and external_id is null
          and not exists (select 1 from users where external_id = $1)
-         returning id, display_name, tips`,
+         returning id, display_name, tips, lessons`,
         [externalId, guest.id],
       );
-      if (linked) return { id: linked.id, name: linked.display_name, guest: false, tips: linked.tips };
+      if (linked) return { id: linked.id, name: linked.display_name, guest: false, tips: linked.tips, lessons: linked.lessons };
     } catch {
       // the same account signed in at the same moment elsewhere: use that user
     }
   }
-  const [row] = await db.query<{ id: string; display_name: string; tips: boolean }>(
+  const [row] = await db.query<{ id: string; display_name: string; tips: boolean; lessons: string[] }>(
     `insert into users (display_name, external_id) values ($1, $2)
      on conflict (external_id) do update set external_id = excluded.external_id
-     returning id, display_name, tips`,
+     returning id, display_name, tips, lessons`,
     [who.displayName, externalId],
   );
   if (!row) throw new Error("user not created");
   if (guest?.guest && guest.id !== row.id) await adoptGuest(db, guest.id, row.id);
-  return { id: row.id, name: row.display_name, guest: false, tips: row.tips };
+  return { id: row.id, name: row.display_name, guest: false, tips: row.tips, lessons: row.lessons };
 }
 
 /**
@@ -147,13 +150,13 @@ export function sessions(db: Db, clock: Clock): Sessions {
   const session: Sessions["session"] = async (req) => {
     const t = req.cookies[SESSION_COOKIE];
     if (!t) return null;
-    const [row] = await db.query<{ id: string; display_name: string; external_id: string | null; tips: boolean; expires: number }>(
-      `select u.id, u.display_name, u.external_id, u.tips, (extract(epoch from s.expires_at) * 1000)::float8 as expires
+    const [row] = await db.query<{ id: string; display_name: string; external_id: string | null; tips: boolean; lessons: string[]; expires: number }>(
+      `select u.id, u.display_name, u.external_id, u.tips, u.lessons, (extract(epoch from s.expires_at) * 1000)::float8 as expires
        from sessions s join users u on u.id = s.user_id
        where s.token_hash = $1 and s.expires_at > $2`,
       [sha256(t), new Date(clock.now())],
     );
-    return row ? { user: { id: row.id, name: row.display_name, guest: row.external_id === null, tips: row.tips }, expiresAt: Math.round(Number(row.expires)) } : null;
+    return row ? { user: { id: row.id, name: row.display_name, guest: row.external_id === null, tips: row.tips, lessons: row.lessons }, expiresAt: Math.round(Number(row.expires)) } : null;
   };
   return {
     async start(reply, user) {
@@ -212,6 +215,20 @@ export function authRoutes(
     if (typeof tips !== "boolean" || Object.keys(body!).length !== 1) return reply.code(400).send({ error: "send only tips: true or false" });
     await db.query("update users set tips = $2 where id = $1", [user.id, tips]);
     return { user: { ...user, tips } };
+  });
+
+  // A teaching pop-up dismissed with "Got it" (design §20.6), added to the session's own user; saving it twice keeps one.
+  app.post("/me/lessons", async (req, reply) => {
+    const user = await s.user(req);
+    if (!user) return reply.code(401).send({ error: "not signed in" });
+    const body = req.body as Record<string, unknown> | null;
+    const lesson = body?.lesson;
+    if (typeof lesson !== "string" || !Object.hasOwn(LESSONS, lesson) || Object.keys(body!).length !== 1) return reply.code(400).send({ error: "send only lesson: a lesson id" });
+    const [row] = await db.query<{ lessons: string[] }>(
+      "update users set lessons = case when $2 = any(lessons) then lessons else array_append(lessons, $2) end where id = $1 returning lessons",
+      [user.id, lesson],
+    );
+    return { user: { ...user, lessons: row!.lessons } };
   });
 
   // Guest sign-in to host a game (joining by invite signs a guest in by itself).
