@@ -80,6 +80,14 @@ describe("ChatPanel", () => {
     expect(out).toContain(">Ben</span>");
   });
 
+  // #221: back scrolled up, a DM that came while the chat was away is still pointed to (not jumped past, not marked read). design §15.2
+  it("back at a kept scroll offset, points to messages newer than the read mark", () => {
+    const chat = state([text("c", "p3", "p1", 3, "psst")]);
+    expect(panel({ chat, thread: "dm:p3", scroll: { current: 200 } })).toContain("New messages ↓");
+    expect(panel({ chat, thread: "dm:p3", scroll: { current: 200 }, read: { "dm:p3": at(3) } })).not.toContain("New messages ↓");
+    expect(panel({ chat, thread: "dm:p3" })).not.toContain("New messages ↓");
+  });
+
   it("shows others' DMs as notices in the crew feed (design §12.1)", () => {
     const out = panel({ chat: state([], [{ from: "p2", to: "p3", at: at(1) }]) });
     expect(out).toContain("Ben is DMing Cyd");

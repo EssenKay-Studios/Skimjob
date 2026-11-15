@@ -515,6 +515,14 @@ test("QA: away from the chat while a DM arrives: scrolled up you come back to yo
   await expect(dmTab).toHaveAttribute("aria-pressed", "true");
   await expect(feed(page)).toContainText("while you were away");
   await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(200);
+  // The DM below the view is still unread, and the hint points to it (as when it arrives while you're scrolled up).
+  await expect(page.getByRole("button", { name: /New messages/ })).toBeVisible();
+  await expect(chatTab(page)).toHaveAccessibleName(/1 new/);
+  await page.getByRole("button", { name: /New messages/ }).click();
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  await expect(chatTab(page)).not.toHaveAccessibleName(/new/);
+  await feed(page).evaluate((el) => (el.scrollTop = 200));
+  await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(200);
 
   // A thread switch and back starts at the latest, as before #221.
   await page.getByRole("group", { name: "Conversations" }).getByRole("button", { name: /^Crew/ }).click();

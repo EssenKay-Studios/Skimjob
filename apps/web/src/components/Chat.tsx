@@ -189,9 +189,10 @@ export function ChatPanel(props: ChatPanelProps) {
 
   // ---- scrolling: follow the latest unless you've scrolled up to read ----
   const feed = useRef<HTMLOListElement>(null);
-  const atBottomRef = useRef(true);
-  const [atBottom, setAtBottom] = useState(true);
-  const [newBelow, setNewBelow] = useState(false);
+  // Back scrolled up, the feed is not at the bottom (so nothing is marked read) and points to what arrived while it was away.
+  const atBottomRef = useRef(scroll.current === null);
+  const [atBottom, setAtBottom] = useState(atBottomRef.current);
+  const [newBelow, setNewBelow] = useState(() => scroll.current !== null && unreadCount(chat, thread, me, read) > 0);
   // The thread and latest item the feed last showed, and whether it has been placed (it needs a size first).
   const seen = useRef<{ thread: ThreadId; key: string | undefined } | null>(null);
   const placed = useRef(false);
