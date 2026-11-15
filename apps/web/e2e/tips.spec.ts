@@ -69,6 +69,7 @@ test("while a save is in flight the Tips buttons keep keyboard focus and ignore 
   const tips = page.getByRole("group", { name: "Tips" });
   const on = tips.getByRole("button", { name: "On" });
   const off = tips.getByRole("button", { name: "Off" });
+  await expect(on).toBeVisible(); // the Tips row appears only once /me answers; Tab before that skips it
   await page.getByRole("button", { name: "Join crew" }).focus();
   await page.keyboard.press("Tab");
   await expect(on).toBeFocused();
