@@ -75,7 +75,7 @@ The ticket's host label chooses the Mac, Linux or the cloud (`agents.md`). Your 
 
 - **Commands** (repo root): `pnpm typecheck`, `pnpm knip` (unused files, exports, dependencies), `pnpm lint:theme` (no raw colours, fonts, shadows or radii outside `theme.css`), `node scripts/scope.mjs --check` (feature tags). `pnpm test:scoped` runs the unit tests, e2e tags and sim smoke a diff touches, once. `pnpm precheck` runs the static checks, `test:scoped` and the changed specs ×3. One file: `npx vitest run <files>`, `cd apps/web && npx playwright test e2e/<spec>`. `pnpm test:pg` needs a local Postgres (`scripts/db.sh`) and is optional.
 - **CI** runs, on every PR push, only what the diff needs (`scripts/scope.mjs`, `docs/testing.md` "Scoped tests"): docs get the static checks, the pipeline its own checks, code its unit tests, the e2e tags it reaches and, for engine, content or bots, the sim smoke. `main` and the nightly run get everything. `CI ok` passes when every job that ran passed; a job skipped by scope is fine.
-- **Never skip or disable a test.** Known flaky tests are the open issues with "flaky" in the title, plus `responsive.qa.spec.ts` "reduced motion › turns off the sheet entrance and toast animations" [mobile] and `notes.spec.ts` "the recap shows what changed while you were away…" [desktop]. Any other failure is real.
+- **Never skip or disable a test.** Known flaky tests are the open issues with "flaky" in the title. Any other failure is real.
 - If `main` or the nightly run goes red, merging stops until a fix-forward PR is green.
 
 ## The merge gate

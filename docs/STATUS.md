@@ -1,15 +1,22 @@
 # Status
 
-_Last updated: 13 Nov 2026._
+_Last updated: 15 Nov 2026._
 
 ## Where things stand
 - **Specs:** `docs/design.md` is the single rules spec (R7 Simplified); `docs/simplified.md` is the plan. Current decisions: `docs/decisions.md`. Later: Skimjob Advanced (`docs/advanced.md`). Out of scope: the recruited Mole.
 - **Content** 0.27.0.
 - **Live** (`docs/deploy.md`): commit fc5768c, deployed 10 Nov 2026: R7 with all of S4 except S4.10 (#111); the old R6 games are cleared. Google sign-in on. The live game has no real players, so R7 is built straight on `main`.
-- **Mockups:** the [approved S2 mockups](https://claude.ai/artifact/QtmuUsTX9aFxiESdDQHzEp) (owner, 7 Nov) are the S4 reference for wording and behaviour; their artboard captions and the icon key are review notes, not product UI.
-- **S4 is merged except S4.10, Learn the game (#111).** The live game runs in `GameShell`.
+- **Mockups:** the [approved S2 mockups](https://claude.ai/artifact/QtmuUsTX9aFxiESdDQHzEp) (owner, 7 Nov) are the S4 reference for wording and behaviour; their artboard captions and the icon key are review notes, not product UI. Agents can't open claude.ai artifacts, so a UI ticket carries its mockups on a never-merged `mockups/<issue>` branch (PNGs, a README and the source HTML; e.g. `mockups/245`), with the fetch commands in its Mockup field.
+- **S4 is merged,** S4.10 Learn the game included (14 Nov). So are the owner's playtest tickets from the 10 Nov test deploy that have landed since:
+  - the move's tap and drag, and 5-bulb bells where every coin rings;
+  - one colour per seat and `<Name>B` bot names;
+  - host controls, End game early and the Rulebook in the game Menu, and the full laptop width;
+  - the case board's lead kinds, round picker, notes in the Players strip and compact chips;
+  - which panel shows first on phones and laptops.
+
+  The live game runs in `GameShell`.
 - **Alibis** (owner, 13 Nov; #294 and #258 merged): there is no shared board while planning. Alibis come only from the pop-up in the 20-second alibi window after each round, each round has a snapshot card, and trust marks are private per round (design §10).
-- **Open:** after this docs pass (#300), #202, #203 and #193 come before #111. The owner's playtest tickets that remain open come before or alongside it (the PM orders them). #247 (talking bots) is after R7.
+- **Open:** the owner's remaining playtest tickets and the follow-ups in the milestone, in the order the owner labels them. The balance items gather in #162 for S5. #247 (talking bots) is after R7.
 - **Then:** S5 (#112, final audit, balance pass, deploy; owner playtest).
 
 ## Tasks, follow-ups and owner questions
