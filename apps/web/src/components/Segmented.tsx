@@ -1,7 +1,6 @@
 // A labelled row of toggle buttons for one choice (host settings, bot
 // personality). Read-only shows just the chosen value as an active chip. Busy
-// (a save in flight) keeps the buttons focusable but ignores presses
-// (`aria-disabled`), so a keyboard user keeps their place.
+// (a save in flight) keeps the buttons focusable but ignores presses (Button).
 import { useId, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
@@ -46,8 +45,8 @@ export function Segmented<T extends string | boolean>({ label, hint, options, va
                 seed={`${seed}-${String(o.value)}`}
                 pressed={o.value === value}
                 disabled={disabled}
-                aria-disabled={busy || undefined}
-                onClick={() => !busy && o.value !== value && onChange?.(o.value)}
+                busy={!!busy}
+                onClick={() => o.value !== value && onChange?.(o.value)}
               >
                 {o.label}
               </Button>

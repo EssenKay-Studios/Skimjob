@@ -292,3 +292,134 @@ test("server down (vite proxy 502, empty body) on invite and new game @lobby", a
   await expect(page.getByRole("alert")).toContainText(/can't reach the hideout/i);
   await expect(page.getByText(/\(502\)/)).toHaveCount(0);
 });
+
+// QA (PR #337, #191): busy (aria-disabled) instead of disabled during a save — edge cases.
+test.describe("busy, not disabled, during a save (#191)", () => {
+  /** A route that holds its first `n` requests until `release()`; `sent` keeps every request body. */
+  async function hold(page: Page, url: string, n = 1) {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const sent: unknown[] = [];
+    await page.route(url, async (r) => {
+      if (r.request().method() === "GET") return r.continue();
+      sent.push(r.request().postDataJSON());
+      if (sent.length <= n) await held;
+      await r.continue();
+    });
+    return { sent, release: () => release() };
+  }
+  const serverSettings = async (ctx: BrowserContext, id: string) => (await (await ctx.request.get(`/api/games/${id}`)).json()).settings;
+
+  test("Join the crew: focus stays and a second click or Enter while joining sends no second join @lobby", async ({ browser }) => {
+    const hctx = await newCtx(browser);
+    const view = await apiHost(hctx, "Mara");
+    const gctx = await newCtx(browser);
+    const guest = await gctx.newPage();
+    const j = await hold(guest, `**/api/invites/${view.inviteCode}/join`);
+    await guest.goto(`/join/${view.inviteCode}`);
+    await guest.getByLabel("Your nickname").fill("Lou");
+    const join = guest.getByRole("button", { name: "Join the crew" });
+    await join.focus();
+    await guest.keyboard.press("Enter");
+    await expect(join).toHaveAttribute("aria-disabled", "true");
+    await expect(join).toBeFocused();
+    await join.click({ force: true }); // force: Playwright itself waits on aria-disabled; a real tap doesn't
+    await guest.getByLabel("Your nickname").press("Enter"); // implicit submit is cancelled while busy
+    await expect(join).toHaveAttribute("aria-disabled", "true");
+    expect(j.sent).toHaveLength(1);
+    j.release();
+    await expect(guest.getByText("Waiting for Mara to start the job")).toBeVisible();
+    expect(j.sent).toHaveLength(1);
+  });
+
+  test("a settings save that fails (500) doesn't lose the tap queued behind it, and the screen ends as the server @lobby", async ({ browser }) => {
+    const ctx = await newCtx(browser);
+    const view = await apiHost(ctx);
+    const page = await ctx.newPage();
+    let n = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(`**/api/games/${view.id}/settings`, async (r) => {
+      if (++n === 1) {
+        await held;
+        return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) });
+      }
+      await r.continue();
+    });
+    await page.goto(`/lobby/${view.id}`);
+    const votes = page.getByRole("group", { name: "Votes" });
+    expect((await serverSettings(ctx, view.id)).voteVisibility).toBe("hiddenThenRevealed");
+    await votes.getByRole("button", { name: "Secret" }).click(); // this save fails
+    const notices = page.getByRole("group", { name: "DM notices" });
+    await notices.getByRole("button", { name: "Off" }).click(); // queued behind the failing save
+    release();
+    await expect.poll(() => n).toBe(2);
+    await expect.poll(async () => (await serverSettings(ctx, view.id)).dmNotices).toBe(false);
+    expect((await serverSettings(ctx, view.id)).voteVisibility).toBe("hiddenThenRevealed");
+    await expect(notices.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    await expect(votes.getByRole("button", { name: "Hidden, then shown" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("Boom")).toBeVisible(); // the failure is told, not silent
+  });
+
+  test("a poll answering while a settings save is held doesn't flip the tap back @lobby", async ({ browser }) => {
+    const ctx = await newCtx(browser);
+    const view = await apiHost(ctx);
+    const page = await ctx.newPage();
+    const s = await hold(page, `**/api/games/${view.id}/settings`);
+    let polls = 0;
+    page.on("request", (r) => r.method() === "GET" && r.url().endsWith(`/api/games/${view.id}`) && polls++);
+    await page.goto(`/lobby/${view.id}`);
+    const off = page.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" });
+    await off.click();
+    const p0 = polls;
+    await expect.poll(() => polls, { timeout: 8_000 }).toBeGreaterThan(p0 + 1); // two polls answered mid-save
+    await expect(off).toHaveAttribute("aria-pressed", "true");
+    s.release();
+    await expect.poll(async () => (await serverSettings(ctx, view.id)).dmNotices).toBe(false);
+    await expect(off).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("Remove (kick) can't be armed while another save is out, keeps focus, and works after @lobby", async ({ browser }) => {
+    const hctx = await newCtx(browser);
+    const view = await apiHost(hctx, "Mara");
+    const gctx = await newCtx(browser);
+    expect((await apiJoin(gctx, view.inviteCode, "Lou")).ok()).toBe(true);
+    const page = await hctx.newPage();
+    const b = await hold(page, `**/api/games/${view.id}/bots`);
+    await page.goto(`/lobby/${view.id}`);
+    await page.getByRole("button", { name: "Add bot" }).click();
+    const kick = page.getByRole("button", { name: "Remove Lou" });
+    await expect(kick).toHaveAttribute("aria-disabled", "true");
+    await kick.focus();
+    await page.keyboard.press("Enter");
+    await expect(kick).toBeFocused();
+    await expect(kick).not.toHaveClass(/is-armed/);
+    b.release();
+    await expect(kick).not.toHaveAttribute("aria-disabled");
+    await expect(kick).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(kick).toHaveClass(/is-armed/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".seat__name", { hasText: "Lou" })).toHaveCount(0);
+  });
+
+  test("taps on two settings rows mid-save both reach the server, in order @lobby", async ({ browser }) => {
+    const ctx = await newCtx(browser);
+    const view = await apiHost(ctx);
+    const page = await ctx.newPage();
+    const s = await hold(page, `**/api/games/${view.id}/settings`);
+    await page.goto(`/lobby/${view.id}`);
+    const votes = page.getByRole("group", { name: "Votes" });
+    const flip = "Secret";
+    await page.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" }).click();
+    await votes.getByRole("button", { name: flip }).click();
+    await page.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "On" }).click();
+    expect(s.sent).toHaveLength(1);
+    s.release();
+    await expect.poll(() => s.sent.length).toBe(3);
+    expect(s.sent.map((b) => Object.keys((b as { settings: object }).settings)[0])).toEqual(["dmNotices", "voteVisibility", "dmNotices"]);
+    await expect.poll(async () => (await serverSettings(ctx, view.id)).voteVisibility).toBe(flip.toLowerCase());
+    expect((await serverSettings(ctx, view.id)).dmNotices).toBe(true);
+    await expect(votes.getByRole("button", { name: flip })).toHaveAttribute("aria-pressed", "true");
+  });
+});

@@ -123,6 +123,9 @@ export function Gallery() {
                 <Button variant="secondary" seed="g-s3" disabled>
                   Disabled
                 </Button>
+                <Button variant="secondary" seed="g-s4" busy>
+                  Busy (saving)
+                </Button>
               </div>
               <div className="g-row">
                 <Button variant="small" seed="g-sm1" icon={<Plus />} aria-label="Add a bot" />

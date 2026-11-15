@@ -1,5 +1,7 @@
 // Buttons (ui-style §5): primary, secondary, small, ghost, back, premium and
-// danger (arm on the first click, confirm on the second).
+// danger (arm on the first click, confirm on the second). Busy (a save in
+// flight) keeps a button focusable but ignores presses (`aria-disabled`), so a
+// keyboard user keeps their place; `disabled` would drop focus to the page.
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { FrameArt, useElementSize } from "./SketchFrame";
 import type { Seed } from "./sketch";
@@ -16,6 +18,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly block?: boolean;
   /** Toggle buttons: on (clay fill). */
   readonly pressed?: boolean;
+  /** A save is in flight: still focusable, presses (and form submits) ignored. */
+  readonly busy?: boolean;
 }
 
 const SHADOW: Record<ButtonVariant, number> = {
@@ -34,9 +38,11 @@ export function Button({
   icon,
   block,
   pressed,
+  busy,
   className,
   children,
   type = "button",
+  onClick,
   ...rest
 }: ButtonProps) {
   const [ref, size] = useElementSize<HTMLButtonElement>();
@@ -48,6 +54,8 @@ export function Button({
       className={cls}
       {...(variant === "toggle" && { "aria-pressed": !!pressed })}
       {...rest}
+      aria-disabled={busy || undefined}
+      onClick={busy ? (e) => e.preventDefault() : onClick}
     >
       {size && variant !== "ghost" && (
         <FrameArt
