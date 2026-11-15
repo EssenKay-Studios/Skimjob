@@ -175,8 +175,9 @@ test("a real game shows the round cap, the Wanted stars and the bank count @shop
   await expect(page.locator(".hud__kicker")).toContainText(/^Round 1 of 12$/);
   // design §5.4: Wanted is public from the start.
   await expect(page.getByRole("img", { name: /^Wanted \d of 3$/ })).toBeVisible();
-  // design §6.1: the bank starts full, "N/total".
-  await expect(page.locator(".hud__bank .hud__big")).toHaveText(/^(\d+)\/\1$/);
+  // design §6.1: the bank starts full; only the coins left are written in the safe.
+  await expect(page.getByRole("img", { name: /^Bank: \d+ coins left$/ })).toBeVisible();
+  await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
 });
 
 test("lobby: the role list persists, and there is no deck, deal or role picker (design §11.3, §16) @lobby", async ({ page }, info) => {

@@ -1,0 +1,27 @@
+/* The top bar's money drawings (#240): a pouch, a duffel and a safe, semi-transparent,
+   coins inside and the number written on top. Tokens only. */
+.money-bag {
+  justify-items: center;
+}
+.money-bag__art {
+  display: block;
+  overflow: visible;
+}
+.money-bag__glass {
+  fill: var(--paper);
+  fill-opacity: 0.55;
+}
+.money-bag__door {
+  fill: var(--paper-hi);
+  fill-opacity: 0.35;
+}
+.money-bag__num {
+  font-family: var(--font-hand);
+  font-size: 18px;
+  font-weight: 700;
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 3.6px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}

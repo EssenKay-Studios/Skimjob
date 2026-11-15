@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
+import { bagCoins, MoneyBag, safeCoins } from "../components/MoneyBag";
 import { GameShell, type ShellPanel } from "../components/GameShell";
 import { Bubble, Clock, Evidence, Star } from "../components/icons";
 import { InfoTip, MoreInGame } from "../components/InfoTip";
@@ -349,32 +350,49 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
           </p>
         )}
       </div>
-      {/* design §7.3: the share is public. */}
-      <div className="hud__stat hud__share">
-        <span className="meta">
-          Share <InfoTip info={{ kind: "term", id: "share" }} />
-        </span>
-        <span className="num hud__big">{view.share}</span>
+      <div className="hud__bags">
+        {/* design §7: your stash is private, so this is only ever yours. */}
+        <MoneyBag
+          className="hud__stash"
+          kind="pouch"
+          name="Stash"
+          info={{ kind: "term", id: "stash" }}
+          value={view.me.stash}
+          coins={bagCoins(view.me.stash)}
+          label={`Your stash: ${view.me.stash} coins`}
+        />
+        {/* design §7.3: the share is public. */}
+        <MoneyBag
+          className="hud__share"
+          kind="duffel"
+          name="Share"
+          info={{ kind: "term", id: "share" }}
+          value={view.share}
+          coins={bagCoins(view.share)}
+          label={`Share: ${view.share} coins`}
+        />
+        {/* design §6.1: the bank's coins left, public; the safe empties as a share of the starting bank. */}
+        <MoneyBag
+          className="hud__bank"
+          kind="safe"
+          name="Bank"
+          info={{ kind: "tip", id: "bank" }}
+          value={view.bank}
+          coins={safeCoins(view.bank, bankTotal(view))}
+          label={`Bank: ${view.bank} coins left`}
+        />
       </div>
-      {/* design §6.1: the bank's coins left, public. */}
-      <div className="hud__stat hud__bank">
-        <span className="meta">
-          Bank <InfoTip info={{ kind: "tip", id: "bank" }} />
-        </span>
-        <span className="num hud__big">
-          {view.bank}
-          <small>/{bankTotal(view)}</small>
-        </span>
-      </div>
-      {/* design §7.5: honesty against the line, public. */}
-      <HonestyMeter reached={view.honesty.reached} taken={view.honesty.taken} line={honestyLine} />
-      {/* design §5.4: Wanted stars, public; at the bust line the heist is busted (§5.5). */}
-      <div className="hud__stat hud__wanted">
-        <span className="meta">
-          Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
-        </span>
-        <WantedStars stars={view.wanted} max={bust} />
-        {view.card && view.card.round === view.round && <span className="meta">Card: {cardLabel(view)}</span>}
+      <div className="hud__risk">
+        {/* design §7.5: honesty against the line, public. */}
+        <HonestyMeter reached={view.honesty.reached} taken={view.honesty.taken} line={honestyLine} />
+        {/* design §5.4: Wanted stars, public; at the bust line the heist is busted (§5.5). */}
+        <div className="hud__stat hud__wanted">
+          <WantedStars stars={view.wanted} max={bust} />
+          <span className="meta">
+            Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
+          </span>
+          {view.card && view.card.round === view.round && <span className="meta">Card: {cardLabel(view)}</span>}
+        </div>
       </div>
     </section>
   );

@@ -136,16 +136,38 @@ test("a crook never hides the CLOSED card of a taped room @board", async ({ page
   expect(order.lastIndexOf(true)).toBe(order.length - 1);
 });
 
-test("the HUD's Bank value lines up with Share's @board", async ({ page }, info) => {
+test("the top bar: your stash first, the safe full with no total, the stats on one baseline (#240, #236) @board", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "one run is enough");
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
-  for (const width of [390, 1280]) {
+  await page.goto(`/game/${game.id}`);
+  // design §7: your own stash only, the first stat, before Share.
+  await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__stash/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
+  await expect(page.getByRole("img", { name: "Your stash: 0 coins" })).toBeVisible();
+  // design §6.1: the bank starts full and shows only the coins left.
+  await expect(page.getByRole("img", { name: /^Bank: \d+ coins left$/ })).toBeVisible();
+  await expect(page.locator(".hud__bank .money-bag__num")).toHaveText(/^\d+$/);
+  await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
+  // Laptops: one row, every stat's last line on one baseline. Phones: the three bags on one, Honesty and Wanted on the next.
+  for (const width of [360, 390, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/game/${game.id}`);
-    const bank = await page.locator(".hud__bank .hud__big").boundingBox();
-    const share = await page.locator(".hud__share .hud__big").boundingBox();
-    expect(Math.abs(bank!.y - share!.y), `${width}px: Bank and Share values`).toBeLessThanOrEqual(2);
+    await expect(async () => {
+      // Padded inside its frame, and nothing runs off the screen.
+      const fit = await page.evaluate(() => {
+        const frame = document.querySelector(".shell__status")!.getBoundingClientRect();
+        const hud = document.querySelector(".hud")!.getBoundingClientRect();
+        return { left: hud.left - frame.left, right: frame.right - hud.right, overflow: document.documentElement.scrollWidth > window.innerWidth };
+      });
+      expect(fit.left, `${width}px left padding`).toBeGreaterThanOrEqual(14);
+      expect(fit.right, `${width}px right padding`).toBeGreaterThanOrEqual(14);
+      expect(fit.overflow, `${width}px overflow`).toBe(false);
+      const rows = await page.evaluate(() =>
+        [".hud__bags", ".hud__risk"].map((q) => [...document.querySelectorAll(`${q} > .hud__stat`)].map((s) => Math.round(s.lastElementChild!.getBoundingClientRect().bottom))),
+      );
+      const all = width >= 1024 ? [rows.flat()] : rows;
+      for (const row of all) expect(Math.max(...row) - Math.min(...row), `${width}px: ${row}`).toBeLessThanOrEqual(2);
+      if (width < 1024) expect(rows[1]![0]!, `${width}px: Honesty and Wanted under the bags`).toBeGreaterThan(rows[0]![0]!);
+    }).toPass({ timeout: 5_000 });
   }
 });
 
@@ -242,7 +264,7 @@ test("a real game: bells on every room, the bank count and the Wanted stars @boa
   await expect(page.locator("[data-bell] .bell")).toHaveCount(rooms);
   await expect(page.locator("[data-bell] .bell").first()).toHaveAccessibleName(/^Bell: 0 of \d+ lit$/);
   await expect(page.getByRole("img", { name: /^Wanted 0 of \d+$/ })).toBeVisible();
-  await expect(page.locator(".hud__bank .hud__big")).toHaveText(/^(\d+)\/\1$/);
+  await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
   // Picking a room previews its rings on that room's bell only. A Locksmith's coins ring nothing (design §11.1),
   // so with that random role the vault stays silent: the preview may only be missing, never on another room.
   await page.locator('.bank-room[data-room="vault"]').click();

@@ -206,7 +206,7 @@ test("the crowded Vault's bell, moved over the top edge, covers no crook or name
   }
 });
 
-test("HUD with 12 seats and a 24-character name: Bank lines up with Share and the i stays 44 px, every width @board", async ({
+test("HUD with 12 seats and a 24-character name: the bags line up and the i stays 44 px, every width @board", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "mobile", "viewports are set per test");
@@ -215,10 +215,10 @@ test("HUD with 12 seats and a 24-character name: Bank lines up with Share and th
   await page.goto(`/game/${game.id}`);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator(".hud__bank .hud__big")).toBeVisible(); // the shell swaps its layout at 1024 px: wait for the new one
+    await expect(page.locator(".hud__bank > .meta")).toBeVisible(); // the shell swaps its layout at 1024 px: wait for the new one
     await expect(async () => {
-      const [bankY, shareY] = await page.evaluate(() => [".hud__bank .hud__big", ".hud__share .hud__big"].map((q) => document.querySelector(q)?.getBoundingClientRect().y ?? NaN));
-      expect(Math.abs(bankY! - shareY!), `${width}px`).toBeLessThanOrEqual(2);
+      const ys = await page.evaluate(() => [".hud__stash", ".hud__share", ".hud__bank"].map((q) => document.querySelector(`${q} > .meta`)?.getBoundingClientRect().y ?? NaN));
+      expect(Math.max(...ys) - Math.min(...ys), `${width}px`).toBeLessThanOrEqual(2);
     }).toPass({ timeout: 5_000 });
     // Measured in one go in the page, so a layout swap between two reads cannot leave a stale handle.
     const sizes = await page.evaluate(() => [...document.querySelectorAll(".hud .infotip")].map((t) => Math.min(t.getBoundingClientRect().width, t.getBoundingClientRect().height)));

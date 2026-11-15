@@ -31,10 +31,10 @@
 .shell--narrow > .shell__board {
   padding: 0 var(--gutter-r) 0 var(--gutter-l);
 }
-/* A frame keeps clear of the screen edge with a margin (its own padding is for what's inside). */
+/* A frame keeps clear of the screen edge (and the safe-area insets) with a margin; its own padding keeps what's inside off its outline. */
 .shell--narrow > .shell__status {
   margin: 0 var(--gutter-r) 0 var(--gutter-l);
-  padding: 4px 6px;
+  padding: 12px 16px 14px;
 }
 .shell__board {
   min-width: 0;
