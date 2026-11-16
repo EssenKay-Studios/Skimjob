@@ -46,9 +46,12 @@ import type { WebSocket } from "ws";
 import { createBot, PERSONALITIES, type PersonalityId, type Rejection } from "@skimjob/bots";
 import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
 import {
+  choicesFor,
+  isListed,
   isOver,
   handleCommand,
   viewFor,
+  type Choice,
   type Command,
   type GameState,
   type PlayerCommand,
@@ -61,13 +64,24 @@ import { createChat, parseChatRequest, type ChatHistory, type ChatMessage, type 
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { HttpError, playerIdOf } from "./lobby";
+import { decide, type BotNotes } from "./llm/brain";
+import type { LlmProvider } from "./llm/types";
 import { DEADLINE_SKIPPED, type Timer } from "./scheduler";
+import { storedSettings } from "./settings";
 import type { GameStore } from "./store";
 
 /** Biggest client message accepted (a command is well under 1 KiB). */
 export const MAX_MESSAGE_BYTES = 16 * 1024;
 /** Bot rounds per change before giving up (each round, every bot sees a fresh view). A settled game needs 2–3. */
 const MAX_BOT_PASSES = 20;
+/** The longest an LLM bot decision may take; it is cut shorter to land before the next deadline. */
+const BRAIN_MS = 20_000;
+/** Time kept between an LLM bot's cut-off and the deadline, for the lock and the fallback. */
+const BRAIN_MARGIN_MS = 5_000;
+/** Below this much time left, the mechanical bot acts at once. */
+const BRAIN_MIN_MS = 2_000;
+/** Option types a bot must answer: waiting on one would miss a move, a vote or a Bail call. */
+const MUST_ANSWER = new Set(["submitMove", "castVote", "chooseBail"]);
 /** Bot refusals kept for inspection (tests, logs). */
 const MAX_REFUSALS_KEPT = 100;
 /**
@@ -160,6 +174,8 @@ export interface Live {
    * that is already over is left as it is.
    */
   abort(gameId: string): Promise<void>;
+  /** Resolves once no LLM bot decision is in flight (tests). */
+  botsIdle(): Promise<void>;
   /** The latest bot commands the engine refused. A correct bot makes none. */
   readonly botRefusals: readonly (Rejection & { readonly gameId: string })[];
 }
@@ -180,6 +196,11 @@ export interface LiveOptions {
   readonly onChange?: (gameId: string, state: GameState) => Promise<void>;
   /** The game's deadlines, sent with each view (the scheduler's `timers`). None if unset. */
   readonly timers?: (gameId: string) => Promise<readonly Timer[]>;
+  /**
+   * The LLM layer's decision provider for a game (Talking bots, #348). Unset
+   * when the layer is off or has no decision model: bots play as before.
+   */
+  readonly brain?: ((gameId: string) => LlmProvider) | undefined;
 }
 
 interface Conn {
@@ -330,39 +351,134 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     return seats;
   };
 
+  type BotSeat = { readonly player: PlayerId; readonly personality: PersonalityId };
+  const saveSeen = (gameId: string, player: PlayerId, hash: string) =>
+    db.query("update seats set bot_seen = $3 where game_id = $1 and player_id = $2", [gameId, player, hash]);
+
+  /** The mechanical bot's commands for `view` (design §17.3), applied in order. */
+  const mechanical = async (gameId: string, start: GameState, seat: BotSeat, view: PlayerView, hash: string) => {
+    let state = start;
+    let changed = false;
+    const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed) });
+    for (const command of agent.act(view)) {
+      if (isOver(state.phase)) break;
+      const r = await apply(gameId, state, { ...command, player: agent.player });
+      if (!r.ok) {
+        app.log.warn({ gameId, player: agent.player, type: command.type, reason: r.reason }, "bot command refused");
+        botRefusals.push({ gameId, player: agent.player, command, reason: r.reason });
+        if (botRefusals.length > MAX_REFUSALS_KEPT) botRefusals.shift();
+        continue;
+      }
+      state = r.state;
+      changed ||= r.changed;
+    }
+    return { state, changed };
+  };
+
+  /** Per game, the LLM its bots decide with: only with Talking bots on and the layer configured (#348). Read once. */
+  const brains = new Map<string, LlmProvider | null>();
+  const brainFor = async (gameId: string): Promise<LlmProvider | null> => {
+    if (!options.brain) return null;
+    const known = brains.get(gameId);
+    if (known !== undefined) return known;
+    const [row] = await db.query<{ settings: unknown }>("select settings from games where id = $1", [gameId]);
+    const out = storedSettings(row?.settings).talkingBots ? options.brain(gameId) : null;
+    brains.set(gameId, out);
+    return out;
+  };
+  /** LLM bot decisions in flight, by game and seat. */
+  const thinking = new Map<string, Promise<void>>();
+  /** How long an LLM decision may take now: up to BRAIN_MS, landing BRAIN_MARGIN_MS before the next running deadline. */
+  const brainBudget = async (gameId: string) => {
+    const now = options.clock.now();
+    const left = (await timersOf(gameId)).filter((t) => t.pausedAt === null).map((t) => t.dueAt - now - BRAIN_MARGIN_MS);
+    return Math.min(BRAIN_MS, ...left);
+  };
+  /** A pick from the model is only sent when it is one of the seat's options; a malformed one isn't. */
+  const listed = (state: GameState, command: PlayerCommand) => {
+    try {
+      return isListed(choicesFor(state, command.player), command);
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * An LLM bot decision, outside the game's lock (design §19.3, #348): the
+   * model reads the seat's view, options, notes and the rule text; then, in
+   * the lock, its pick goes through the engine like any command if it is
+   * still one of the seat's options. A failure, a timeout, an unlisted pick
+   * or a wait on a move, vote or Bail call is the mechanical bot's pick instead.
+   */
+  const think = (gameId: string, llm: LlmProvider, seat: BotSeat, view: PlayerView, choices: readonly Choice[], hash: string, budget: number) => {
+    const key = `${gameId}\0${seat.player}`;
+    const job = (async () => {
+      const [row] = await db.query<{ bot_notes: BotNotes | null }>("select bot_notes from seats where game_id = $1 and player_id = $2", [gameId, seat.player]);
+      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes: row?.bot_notes ?? null }, budget);
+      await store.withGameLock(gameId, async () => {
+        thinking.delete(key);
+        let state = await store.load(gameId);
+        if (!state || isOver(state.phase)) return;
+        // Private: only this seat's row, never read into any view or lobby reply.
+        if (out) await db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [gameId, seat.player, JSON.stringify(out.notes)]);
+        const command = out?.command ?? null;
+        if (command && listed(state, command)) {
+          const r = await apply(gameId, state, command);
+          if (r.ok) state = r.state;
+        } else if (command || !out || choicesFor(state, seat.player).some((c) => MUST_ANSWER.has(c.type))) {
+          app.log.warn({ gameId, player: seat.player, pick: command?.type ?? null, decided: out !== null }, "LLM bot falls back to its mechanical pick");
+          const now = viewFor(state, seat.player);
+          state = (await mechanical(gameId, state, seat, now, sha256(JSON.stringify(botTrigger(now))))).state;
+        }
+        await saveSeen(gameId, seat.player, hash);
+        await afterChange(gameId, state);
+      });
+    })()
+      .catch((err: unknown) => {
+        // Unseen again, so the next change or deadline lets it act.
+        botSeen.get(gameId)?.delete(seat.player);
+        app.log.error({ err, gameId, player: seat.player }, "LLM bot decision failed");
+      })
+      .finally(() => thinking.delete(key));
+    thinking.set(key, job);
+  };
+
   /**
    * Every bot whose view changed since it last acted, in seat order, acts on
    * it; again while anything changed. A bot never acts on an unchanged view,
    * so what others do out of its sight can't trigger it. design §17.3
+   * With an LLM brain, a bot with options starts a decision outside the lock
+   * instead (`think`), unless its next deadline is too close for one.
    */
   const runBots = async (gameId: string, start: GameState): Promise<GameState> => {
     let state = start;
     if (isOver(state.phase)) return state;
     const seats = await botsFor(gameId);
     const seen = botSeen.get(gameId)!;
+    const brain = await brainFor(gameId);
     for (let pass = 0; pass < MAX_BOT_PASSES; pass++) {
       let changed = false;
       for (const seat of seats) {
         if (isOver(state.phase)) break;
+        // Its pick lands in its own turn of the lock, which then lets it look again.
+        if (thinking.has(`${gameId}\0${seat.player}`)) continue;
         const view = viewFor(state, seat.player);
         const hash = sha256(JSON.stringify(botTrigger(view)));
         if (seen.get(seat.player) === hash) continue;
         seen.set(seat.player, hash);
-        const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed) });
-        for (const command of agent.act(view)) {
-          if (isOver(state.phase)) break;
-          const r = await apply(gameId, state, { ...command, player: agent.player });
-          if (!r.ok) {
-            app.log.warn({ gameId, player: agent.player, type: command.type, reason: r.reason }, "bot command refused");
-            botRefusals.push({ gameId, player: agent.player, command, reason: r.reason });
-            if (botRefusals.length > MAX_REFUSALS_KEPT) botRefusals.shift();
+        const choices = brain ? choicesFor(state, seat.player) : [];
+        if (brain && choices.length > 0) {
+          const budget = await brainBudget(gameId);
+          if (budget >= BRAIN_MIN_MS) {
+            think(gameId, brain, seat, view, choices, hash, budget);
             continue;
           }
-          state = r.state;
-          changed ||= r.changed;
         }
+        const r = await mechanical(gameId, state, seat, view, hash);
+        state = r.state;
+        changed ||= r.changed;
         // Kept across restarts (after its commands), so a rebuilt server doesn't act again on a view this bot already acted on.
-        await db.query("update seats set bot_seen = $3 where game_id = $1 and player_id = $2", [gameId, seat.player, hash]);
+        await saveSeen(gameId, seat.player, hash);
       }
       if (!changed) return state;
     }
@@ -466,6 +582,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     if (isOver(settled.phase)) {
       bots.delete(gameId);
       botSeen.delete(gameId);
+      brains.delete(gameId);
     }
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     await push(gameId, settled);
@@ -484,6 +601,9 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
 
   const live: Live = {
     botRefusals,
+    async botsIdle() {
+      while (thinking.size > 0) await Promise.all(thinking.values());
+    },
     system: (gameId, command) => store.withGameLock(gameId, () => runSystem(gameId, command)),
     deadline: (gameId, key, command) =>
       store.withGameLock(gameId, async () => {

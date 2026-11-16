@@ -6,6 +6,8 @@ import { authRoutes, sessions, type AuthProvider } from "./auth";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { liveRoutes, type Live } from "./live";
+import type { LlmRole } from "./llm/layer";
+import type { LlmProvider } from "./llm/types";
 import { hostRoutes } from "./host";
 import { HttpError, lobbyRoutes } from "./lobby";
 import { notesRoutes } from "./notes";
@@ -48,6 +50,8 @@ export interface ServerDeps {
   readonly gameSeed?: () => string;
   /** Let the start request name the game's seed (`{ seed }`), so an E2E spec replays one game. Never in production (startup.ts). */
   readonly seedFromRequest?: boolean;
+  /** The LLM layer, when it is on with a decision model (main.ts): bots in games with Talking bots on decide with it (#348). */
+  readonly llm?: ((gameId: string, role: LlmRole) => LlmProvider) | undefined;
 }
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
@@ -84,6 +88,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     allowedOrigins: deps.allowedOrigins ?? [],
     onChange: scheduler.reconcile,
     timers: scheduler.timers,
+    brain: deps.llm && ((gameId) => deps.llm!(gameId, "decision")),
   });
   app.decorate("live", live);
   app.decorate("scheduler", scheduler);

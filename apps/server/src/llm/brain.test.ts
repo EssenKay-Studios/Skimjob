@@ -1,0 +1,103 @@
+// The LLM brain (#348): prompt built only from the seat's own view, rule
+// lookups from the game's text, picks parsed, the goal mix moved a little a
+// round, and every failure a null the caller falls back on. design §19.3
+import { PERSONALITIES } from "@skimjob/bots";
+import { TERMS } from "@skimjob/content";
+import { choicesFor, createGame, viewFor, type GameState } from "@skimjob/engine";
+import { describe, expect, it } from "vitest";
+import { decide, promptFor, startGoal, type BotNotes } from "./brain";
+import { fakeAdapter } from "./fake";
+import type { LlmProvider, LlmReply } from "./types";
+
+const game = (): GameState =>
+  createGame({
+    seed: "brain",
+    players: Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
+    job: "bank",
+    eventsEnabled: false,
+    voteVisibility: "hiddenThenRevealed",
+  });
+const honest = PERSONALITIES.honest;
+const NOTES: BotNotes = { round: 1, goal: { crew: 0.6, few: 0.2, alone: 0.2 }, text: "trust p2" };
+
+/** A provider straight over a fake adapter (the layer's retry and cost are tested in layer.test.ts). */
+function provider(answer: (call: number) => LlmReply | Promise<LlmReply>) {
+  const fake = fakeAdapter((_req, call) => answer(call));
+  const llm: LlmProvider = {
+    async send(request) {
+      try {
+        return { ok: true, reply: await fake.complete(request, new AbortController().signal) };
+      } catch (err) {
+        return { ok: false, error: String(err) };
+      }
+    },
+  };
+  return { llm, calls: fake.calls };
+}
+const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage: { inputTokens: 1, outputTokens: 1 } });
+const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes });
+
+describe("the brain's prompt (design §19.3)", () => {
+  it("leaks nothing: another seat's hidden role and stash never change it", () => {
+    const state = game();
+    const other = state.players.p1!;
+    const hidden: GameState = { ...state, players: { ...state.players, p1: { ...other, stash: 987_654, role: other.role === "detective" ? "auditor" : "detective" } } };
+    expect(viewFor(hidden, "p0")).toEqual(viewFor(state, "p0"));
+    const a = promptFor({ ...input(state), notes: NOTES });
+    expect(promptFor({ ...input(hidden), notes: NOTES })).toEqual(a);
+    expect(JSON.stringify(a)).not.toContain("987654");
+  });
+
+  it("holds the seat's own notes, its options grouped with their plain text, and the rule tool", () => {
+    const req = promptFor({ ...input(game()), notes: NOTES });
+    const text = req.messages[0]!.role === "user" ? req.messages[0]!.text : "";
+    expect(text).toContain("trust p2");
+    expect(text).toMatch(/## submitMove: Lock in your move/);
+    expect(text.slice(text.indexOf("# Your options"))).not.toContain('"player"');
+    expect(req.tools?.map((t) => t.name)).toEqual(["rule"]);
+  });
+});
+
+describe("decide (design §19.3)", () => {
+  it("returns the pick for its own seat and the rewritten notes", async () => {
+    const { llm } = provider(() => answer({ plan: "safe", goal: { crew: 1, few: 0, alone: 0 }, notes: "lobby first", command: '{"type":"submitMove","move":{"room":"lobby","duffel":1,"pocket":0}}' }));
+    const out = await decide(llm, input(game()), 1_000);
+    expect(out?.command).toEqual({ type: "submitMove", player: "p0", move: { room: "lobby", duffel: 1, pocket: 0 } });
+    expect(out?.notes.text).toBe("lobby first");
+  });
+
+  it("an empty command is a wait", async () => {
+    const { llm } = provider(() => answer({ plan: "", goal: NOTES.goal, notes: "", command: "" }));
+    expect((await decide(llm, input(game()), 1_000))?.command).toBeNull();
+  });
+
+  it("answers rule lookups from the game's own text, then picks", async () => {
+    const { llm, calls } = provider((call) =>
+      call === 1
+        ? { message: { role: "assistant", text: "", toolCalls: [{ id: "t1", name: "rule", input: { topic: "terms" } }] }, usage: { inputTokens: 1, outputTokens: 1 } }
+        : answer({ plan: "", goal: NOTES.goal, notes: "", command: "" }),
+    );
+    await decide(llm, input(game()), 1_000);
+    const last = calls[1]!.messages.at(-1)!;
+    expect(last.role === "tool" && JSON.parse(last.results[0]!.content)).toEqual(JSON.parse(JSON.stringify(TERMS)));
+  });
+
+  it("a failed call, an unreadable reply or a timeout is null (the mechanical bot steps in)", async () => {
+    expect(await decide(provider(() => Promise.reject(new Error("down"))).llm, input(game()), 1_000)).toBeNull();
+    expect(await decide(provider(() => answer({ command: "{not json", goal: {}, notes: "" })).llm, input(game()), 1_000)).toBeNull();
+    expect(await decide(provider(() => new Promise<never>(() => {})).llm, input(game()), 20)).toBeNull();
+  });
+
+  it("starts the goal mix from the personality, then moves it at most a step a round", async () => {
+    const start = startGoal(honest);
+    expect(start.crew).toBeGreaterThan(start.alone);
+    expect(startGoal(PERSONALITIES.greedy).alone).toBeGreaterThan(start.alone);
+    const alone = { plan: "", goal: { crew: 0, few: 0, alone: 1 }, notes: "", command: "" };
+    // Same round: the mix stays.
+    expect((await decide(provider(() => answer(alone)).llm, input(game(), { ...NOTES, round: 1 }), 1_000))?.notes.goal).toEqual(NOTES.goal);
+    // A new round: it moves toward the wanted mix, but not all the way.
+    const moved = (await decide(provider(() => answer(alone)).llm, input(game(), { ...NOTES, round: 0 }), 1_000))!.notes.goal;
+    expect(moved.alone).toBeGreaterThan(NOTES.goal.alone);
+    expect(moved.alone).toBeLessThan(1);
+  });
+});
