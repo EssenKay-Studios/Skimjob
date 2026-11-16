@@ -1,5 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { openPanel, startGame, settle } from "./setupGame";
+
+// The recap waits for the page's GET /notes, which takes over 5 s on a loaded runner (#316).
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 /** A public event any time (design §11.3): the player claims the Lookout from the role card. */
 async function claimLookout(page: Page): Promise<void> {
