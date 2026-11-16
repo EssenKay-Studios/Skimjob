@@ -84,7 +84,13 @@ The approved S2 mockups (linked from `docs/STATUS.md`) are the S4 reference.
 - **The move** (§3.2): tap a coin to pick it up and tap or drag it into either bag; the room's last coin can be taken. *Confirmed (owner, 11 Nov, #232).* Every coin starts in the Grab row and both bags start empty; a coin room still needs at least 1 coin in a bag to lock in. *Confirmed (owner, #288; 15 Nov).*
 - **Seat colours:** every player in a game has their own avatar colour, the same on every client for the whole game. *Confirmed (owner, 11 Nov, #261).*
 - **Bots are not labelled:** a bot seat is named `<Name>B` (e.g. RiyaB), with no "Bot" word. *Confirmed (owner, 11 Nov, #260, #247).*
-- **Talking bots** (#247) come after R7. All three roast levels are allowed, savage included; there is no per-game cost ceiling; bots stay unlabelled. *Confirmed (owner, 11 Nov).*
+- **Talking bots** (#340, replacing the #247 proposal) come after R7, as 10 child tickets. *Planned (owner, 16 Nov); the child PRs change the design and the decisions below as they land.*
+  - The engine lists every legal option with plain facts (raid risk, bust danger, suspicion); an LLM makes **every** bot decision, can look up rules, keeps private notes and a fluid goal (crew, a trusted few or solo); today's bot is the fallback, and a move is always in before the deadline.
+  - Bots talk in crew chat and DMs with humans (LLM); bot-to-bot DMs are structured with no LLM. Each bot's LLM decides whether to reply. No artificial delays.
+  - One **Add bot** button: a hidden random personality × voice; roast is part of the voice, not a setting; stand-in bots talk too. A **Talking bots** lobby toggle; off plays exactly as today.
+  - Off-topic chat gets one canned in-character deflection; after 2 in a row the bot stays silent to that person.
+  - Any provider (Anthropic, OpenAI, Gemini, DeepSeek) behind one interface, with separate talk and decision models; keys only in server env.
+  - One running cost total per game; the daily limit and any bot-to-bot loop limit are set after trial runs. Bots stay unlabelled. The sim and CI never call an LLM.
 - **Landing:** no top-bar Sign in button (it duplicated "Sign in with Google"). *Confirmed (owner, #264).*
 - **Laptops** use the full width, capped at about 1920 px. *Confirmed (owner, #234).*
 - **The game Menu** holds the host controls, a new host action **End game early** (the game stops with no winners), and a Rulebook entry. *Confirmed (owner, #239, #233).*

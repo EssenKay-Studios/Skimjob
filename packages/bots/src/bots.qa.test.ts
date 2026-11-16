@@ -172,7 +172,7 @@ describe("QA: bots never read the state, only their view — design §17.3", () 
 
   it("hidden facts don't change a bot's commands: same view from two games with different secret seeds", () => {
     // Find two seeds whose public setup (shop included) and q0's role agree; q0's view (and so its commands) must then agree.
-    // A Hidden role list, so the deal itself isn't public. extension.md "Role list"
+    // A Hidden role list, so the deal itself isn't public. docs/archive/extension.md "Role list"
     const hidden = (seed: string) => createGame(config(4, seed, { roleList: "hidden" }));
     const base = hidden("hid-0");
     const key = (s: GameState) => JSON.stringify(viewFor(s, "q0"));

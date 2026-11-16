@@ -799,6 +799,3 @@ export function RoomInterior({ id, ...ctx }: RoomCtx & { id: BankRoomId }) {
   const Draw = ROOMS[id];
   return <>{Draw(ctx)}</>;
 }
-
-/** Which rooms have art: every room the bank job can put in play. */
-export const ROOMS_WITH_ART = Object.keys(ROOMS) as BankRoomId[];

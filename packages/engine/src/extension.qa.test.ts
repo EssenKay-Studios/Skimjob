@@ -1,4 +1,4 @@
-// QA (PR #50, R6a): adversarial tests against docs/extension.md, the R6 rules spec.
+// QA (PR #50, R6a): adversarial tests against docs/archive/extension.md, the R6 rules spec.
 // Written against the spec, not the implementation: the win rule, "between
 // meetings" windows, shakedowns against the share, the one vote rule.
 import { describe, expect, it } from "vitest";
@@ -121,7 +121,7 @@ describe("the win rule (design §8)", () => {
   });
 });
 
-describe("one vote rule for every crew size, 3..12 (extension.md \"Voting\")", () => {
+describe("one vote rule for every crew size, 3..12 (docs/archive/extension.md \"Voting\")", () => {
   it("passes when at least half the crew votes and one player has more than half the votes cast", () => {
     for (let n = 3; n <= 12; n++) {
       const half = Math.ceil(n / 2);
@@ -151,7 +151,7 @@ describe("shakedowns against the share (design §9.6)", () => {
   });
 });
 
-describe("between-meetings windows (extension.md Build notes \"Between meetings\", gap-fills 2 and 7)", () => {
+describe("between-meetings windows (docs/archive/extension.md Build notes \"Between meetings\", gap-fills 2 and 7)", () => {
   const hide = (p: string, room = "vault") => mv(p, "lobby", 0, { ability: { kind: "hide", room } });
 
   it("a once-between-meetings power stays spent through an emergency meeting and recharges only at the regular meeting (design §9.1, §11.2)", () => {

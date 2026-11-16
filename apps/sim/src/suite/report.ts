@@ -2,7 +2,7 @@
 // PASS/FAIL against the targets, role parity per player count and setup, a
 // per-role summary (★ wins by ending, coins spent on perks), and the text and JSON forms of
 // it. Pure: cell results in, report out, so a single run and merged shards
-// give the same bytes. design §17.4, extension.md Build notes "Sim"
+// give the same bytes. design §17.4, docs/archive/extension.md Build notes "Sim"
 import { ROLES } from "@skimjob/content";
 import { roleHandler } from "@skimjob/engine";
 import { checkBand, wilson, type Band, type CheckResult, type Verdict } from "../stats";
@@ -110,7 +110,7 @@ export interface CheckCounts {
 /**
  * One role over the whole run (every cell pooled): how its wins split by
  * ending (★ roles also win failures) and its coins spent on perks per seat (design §12).
- * extension.md Build notes "Sim"
+ * docs/archive/extension.md Build notes "Sim"
  */
 export interface RoleSummary {
   readonly role: string;
@@ -162,7 +162,7 @@ function cellReport(c: CellResult): CellReport {
   return { key: c.key, players: c.players, setup: c.setup, events: c.events, games: c.tally.games, converged: c.converged, rejections: c.tally.rejections, rates };
 }
 
-/** Role parity for a pool of games at one crew size. extension.md Build notes "Sim" */
+/** Role parity for a pool of games at one crew size. docs/archive/extension.md Build notes "Sim" */
 export function parityOf(roles: Readonly<Record<string, SeatTally>>, max: number = PARITY_MAX_SPREAD): Pick<ParityGroup, "roles" | "fewSeats" | "spread" | "spreadLo" | "spreadHi" | "check"> {
   const counted: ParityRole[] = [];
   const fewSeats: string[] = [];
@@ -193,7 +193,7 @@ const isStar = (role: string): boolean => roleHandler(role).winsSunk !== undefin
  * The split parity gate for one pool (PM 3 Nov, provisional): the spread over
  * the team roles, and each ★ role's ratio ÷ the team roles' pooled ratio in
  * STAR_BAND. Roles under PARITY_MIN_SEATS seats are left out of both.
- * docs/balance/r6-balance.md
+ * docs/archive/r6-balance.md
  */
 export function splitParityOf(roles: Readonly<Record<string, SeatTally>>): Pick<ParityGroup, "team" | "stars"> {
   const teamRoles = Object.fromEntries(Object.entries(roles).filter(([role]) => !isStar(role)));
@@ -219,7 +219,7 @@ export function splitParityOf(roles: Readonly<Record<string, SeatTally>>): Pick<
  * Parity groups: one per player count and setup, events on and off pooled, in
  * matrix order. Only gated groups (Balanced, 4–12 players) get a verdict, on
  * the split gate (team-role spread and ★ bands); the all-role spread and the
- * other groups are reported. extension.md Build notes "Sim"
+ * other groups are reported. docs/archive/extension.md Build notes "Sim"
  */
 function parityGroups(cells: readonly CellResult[]): ParityGroup[] {
   const groups = new Map<string, CellResult[]>();
@@ -239,7 +239,7 @@ function parityGroups(cells: readonly CellResult[]): ParityGroup[] {
   });
 }
 
-/** Every role over the whole run, in content order. extension.md Build notes "Sim" */
+/** Every role over the whole run, in content order. docs/archive/extension.md Build notes "Sim" */
 function roleSummaries(cells: readonly CellResult[]): RoleSummary[] {
   const roles = cells.reduce((t, c) => addTallies(t, c.tally), emptyTally()).roles;
   const order = Object.keys(ROLES);
@@ -386,7 +386,7 @@ export function formatSuiteReport(r: SuiteReport): string {
     ...(fixedGames(o) ? [] : ["games+ = stopped at the --max-games cap (rounded up to whole batches) before every interval was narrow enough."]),
     cells,
     "",
-    "Role parity (extension.md Build notes \"Sim\"): each role's win credit ÷ fair share 1/n, all games; spread = max − min across roles.",
+    "Role parity (docs/archive/extension.md Build notes \"Sim\"): each role's win credit ÷ fair share 1/n, all games; spread = max − min across roles.",
     "Split gate (PM 3 Nov, provisional): the spread over the team roles (win only a success) must be ≤ the limit",
     `(${TEAM_PARITY_MAX_SPREAD.toFixed(2)} until the M2-14 playtests; the target is ${PARITY_MAX_SPREAD.toFixed(2)}, as the all-role column), and each ★ role's`,
     `ratio ÷ the team roles' pooled ratio must sit in ${STAR_BAND.lo}–${STAR_BAND.hi}. The all-role spread is reported, not counted.`,

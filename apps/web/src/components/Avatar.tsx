@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { crewVar, crookLook } from "../art/crookLooks";
 import { initialsOf } from "./avatarLooks";
 
-export type AvatarStatus = "ready" | "away" | "turn";
+export type AvatarStatus = "ready" | "away";
 
 export interface AvatarProps {
   readonly name: string;
@@ -12,7 +12,7 @@ export interface AvatarProps {
   readonly size?: number;
   /** The player's 0-based seat: it fixes the colour for the whole game (default: hashed from the name). */
   readonly seat?: number | undefined;
-  /** ready: move submitted (clay dot); away: grey wash; turn: wobbling outline. */
+  /** ready: move submitted (clay dot); away: grey wash. */
   readonly status?: AvatarStatus | undefined;
   readonly bot?: boolean | undefined;
   readonly title?: string;

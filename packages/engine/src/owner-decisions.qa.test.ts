@@ -1,4 +1,4 @@
-// QA (PR #21, owner answers 1 Nov; extension.md): the one vote rule at every
+// QA (PR #21, owner answers 1 Nov; docs/archive/extension.md): the one vote rule at every
 // crew size, rounds resolving straight into meetings and the result window,
 // shakedown windows and the last round, and repeating cards (§13).
 import { BANK_JOB, EVENTS } from "@skimjob/content";
@@ -62,7 +62,7 @@ const vote = (player: string, target: string | null) => ({ type: "castVote", pla
 const LAST = <T extends GameEvent["type"]>(s: GameState, type: T) => s.log.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type).at(-1);
 const m = (entries: [string, number][]) => new Map(entries);
 
-describe("QA one vote rule at 8 vs 9 players — extension.md \"One vote rule\", design §9.5", () => {
+describe("QA one vote rule at 8 vs 9 players — docs/archive/extension.md \"One vote rule\", design §9.5", () => {
   it.each([
     // [name, crew, voters, skipWeight, targets, totalWeight, expected]
     ["8p: 4 of 8 is not more than half", 8, 8, 0, m([["a", 4], ["b", 3], ["c", 1]]), 8, "noMajority"],

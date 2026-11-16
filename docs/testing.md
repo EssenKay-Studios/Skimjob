@@ -20,8 +20,6 @@ All tests are seeded and deterministic. Nothing reads the wall clock (the server
 | Theme tokens | `apps/web/src` (`.css`, `.ts`, `.tsx`), `scripts/theme-lint.mjs` | No raw colours, fonts, shadows or radii outside `theme.css` (CLAUDE.md UI rules). One lint for the whole app; it replaces the per-module token tests. | `pnpm lint:theme` |
 | Feature coverage | `apps/web/e2e/features.json` | Every e2e test has exactly one feature tag, every tag has a test, every screen, panel or feature module reaches an entry. | `node scripts/scope.mjs --check` |
 
-Tests that check the R6 rules (Heat, loot, tokens) are replaced in S3 by tests of the R7 rules.
-
 ## Scoped tests
 
 CI (`.github/workflows/ci.yml`) and, locally, `pnpm test:scoped` and `pnpm precheck` run only what a diff needs, decided by `scripts/scope.mjs`. On a PR, CI's first job (Scope) feeds the PR's changed paths to it; the other jobs run or skip on its answer. Every push to `main` and the nightly run have no diff, so they run everything: all unit tests, all e2e on 6 shards, the 200-game sim smoke and the pipeline checks. Once QA has passed on a PR, the runner dispatches the same full run on its branch; its `Full suite` check is the merge-time run the gate needs (`docs/pipeline/common.md` "The merge gate"). Nothing deploys from CI; releases go to Lightsail by hand (`docs/deploy.md`).

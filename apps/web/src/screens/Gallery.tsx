@@ -208,7 +208,6 @@ export function Gallery() {
               <div className="g-row g-row--center">
                 <Avatar name="Mara Vox" size={46} />
                 <Avatar name="Dez" size={40} status="ready" />
-                <Avatar name="Lucky Lou" size={40} status="turn" />
                 <Avatar name="Priya K" size={40} status="away" />
                 <Avatar name="OpportunistB" size={40} bot />
                 <Avatar name="otto" size={36} />

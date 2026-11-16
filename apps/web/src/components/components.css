@@ -345,22 +345,6 @@
   filter: grayscale(0.85);
   opacity: 0.55;
 }
-.avatar--turn .avatar__blob {
-  border-color: var(--clay-d);
-  border-width: 2.2px;
-  animation: blob-boil 0.54s step-end infinite;
-}
-@keyframes blob-boil {
-  0% {
-    border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%;
-  }
-  33% {
-    border-radius: 47% 52% 48% 51% / 52% 47% 51% 48%;
-  }
-  66% {
-    border-radius: 52% 49% 46% 51% / 47% 50% 52% 49%;
-  }
-}
 
 .avatar-stack {
   display: inline-flex;
@@ -485,10 +469,6 @@
 .enter-sheet {
   animation: sheet-in 0.55s var(--spring) both;
 }
-.enter-pop {
-  animation: pop-in 0.42s var(--spring) both;
-  animation-delay: var(--delay, 0s);
-}
 @keyframes sheet-in {
   from {
     opacity: 0;
@@ -497,19 +477,11 @@
     transform: translateY(18px);
   }
 }
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px) rotate(-2deg) scale(0.95);
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .enter-sheet,
-  .enter-pop,
   .toast,
   .btn--premium,
-  .avatar--turn .avatar__blob,
   .btn--danger.is-armed {
     animation: none;
   }

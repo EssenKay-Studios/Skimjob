@@ -27,7 +27,7 @@ type ExpectedVisibility = {
   roomsSet: "public";
   bankFilled: "public"; // design §6.1, §18: the bank count is public
   roleDealt: "private";
-  roleListShown: "public"; // extension.md "Host settings": the Exact / Possible list
+  roleListShown: "public"; // docs/archive/extension.md "Host settings": the Exact / Possible list
   shopDealt: "public"; // design §12: the three perks on the black market
   rngAdvanced: "reveal";
   roundStarted: "public";
