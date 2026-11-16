@@ -30,9 +30,6 @@ export function voteTargets(view: PlayerView, sealed = false): { readonly id: Pl
 /** Everyone protected from shakedowns until the next regular meeting, in seat order (public). design §9.7 */
 export const protectedPlayers = (view: PlayerView): PlayerId[] => (setupOf(view)?.players ?? [...view.players, view.me]).map((p) => p.id).filter((id) => view.protected.includes(id));
 
-export const sameVote = (a: VoteChoice | null, b: VoteChoice | null): boolean =>
-  a === null || b === null ? a === b : a.kind === b.kind && (a.kind === "skip" || (b.kind === "shakedown" && a.target === b.target));
-
 /** What each vote mode tells the player, before and after the window closes. design §11.2 */
 export const MODE_NOTE: Readonly<Record<VoteVisibility, string>> = {
   hiddenThenRevealed: "Ballots stay hidden while the window is open. When it closes, everyone's vote goes in the ledger.",

@@ -137,8 +137,3 @@ export function abilityOf(control: PowerControl | null, rooms: readonly RoomId[]
   return control.kind === "lookout" ? { kind: "lookout", rooms: picked } : { kind: control.kind, room: first };
 }
 
-/** The same move, whatever order a stored copy lists its fields in. */
-export const sameMove = (a: Move, b: Move | null): boolean => {
-  const canon = (m: unknown): string => JSON.stringify(m, (_, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y))) : v));
-  return canon(a) === canon(b);
-};

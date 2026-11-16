@@ -4,7 +4,7 @@ import { handleCommand, viewFor, type GameConfig, type PlayerView } from "@skimj
 import { describe, expect, it } from "vitest";
 import { createGame, pastAlibi } from "./deal.testkit";
 import { roomOptions } from "./hud";
-import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, moveCoin, powerControl, sameMove, shareEach } from "./move";
+import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, moveCoin, powerControl, shareEach } from "./move";
 
 const config = (n = 5): GameConfig => ({
   seed: "move-test",
@@ -51,12 +51,6 @@ describe("the grab and the two bags (design §3.2)", () => {
     expect(moveCoin({ duffel: 0, pocket: 1 }, "duffel", "room", 3)).toEqual({ duffel: 0, pocket: 1 }); // the duffel has none
   });
 
-  it("compares moves whatever order the fields come in", () => {
-    const a = { room: "vault", duffel: 1, pocket: 2, ability: { kind: "hide" as const, room: "office" } };
-    expect(sameMove(a, JSON.parse('{"ability":{"room":"office","kind":"hide"},"pocket":2,"duffel":1,"room":"vault"}'))).toBe(true);
-    expect(sameMove(a, { ...a, pocket: 1 })).toBe(false);
-    expect(sameMove(a, null)).toBe(false);
-  });
 });
 
 describe("the bell preview (design §5.2, §5.3)", () => {

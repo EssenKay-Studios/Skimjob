@@ -20,13 +20,13 @@
 }
 
 /* ---------- HUD ---------- */
-/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted. Every stat ends in a
-   label line of the same size, so bottom-aligned they share one baseline (#236). */
+/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted, centred in the box (#344).
+   Within the stats every one ends in a label line of the same size, so bottom-aligned they share one baseline (#236). */
 .hud {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 14px 34px;
-  align-items: end;
+  align-items: center;
   padding: 10px 4px 12px;
   /* Fills the status strip of the shell. */
   flex: 1;
