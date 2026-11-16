@@ -72,12 +72,12 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   await showsAfterCards(page, stepDialog(page, "snapshot"), 90_000);
   await gotIt(page, "snapshot");
 
-  // Round 2: the first bot's scripted line is in the Crew chat, and a reload keeps it.
+  // Round 2: the first bot's scripted line is in the crew chat, and a reload keeps it.
   const line = RULESETS.learn!.botLines[0]!.text;
-  await openPanel(page, "Crew");
+  await openPanel(page, "Chat");
   await expect(page.getByText(line)).toBeVisible();
   await page.reload();
-  await openPanel(page, "Crew");
+  await openPanel(page, "Chat");
   await expect(page.getByText(line)).toBeVisible();
 });
 
