@@ -36,6 +36,8 @@ export interface SuspicionWeights {
   readonly claimed: number;
   /** My Inside tip says they hold a role that also wins a heist sunk by theft (the Mole, the Fixer, §8.4). */
   readonly knownDark: number;
+  /** A whispered "don't trust them" (bot-to-bot DM, design §19.3), at full belief in the sender. */
+  readonly whispered: number;
 }
 
 export const SUSPICION_WEIGHTS: SuspicionWeights = {
@@ -50,6 +52,7 @@ export const SUSPICION_WEIGHTS: SuspicionWeights = {
   doubleClaim: 2,
   claimed: -0.5,
   knownDark: 8,
+  whispered: 2,
 };
 
 /** Suspicion of every other player, in seat order. Higher is more suspicious. */

@@ -35,7 +35,7 @@ function provider(answer: (call: number) => LlmReply | Promise<LlmReply>) {
   return { llm, calls: fake.calls };
 }
 const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage: { inputTokens: 1, outputTokens: 1 } });
-const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes });
+const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [] });
 
 describe("the brain's prompt (design §19.3)", () => {
   it("leaks nothing: another seat's hidden role and stash never change it", () => {

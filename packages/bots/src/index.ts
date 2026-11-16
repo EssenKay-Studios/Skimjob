@@ -8,3 +8,4 @@ export * from "./claims";
 export * from "./perks";
 export * from "./identity";
 export * from "./facts";
+export * from "./whisper";

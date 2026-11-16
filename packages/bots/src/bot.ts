@@ -26,6 +26,7 @@ import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
 import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
 import { leaning } from "./forecast";
+import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
 /**
  * Anything that plays a seat: a bot, or (later) a human client. It sees only
@@ -53,6 +54,8 @@ export interface BotOptions {
    * from public data (PR #37 review). Required: there is no public-data fallback.
    */
   readonly crewSeed: string;
+  /** Whispers other bots sent it this game (design §19.3); none in the simulator. */
+  readonly heard?: readonly Heard[];
 }
 
 /** A bot's own random numbers: the engine's seeded sfc32, kept apart from the game's RNG. */
@@ -65,14 +68,14 @@ export function botRandom(seed: string): Random {
   };
 }
 
-export function createBot({ player, personality, seed, crewSeed }: BotOptions): Agent & { readonly personality: Personality } {
+export function createBot({ player, personality, seed, crewSeed, heard = [] }: BotOptions): Agent & { readonly personality: Personality } {
   const random = botRandom(seed);
   return {
     player,
     personality,
     act: (view) => {
       if (view.me.id !== player) throw new Error(`bot ${player} was given ${view.me.id}'s view`);
-      return decide(view, personality, random, crewSeed);
+      return decide(view, personality, random, crewSeed, opinionOf(view, personality, heard));
     },
   };
 }
@@ -90,7 +93,7 @@ function weighted<T>(items: readonly (readonly [T, number])[], random: Random): 
 }
 
 /** Everything the bot wants to do given this view. */
-export function decide(view: PlayerView, p: Personality, random: Random, crewSeed: string): PlayerCommand[] {
+export function decide(view: PlayerView, p: Personality, random: Random, crewSeed: string, opinion: Opinion = NO_OPINION): PlayerCommand[] {
   const phase = view.phase;
   if (isOver(phase) || phase.kind === "setup") return [];
   const player = view.me.id;
@@ -100,7 +103,7 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   if (room !== null && phase.kind === "alibi") out.push({ type: "postAlibi", player, round: phase.round, room });
   if (phase.kind === "meeting") {
     // v2 §4: vote, then maybe claim a role (the Priest only after its vote).
-    const vote = view.me.vote === null ? chooseVote(view, p, random, crewSeed) : null;
+    const vote = view.me.vote === null ? chooseVote(view, p, random, crewSeed, opinion) : null;
     if (vote !== null) out.push({ type: "castVote", player, vote });
     out.push(...claimCommands(view, p, random, true));
     return out;
@@ -115,10 +118,10 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   if (meetingTime(view)) out.push(...claimCommands(view, p, random, false));
   out.push(...crewPowers(view));
   // design §9.3: an emergency only in the result window, while the crew's pool lasts.
-  if (phase.kind === "result" && wantsEmergency(view, p, random)) out.push({ type: "callEmergency", player });
+  if (phase.kind === "result" && wantsEmergency(view, p, random, opinion)) out.push({ type: "callEmergency", player });
   if (phase.kind === "planning" && view.me.move === null) {
     // design §12: a perk, if any, is bought with the round's move. Safe only because the engine holds its notices until planning closes.
-    const move = chooseMove(view, p, random);
+    const move = chooseMove(view, p, random, opinion);
     out.push({ type: "submitMove", player, move }, ...buyPerk(view, p, random, move));
   }
   return out;
@@ -149,12 +152,12 @@ function crewPowers(view: PlayerView): PlayerCommand[] {
 // ---------------------------------------------------------------- moves (§5.1)
 
 /** Room, grab, split and role power for this round. design §3.2, §11 */
-export function chooseMove(view: PlayerView, p: Personality, random: Random): Move {
+export function chooseMove(view: PlayerView, p: Personality, random: Random, opinion: Opinion = NO_OPINION): Move {
   const job = jobThisRound(view);
   const coinRooms = roomsWhere(view, job, (d) => d.coins > 0);
   const byCoins = (rooms: readonly RoomId[]) => rooms.map((r) => [r, roomDef(job, r).coins] as const);
   // design §5.3, §13: a taped-off or locked-down room is refused, so the bot only picks open rooms.
-  const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random);
+  const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random, opinion);
   const def = roomDef(job, room);
   // design §3.2, §5.2: the bot grabs the room's limit, or (cautiously) only what keeps the bell below a raid,
   // and splits it between the two bags.
@@ -210,7 +213,7 @@ function ringServesWin(view: PlayerView, job: JobDef, room: RoomId): boolean {
   return leaning(view) === "theft";
 }
 
-function chooseRoom(view: PlayerView, p: Personality, random: Random): RoomId {
+function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: Opinion): RoomId {
   const base = jobOf(view);
   // design §13: this round's card can add coins to a room (Shift change).
   const job = jobThisRound(view, base);
@@ -224,11 +227,13 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random): RoomId {
   if (roof && random() < p.caution * bustDanger(view, base) ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
   if (watcher && random() < p.watch) return watcher;
-  // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off.
+  // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
+  // a room another bot whispered to try is likelier by how far it believes them (design §19.3).
   const options = coinRooms.map((r) => {
     const coins = roomDef(job, r).coins;
     const risk = Math.min(1, raidRisk(view, job, r, coins));
-    return [r, coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
+    const pull = opinion.room?.room === r ? opinion.room.pull : 1;
+    return [r, pull * coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
   });
   return weighted(options, random) ?? fallback;
 }
@@ -293,11 +298,18 @@ function scheduleMeeting(view: PlayerView): PlayerCommand[] {
   return open ? [{ type: "acceptMeeting", player, proposalId: open.id }] : [];
 }
 
-function wantsEmergency(view: PlayerView, p: Personality, random: Random): boolean {
+/** Suspicion with what it heard in whispers added. design §19.3 */
+const opinionScores = (view: PlayerView, opinion: Opinion): Map<PlayerId, number> => {
+  const scores = suspicion(view);
+  for (const [id, n] of opinion.suspicion) if (scores.has(id)) scores.set(id, scores.get(id)! + n);
+  return scores;
+};
+
+function wantsEmergency(view: PlayerView, p: Personality, random: Random, opinion: Opinion): boolean {
   if (view.emergencies === 0 || view.pendingEmergency) return false;
   if (random() < p.noise * 0.05) return true;
   if (p.emergencyAt === null) return false;
-  const top = mostSuspicious(suspicion(view));
+  const top = mostSuspicious(opinionScores(view, opinion));
   return top !== null && top.score >= p.emergencyAt;
 }
 
@@ -328,12 +340,12 @@ export function misjudged(view: PlayerView, scores: ReadonlyMap<PlayerId, number
  * Shake down the most suspicious player once they pass the bot's threshold; otherwise skip. Never a
  * protected player (design §9.7). Suspicion only, no ally logic. design §9.5, §19.3
  */
-export function chooseVote(view: PlayerView, p: Personality, random: Random, crewSeed: string): VoteChoice {
+export function chooseVote(view: PlayerView, p: Personality, random: Random, crewSeed: string, opinion: Opinion = NO_OPINION): VoteChoice {
   if (random() < p.noise) {
     const target = pick([null, ...view.players.map((o) => o.id).filter((id) => !view.protected.includes(id))], random);
     return target === null ? { kind: "skip" } : { kind: "shakedown", target };
   }
-  const scores = misjudged(view, suspicion(view), p, random, crewSeed);
+  const scores = misjudged(view, opinionScores(view, opinion), p, random, crewSeed);
   for (const id of view.protected) scores.delete(id);
   const top = mostSuspicious(scores);
   return top !== null && top.score >= p.voteAt ? { kind: "shakedown", target: top.player } : { kind: "skip" };

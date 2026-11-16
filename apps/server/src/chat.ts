@@ -16,6 +16,10 @@
 //   card with the web's `EVIDENCE_CARD_NOTE` (design §12.1, v2 §2).
 // - Text is plain text: stored and sent as typed. Clients must render it as
 //   text, never as HTML.
+// - A bot-to-bot whisper (Talking bots 8/10, #352) is a DM like any other: its
+//   two seats (both bots) get the text line, everyone else only the notice.
+//   Its structure (`whisper` column) is server-only, read by the receiving bot.
+import type { Heard, Whisper } from "@skimjob/bots";
 import { revealsRole, viewFor, type GameState, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
@@ -151,6 +155,10 @@ const toMessage = (r: Row): ChatMessage => {
 export interface Chat {
   /** Checks, rate-limits and stores one message from `from`. The caller delivers it. */
   post(gameId: string, state: GameState, from: PlayerId, request: ChatRequest): Promise<Result<{ message: ChatMessage; notice: DmNotice | null }>>;
+  /** Stores a bot's whisper to another bot (server-made: no rate limit), with its text line. design §15.2, §19.3 */
+  whisper(gameId: string, from: PlayerId, to: PlayerId, whisper: Whisper, text: string): Promise<{ message: ChatMessage; notice: DmNotice | null }>;
+  /** Every whisper `player` has received in the game, oldest first. Server-only. */
+  heard(gameId: string, player: PlayerId): Promise<Heard[]>;
   /** What `player` gets on (re)connect: crew chat, their own DMs, and notices of others' DMs if on. */
   history(gameId: string, player: PlayerId): Promise<ChatHistory>;
   /** Senders the rate limiter still remembers (tests: stale ones are dropped). */
@@ -173,8 +181,27 @@ export function createChat(db: Db, clock: Clock): Chat {
     return row?.on ?? true; // design §12.1: on by default
   };
 
+  /** Stores a checked message; the DM notice too, if the host left notices on. */
+  const insert = async (gameId: string, from: PlayerId, to: PlayerId | null, at: number, text: string | null, card: EvidenceCard | null, whisper: Whisper | null = null) => {
+    const [row] = await db.query<Row>(
+      "insert into chat_messages (game_id, from_player, to_player, sent_at, text, card, whisper) values ($1, $2, $3, $4, $5, $6, $7) returning id, from_player, to_player, sent_at, text, card",
+      [gameId, from, to, new Date(at), text, card === null ? null : JSON.stringify(card), whisper === null ? null : JSON.stringify(whisper)],
+    );
+    const message = toMessage(row!);
+    const notice = message.to !== null && (await dmNoticesOn(gameId)) ? { from: message.from, to: message.to, at: message.at } : null;
+    return { message, notice };
+  };
+
   return {
     rateTracked: () => recent.size,
+    whisper: (gameId, from, to, whisper, text) => insert(gameId, from, to, clock.now(), text, null, whisper),
+    async heard(gameId, player) {
+      const rows = await db.query<{ from_player: string; whisper: Whisper | string }>(
+        "select from_player, whisper from chat_messages where game_id = $1 and to_player = $2 and whisper is not null order by n",
+        [gameId, player],
+      );
+      return rows.map((r) => ({ from: r.from_player, whisper: typeof r.whisper === "string" ? (JSON.parse(r.whisper) as Whisper) : r.whisper }));
+    },
     async post(gameId, state, from, request) {
       if (request.to !== null) {
         const bad = checkRecipient(state, from, request.to);
@@ -194,13 +221,7 @@ export function createChat(db: Db, clock: Clock): Chat {
       const times = (recent.get(key) ?? []).filter((t) => t > now - CHAT_RATE.windowMs);
       if (times.length >= CHAT_RATE.messages) return { ok: false, reason: "slow down: too many messages" };
       recent.set(key, [...times, now]);
-      const [row] = await db.query<Row>(
-        "insert into chat_messages (game_id, from_player, to_player, sent_at, text, card) values ($1, $2, $3, $4, $5, $6) returning id, from_player, to_player, sent_at, text, card",
-        [gameId, from, request.to, new Date(now), text, card === null ? null : JSON.stringify(card)],
-      );
-      const message = toMessage(row!);
-      const notice = message.to !== null && (await dmNoticesOn(gameId)) ? { from: message.from, to: message.to, at: message.at } : null;
-      return { ok: true, value: { message, notice } };
+      return { ok: true, value: await insert(gameId, from, request.to, now, text, card) };
     },
 
     async history(gameId, player) {
