@@ -3,9 +3,7 @@
 .dialog__sheet:has(.rulebook) {
   width: min(1240px, 100%);
   rotate: 0deg; /* a long sheet swings its corners past the screen edge */
-}
-.dialog__sheet:has(.rulebook) {
-  padding-inline: 0;
+  padding-inline: 10px; /* keep the content off the sheet's ink outline */
 }
 @media (min-width: 900px) {
   .dialog__sheet:has(.rulebook) {

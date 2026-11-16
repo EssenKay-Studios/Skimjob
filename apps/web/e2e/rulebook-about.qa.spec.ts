@@ -46,9 +46,10 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
     // #356: every section is boxed (a sketch frame) and none splits across columns.
     const secs = sheet.locator(".rulebook__sec");
     expect(await secs.count()).toBeGreaterThanOrEqual(5);
+    // SketchFrame draws its outline as an svg.sk-art child; one per boxed section.
     expect(await sheet.locator(".rulebook__sec > svg.sk-art").count()).toBe(await secs.count());
-    // Line length stays as long as before the boxes (main: 308 / 338 / 340 / 305 / 338 px).
-    const lineMin = { 360: 308, 390: 338, 768: 340, 1024: 305, 1280: 338 }[width]!;
+    // Line length stays as long as before the boxes (main: 308 / 338 / 340 / 305 / 338 px; the sheet now keeps 10px inline padding below 900px).
+    const lineMin = { 360: 288, 390: 318, 768: 320, 1024: 305, 1280: 338 }[width]!;
     expect((await about.locator("p").first().boundingBox())!.width, `about paragraph width at ${width}px`).toBeGreaterThanOrEqual(lineMin);
     const boxes = await secs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, b: r.bottom, w: r.width })));
     if (width <= 768) {
