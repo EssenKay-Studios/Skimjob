@@ -49,8 +49,8 @@ for (const vp of VIEWPORTS) {
     await expect(rules).toBeVisible();
     await settle(page);
     const box = (await rules.locator(".dialog__sheet").boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(-3); // the sheet is tilted: a taller one swings its corners out a little
-    expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 3);
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/menu-rulebook-${vp.width}.png` });
   });
