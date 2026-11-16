@@ -270,15 +270,14 @@ describe("QA: the duffel/pocket split is checked — design §3.2", () => {
     }
   });
 
-  it("a duplicate submit replaces the move, locks in once (public) and only the last move resolves", () => {
+  it("a duplicate submit is refused: the move locks in once (public) and the first move resolves (design §3.2)", () => {
     const a = run(s, submit("p0", { room: "vault", duffel: 0, pocket: 3 }));
-    const b = run(a, submit("p0", { room: "vault", duffel: 0, pocket: 3 }), submit("p0", { room: "office", duffel: 2, pocket: 0 }));
+    expect(handleCommand(a, submit("p0", { room: "vault", duffel: 0, pocket: 3 })).ok).toBe(false);
+    expect(handleCommand(a, submit("p0", { room: "office", duffel: 2, pocket: 0 })).ok).toBe(false);
     expect(a.log.filter((e) => e.type === "moveLocked").length).toBe(1);
-    expect(b.log.filter((e) => e.type === "moveLocked").length).toBe(1);
-    expect(b.log.filter((e) => e.type === "moveSubmitted").length).toBe(3);
-    const s2 = run(b, ROUND);
-    expect(grabsIn(after(b, s2)).find((e) => e.player === "p0")).toMatchObject({ room: "office", duffel: 2, pocket: 0 });
-    expect(s2.players.p0?.stash).toBe(1); // only the round's cut (design §7.2): nothing pocketed
+    expect(a.log.filter((e) => e.type === "moveSubmitted").length).toBe(1);
+    const s2 = run(a, ROUND);
+    expect(grabsIn(after(a, s2)).find((e) => e.player === "p0")).toMatchObject({ room: "vault", duffel: 0, pocket: 3 });
   });
 
   it("a refused resubmit keeps the earlier valid move", () => {

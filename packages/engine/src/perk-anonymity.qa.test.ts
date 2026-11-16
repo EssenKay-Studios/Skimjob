@@ -175,7 +175,7 @@ describe("anonymous purchases: the public log can't name a buyer — design §12
   });
 
   it("determinism: the same seed and commands with purchases give the same log", () => {
-    const play = () => run(game(4), mv("p0"), buy("p0", { kind: "blackout", room: "vault" }), buy("p2", { kind: "ballot", target: "p0" }), ...ids(4).map(mv), ROUND, ALIBI, RESULT, ...ids(4).map(mv), ROUND);
+    const play = () => run(game(4), mv("p0"), buy("p0", { kind: "blackout", room: "vault" }), buy("p2", { kind: "ballot", target: "p0" }), ...ids(4).slice(1).map(mv), ROUND, ALIBI, RESULT, ...ids(4).map(mv), ROUND);
     expect(json(play().log)).toBe(json(play().log));
   });
 });

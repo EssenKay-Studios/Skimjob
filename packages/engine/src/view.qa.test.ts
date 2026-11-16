@@ -2,7 +2,7 @@
 //
 // Two games run side by side from the same seed and the same commands, except
 // that one or two players make different hidden choices in game B (split, room,
-// watch, missed move, move churn, ballots, sealed votes). After every
+// watch, missed move, ballots, sealed votes). After every
 // step, every other player's view must be byte-identical in both games — lengths,
 // seq numbers, ids and order included — until the rules make a difference public
 // (a shakedown of an involved player, the ballots at close or as cast, the end).
@@ -19,7 +19,7 @@ import { fullGrab } from "./grab.testkit";
 import { NO_RAIDS } from "./v01-numbers.testkit";
 
 type Cmd = Record<string, unknown>;
-type Kind = "role" | "split" | "swap" | "watch" | "miss" | "churn" | "voteChurn" | "ballotSwap" | "seal" | "control";
+type Kind = "role" | "split" | "swap" | "watch" | "miss" | "ballotSwap" | "seal" | "control";
 const MODES: readonly VoteVisibility[] = ["hiddenThenRevealed", "open", "secret"];
 /** Coins per visitor (design §3.1). */
 const COINS: Record<string, number> = { vault: 3, office: 2, lobby: 1, depositBoxes: 2, managersOffice: 2, serverRoom: 2 };
@@ -90,7 +90,7 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
   let effective = false;
   let compared = 0;
   const lastSeen = new Map<PlayerId, number>(ids.map((id) => [id, 0]));
-  const strict = mode === "secret" && (kind === "voteChurn" || kind === "ballotSwap" || kind === "seal");
+  const strict = mode === "secret" && (kind === "ballotSwap" || kind === "seal");
   const allowed = (e: GameEvent | undefined): boolean => {
     if (!e) return false;
     if (e.type === "gameEnded") return kind !== "control" && !strict;
@@ -178,7 +178,7 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
     const plan = new Map<PlayerId, Cmd[]>();
     for (const id of ids) {
       if (rand() < 0.1) plan.set(id, []); // misses the deadline
-      else plan.set(id, [...(rand() < 0.15 ? [submit(id, randomMove(id, round))] : []), submit(id, randomMove(id, round))]);
+      else plan.set(id, [submit(id, randomMove(id, round))]); // final once locked in (design §3.2)
     }
     const planB = new Map(plan);
     const last = (id: PlayerId): Cmd => ((plan.get(id) ?? []).at(-1)?.move as Cmd | undefined) ?? fullGrab("lobby");
@@ -250,13 +250,6 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
         involved.add(x);
         plan.set(x, []);
         planB.set(x, [submit(x, fullGrab("lobby"))]); // exactly the default move (design §3.3)
-      } else if (kind === "churn") {
-        const x = pick(ids);
-        applied = true;
-        involved.add(x);
-        const final = plan.get(x)?.at(-1) ?? submit(x, fullGrab("lobby"));
-        plan.set(x, [final]);
-        planB.set(x, [submit(x, randomMove(x, round)), submit(x, randomMove(x, round)), final]);
       }
     }
     for (const id of ids) step(plan.get(id) ?? [], planB.get(id) ?? []);
@@ -267,26 +260,20 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
     const seals = new Map<PlayerId, Cmd[]>();
     const ballots = new Map<PlayerId, Cmd[]>();
     for (const id of ids) {
-      if (rand() < 0.2) seals.set(id, [{ type: "sealVote", player: id, vote: randomVote(id, target) }]);
-      const r = rand();
-      if (r < 0.2) continue; // stays away
-      const votes: Cmd[] = [{ type: "castVote", player: id, vote: randomVote(id, target) }];
-      if (r > 0.85) votes.unshift({ type: "castVote", player: id, vote: randomVote(id, target) });
-      ballots.set(id, votes);
+      // A sealed vote is final: it is the player's ballot in the meeting (design §9.5).
+      if (rand() < 0.1) {
+        seals.set(id, [{ type: "sealVote", player: id, vote: randomVote(id, target) }]);
+        continue;
+      }
+      if (rand() < 0.2) continue; // stays away
+      ballots.set(id, [{ type: "castVote", player: id, vote: randomVote(id, target) }]);
     }
     const sealsB = new Map(seals);
     const ballotsB = new Map(ballots);
     const lastVote = (id: PlayerId): Cmd | undefined => ballots.get(id)?.at(-1)?.vote as Cmd | undefined;
     if (due(A.round)) {
       const voters = ids.filter((id) => lastVote(id));
-      if (kind === "voteChurn" && voters.length > 0) {
-        const x = pick(voters);
-        applied = true;
-        involved.add(x);
-        const final = ballots.get(x)?.at(-1) as Cmd;
-        ballots.set(x, [final]);
-        ballotsB.set(x, [...[1, 2].map((): Cmd => ({ type: "castVote", player: x, vote: randomVote(x, target) })), final]);
-      } else if (kind === "ballotSwap") {
+      if (kind === "ballotSwap") {
         const pairs = voters.flatMap((x) => voters.map((z) => [x, z] as const));
         const ok = pairs.filter(([x, z]) => {
           const vx = lastVote(x) as Cmd;
@@ -308,7 +295,6 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
           involved.add(x);
           // A votes live; B leaves the same ballot sealed and stays away (§9.5).
           sealsB.set(x, [{ type: "sealVote", player: x, vote: lastVote(x) }]);
-          ballots.set(x, ballots.get(x)?.slice(-1) ?? []);
           ballotsB.set(x, []);
         }
       }
@@ -352,7 +338,7 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
   return { a: A, applied, diverged, effective, compared };
 }
 
-const KINDS: readonly Kind[] = ["role", "split", "swap", "watch", "miss", "churn", "voteChurn", "ballotSwap", "seal"];
+const KINDS: readonly Kind[] = ["role", "split", "swap", "watch", "miss", "ballotSwap", "seal"];
 const COUNTS = [3, 4, 6, 9, 12];
 /** Seeds per player count; raise locally (QA_SEEDS=20) for a wider sweep. */
 const SEEDS = Number(process.env.QA_SEEDS ?? 1);
@@ -375,9 +361,9 @@ describe("QA: changing one player's hidden choices never changes another player'
     expect(applied, "the change was made in most games").toBeGreaterThanOrEqual(4 * SEEDS);
     expect(compared).toBeGreaterThan(200 * SEEDS);
     // design §9.5: in Secret mode ballots never surface, not even in the reveal.
-    if (mode === "secret" && ["voteChurn", "ballotSwap", "seal"].includes(kind)) expect([...firstPublic]).toEqual([]);
-    // Open mode: a changed ballot is public as cast, and the harness sees it.
-    if (mode === "open" && ["voteChurn", "ballotSwap", "seal"].includes(kind)) expect(firstPublic).toContain("voteCast");
+    if (mode === "secret" && ["ballotSwap", "seal"].includes(kind)) expect([...firstPublic]).toEqual([]);
+    // Open mode: a different ballot is public as cast, and the harness sees it.
+    if (mode === "open" && ["ballotSwap", "seal"].includes(kind)) expect(firstPublic).toContain("voteCast");
     if (mode === "hiddenThenRevealed" && kind === "ballotSwap") expect([...firstPublic]).toEqual(["meetingClosed"]);
   }, 60_000);
 
@@ -387,7 +373,7 @@ describe("QA: changing one player's hidden choices never changes another player'
 });
 
 describe("QA: viewFor edges — design §13, §9.5", () => {
-  const ended = (mode: VoteVisibility, seed: number): GameState => runPair("churn", 6, mode, seed).a;
+  const ended = (mode: VoteVisibility, seed: number): GameState => runPair("miss", 6, mode, seed).a;
 
   it("throws for anyone not seated, including prototype keys", () => {
     const game = createGame(config(6, "open", "unknown"));

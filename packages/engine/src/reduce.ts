@@ -364,7 +364,7 @@ function applyChange(state: GameState, event: GameEvent): GameState {
       return paid;
     }
     case "bailChosen": {
-      // design §9.6: the latest choice counts when the window closes.
+      // design §9.6: the one choice counts when the window closes.
       const pending = state.pendingShakedown;
       if (!pending) throw new Error("bailChosen: no shakedown is pending");
       return { ...state, pendingShakedown: { ...pending, useBail: event.use } };

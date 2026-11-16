@@ -209,16 +209,14 @@ describe("commands from a socket", () => {
     const { id, humans } = await startGame(2, 1);
     const a = await Client.open(id, humans[0]!);
     const b = await Client.open(id, humans[1]!);
-    // a's first move is public (moveLocked, owner decision 2 Nov); the changes after it are hidden.
-    expect(await a.send({ type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ ok: true });
     const seen = await b.barrier();
     a.ws.send(JSON.stringify({ id: 1, cmd: { type: "submitMove", move: { room: "nowhere", pocket: 0 } } }));
-    a.ws.send(JSON.stringify({ id: 2, cmd: { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } } }));
+    a.ws.send(JSON.stringify({ id: 2, cmd: { type: "sealVote", vote: { kind: "skip" } } }));
     await vi.waitFor(() => expect(a.messages.filter((m) => "id" in m && typeof m.id === "number")).toHaveLength(2), quick);
     const replies = a.messages.filter((m) => "id" in m && typeof m.id === "number");
     expect(replies[0]).toMatchObject({ id: 1, rejected: true, reason: expect.any(String) });
     expect(replies[1]).toEqual({ id: 2, ok: true });
-    // b got nothing but its own barrier reply: not the refusal, and no push (a move is private).
+    // b got nothing but its own barrier reply: not the refusal, and no push (a sealed vote is private).
     expect(await b.barrier()).toBe(seen + 1);
     a.ws.close();
     b.ws.close();
@@ -329,7 +327,7 @@ describe("pushing views", () => {
     for (const c of [a, b, tab2]) c.ws.close();
   });
 
-  it("a bot acts only when its own view changed: a flood of hidden moves makes no bot act and pushes nothing (design §17.3)", async () => {
+  it("a bot acts only when its own view changed: a flood of hidden trust marks makes no bot act and pushes nothing (design §17.3)", async () => {
     // A Random bot calls an emergency on 5% of the calls it gets (noise 1), so 100 extra calls
     // would almost surely show. Pick a game where its emergency is still unused (it may call one at the start).
     let game = await startGame(2, 1, {}, true, "random");
@@ -340,15 +338,14 @@ describe("pushing views", () => {
     const { id, humans } = game;
     const a = await Client.open(id, humans[0]!);
     const b = await Client.open(id, humans[1]!);
-    // Pocket 0 in two rooms that need no watch target.
-    const rooms = (await load(id)).rooms.filter((r) => r !== "security").slice(0, 2);
-    // The first lock-in is public (moveLocked, owner decision 2 Nov); every change after it is hidden.
-    expect(await a.send({ type: "submitMove", move: { room: rooms[1], duffel: BANK_JOB.rooms[rooms[1]!]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
+    // Round 1 resolves and its card comes out: a trust mark is private and can change at any time (design §10.3).
+    await app.live.system(id, { type: "advance", deadline: { kind: "round", round: 1 } });
+    await app.live.system(id, { type: "advance", deadline: { kind: "alibi", round: 1 } });
     const seen = await b.barrier();
     const before = (await load(id)).log.length;
-    for (let i = 0; i < 100; i++) expect(await a.send({ type: "submitMove", move: { room: rooms[i % 2], duffel: BANK_JOB.rooms[rooms[i % 2]!]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
+    for (let i = 0; i < 100; i++) expect(await a.send({ type: "markAlibi", round: 1, target: humans[1]!.player, mark: i % 2 === 0 ? "liar" : "trusted" })).toMatchObject({ ok: true });
     const after = await load(id);
-    expect(after.log.slice(before).map((e) => e.type)).toEqual(Array(100).fill("moveSubmitted"));
+    expect(after.log.slice(before).map((e) => e.type)).toEqual(Array(100).fill("alibiMarked"));
     expect(await b.barrier()).toBe(seen + 1);
     a.ws.close();
     b.ws.close();

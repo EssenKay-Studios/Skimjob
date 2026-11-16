@@ -335,6 +335,7 @@ describe("Bail: held until a shakedown passes, then a private choice — design 
   it("used: the shakedown falls through, the stash stays closed, the Bail is spent and the target is protected", () => {
     const s = run(passed(true), { type: "chooseBail", player: "p1", use: true });
     expect(s.log.at(-1)).toEqual({ type: "bailChosen", visibility: privateTo("p1"), player: "p1", meetingId: "emergency-1", use: true });
+    expect(reason(s, { type: "chooseBail", player: "p1", use: false })).toBe("your Bail choice is final"); // design §9.6
     const after = run(s, RESOLVE);
     expect(since(s, after).map((e) => e.type)).toEqual(["shakedownCancelled", "roundStarted"]);
     expect(ofType(after.log, "shakedownCancelled")).toEqual([{ type: "shakedownCancelled", visibility: PUBLIC, meetingId: "emergency-1", target: "p1" }]);
@@ -342,10 +343,12 @@ describe("Bail: held until a shakedown passes, then a private choice — design 
     expect(JSON.stringify(viewFor(after, "p0"))).not.toContain("bailChosen");
   });
 
-  it("no answer, or don't use: the stash opens as normal and the Bail is kept; the latest choice counts", () => {
-    for (const choices of [[], [false], [true, false]]) {
+  it("no answer, or don't use: the stash opens as normal and the Bail is kept; the answer is final", () => {
+    for (const choices of [[], [false]]) {
       let s = passed(true);
       for (const use of choices) s = run(s, { type: "chooseBail", player: "p1", use });
+      // design §9.6: a second answer is refused, whichever way.
+      if (choices.length > 0) for (const use of [true, false]) expect(reason(s, { type: "chooseBail", player: "p1", use })).toBe("your Bail choice is final");
       s = run(s, RESOLVE);
       expect(ofType(s.log, "shakedownResolved")[0]).toMatchObject({ target: "p1", taken: 3, clean: false });
       expect([player(s, "p1").roleState.bail, s.protected]).toEqual([true, ["p1"]]);

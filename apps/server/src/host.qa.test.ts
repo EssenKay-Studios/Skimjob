@@ -361,7 +361,8 @@ describe("replace with a bot, then hand back (design §15)", () => {
     await gc.barrier();
     expect(gc.control().standIns).toEqual([]);
     expect(gc.views().at(-1)!.view).toEqual(viewFor(await load(id), guest.player));
-    expect(await gc.send({ cmd: otherMove })).toMatchObject({ ok: true });
+    // The seat is theirs again; the bot's move for this round is final (design §3.2).
+    expect(await gc.send({ cmd: otherMove })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
     // The bot is gone for good: the next round, the guest's seat waits for the guest.
     await hc.send({ cmd: lobbyMove });
     await tc.send({ cmd: lobbyMove });
