@@ -71,12 +71,13 @@ async function startGame(guests: number, settings: Partial<LobbySettings> = HOUR
 interface Row {
   key: string;
   due: number;
+  length: number;
   paused: boolean;
 }
 const deadlines = async (gameId: string): Promise<Row[]> =>
   (
     await db.query<Row>(
-      "select key, (extract(epoch from due_at) * 1000)::float8 as due, paused_at is not null as paused from deadlines where game_id = $1 order by key",
+      "select key, (extract(epoch from due_at) * 1000)::float8 as due, length_ms::float8 as length, paused_at is not null as paused from deadlines where game_id = $1 order by key",
       [gameId],
     )
   ).map((r) => ({ ...r, due: Math.round(Number(r.due)) }));
@@ -139,6 +140,9 @@ describe("pause and resume (design §15, §4.1)", () => {
     const before = byKey(await deadlines(id));
     expect([...before.keys()].sort()).toEqual(["round:1", "roundEarly:1"]);
     expect([...before.values()].every((r) => !r.paused)).toBe(true);
+    // #361: each deadline carries its length (due time minus creation time).
+    expect(before.get("round:1")!.length).toBe(H1.roundMs);
+    expect(before.get("roundEarly:1")!.length).toBe(H1.lockInGraceMs);
 
     clock.advance(1000);
     expect((await req("POST", `/games/${id}/pause`, seats[0]!.who)).status).toBe(200);
@@ -156,6 +160,7 @@ describe("pause and resume (design §15, §4.1)", () => {
     for (const r of await deadlines(id)) {
       expect(r.paused).toBe(false);
       expect(r.due).toBe(before.get(r.key)!.due + pausedFor);
+      expect(r.length).toBe(before.get(r.key)!.length); // a pause leaves the length alone
     }
     // And the round still ends early, by the grace after the lock-ins, shifted by the pause.
     await step(id);
@@ -212,10 +217,11 @@ describe("extend (design §15)", () => {
     const after = byKey(await deadlines(id));
     expect(after.get("round:1")!.due).toBe(before.get("round:1")!.due + H1.extendMs);
     expect(after.get("roundEarly:1")!.due).toBe(before.get("roundEarly:1")!.due + H1.extendMs);
+    expect(after.get("round:1")!.length).toBe(before.get("round:1")!.length + H1.extendMs); // #361: the bar refills by the extension
     // Every socket hears the new round deadline.
     await clients[1]!.barrier();
     const timers = clients[1]!.messages.flatMap((m) => ("timers" in m ? [m.timers] : [])).at(-1)!;
-    expect(timers.find((t) => t.key === "round:1")!.dueAt).toBe(after.get("round:1")!.due);
+    expect(timers.find((t) => t.key === "round:1")).toMatchObject({ dueAt: after.get("round:1")!.due, lengthMs: after.get("round:1")!.length });
     // After the game: nothing to extend.
     await db.query("update games set status = 'ended' where id = $1", [id]);
     expect((await req("POST", `/games/${id}/extend`, seats[0]!.who)).status).toBe(409);
@@ -228,11 +234,11 @@ describe("extend in the alibi window (design §10, §15)", () => {
     while ((await load(id)).phase.kind === "planning") await step(id);
     expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
     const before = (await deadlines(id))[0]!;
-    expect(before).toEqual({ key: "alibi:1", due: clock.now() + H1.alibiMs, paused: false });
+    expect(before).toEqual({ key: "alibi:1", due: clock.now() + H1.alibiMs, length: H1.alibiMs, paused: false });
     const r = await req("POST", `/games/${id}/extend`, seats[0]!.who);
     expect(r.status).toBe(200);
     expect(r.body.extendedMs).toBe(H1.extendMs);
-    expect(await deadlines(id)).toEqual([{ ...before, due: before.due + H1.extendMs }]);
+    expect(await deadlines(id)).toEqual([{ ...before, due: before.due + H1.extendMs, length: before.length + H1.extendMs }]);
     clock.advance(H1.alibiMs + H1.extendMs - 1);
     expect(await app.scheduler.tick()).toBe(0);
     clock.advance(1);
@@ -365,7 +371,7 @@ describe("resilience", () => {
     const b = await store.create({ hostUserId: user, inviteCode: "fastbbbb", settings: {} });
     const at = new Date(clock.now() - 1000).toISOString();
     for (const [g, key] of [[a, "round:1"], [b, "round:1"]] as const) {
-      await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, $2, $3, $4::json)", [g, key, at, JSON.stringify({ type: "advance", deadline: { kind: "round", round: 1 } })]);
+      await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, $2, $3, $4::json, 1000)", [g, key, at, JSON.stringify({ type: "advance", deadline: { kind: "round", round: 1 } })]);
     }
     let release!: () => void;
     const slow = new Promise<void>((r) => (release = r));
@@ -385,7 +391,7 @@ describe("resilience", () => {
     const first = sched.tick();
     await vi.waitFor(() => expect(sent).toEqual([b]), quick);
     // A later tick, while game A's send still hangs, sends B's next deadline and leaves A alone.
-    await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:2', $2, $3::json)", [b, at, JSON.stringify({ type: "advance", deadline: { kind: "round", round: 2 } })]);
+    await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:2', $2, $3::json, 1000)", [b, at, JSON.stringify({ type: "advance", deadline: { kind: "round", round: 2 } })]);
     expect(await sched.tick()).toBe(1);
     expect(sent).toEqual([b, b]);
     release();

@@ -5,6 +5,7 @@ import { createGame } from "./deal.testkit";
 import { describe, expect, it } from "vitest";
 import { presenceOf } from "./useGame";
 import {
+  barShare,
   agoText,
   alibiDue,
   bankTotal,
@@ -52,7 +53,7 @@ describe("HUD", () => {
   });
 
   it("counts down from the server clock, frozen while paused", () => {
-    const t = { key: "round:1", dueAt: 10_000, pausedAt: null };
+    const t = { key: "round:1", dueAt: 10_000, lengthMs: 60_000, pausedAt: null };
     expect(remainingMs(t, 4_000)).toBe(6_000);
     expect(remainingMs(t, 12_000)).toBe(0);
     expect(remainingMs({ ...t, pausedAt: 7_000 }, 99_000)).toBe(3_000);
@@ -128,13 +129,23 @@ describe("seats", () => {
     expect(presenceOf({ presence: [] })).toBeNull();
   });
 
+  it("the bar is time left over the window's length, against the round's length on an early end, frozen when paused (design §15.6)", () => {
+    const round = { key: "round:2", dueAt: 50_000, lengthMs: 100_000, pausedAt: null };
+    const early = { key: "roundEarly:2", dueAt: 20_000, lengthMs: 10_000, pausedAt: null };
+    expect(barShare([round], "round:2", 0)).toBe(0.5);
+    expect(barShare([round], "round:3", 0)).toBeNull();
+    expect(barShare([round, early], "round:2", 15_000)).toBe(0.05);
+    expect(barShare([{ ...round, pausedAt: 25_000 }], "round:2", 99_000)).toBe(0.25);
+    expect(barShare([round], "round:2", 99_000)).toBe(0);
+  });
+
   it("a round's countdown is the earlier of its deadline and the early end once everyone has locked in (design §4.1)", () => {
-    const round = { key: "round:2", dueAt: 50_000, pausedAt: null };
-    const early = { key: "roundEarly:2", dueAt: 20_000, pausedAt: null };
+    const round = { key: "round:2", dueAt: 50_000, lengthMs: 60_000, pausedAt: null };
+    const early = { key: "roundEarly:2", dueAt: 20_000, lengthMs: 60_000, pausedAt: null };
     expect(timerFor([round], "round:2")).toBe(round);
     expect(timerFor([round, early], "round:2")).toBe(early);
     expect(timerFor([{ ...early, dueAt: 60_000 }, round], "round:2")).toBe(round);
-    expect(timerFor([early, { key: "result:2", dueAt: 1, pausedAt: null }], "result:2")?.key).toBe("result:2");
+    expect(timerFor([early, { key: "result:2", dueAt: 1, lengthMs: 60_000, pausedAt: null }], "result:2")?.key).toBe("result:2");
   });
 });
 

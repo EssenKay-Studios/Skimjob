@@ -203,7 +203,7 @@ describe("restarts (M2-4 acceptance)", () => {
     await app.scheduler.tick();
     // As if the process died between storing round 1's events and reconciling.
     await db.query("delete from deadlines where game_id = $1", [id]);
-    await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', to_timestamp($2::float8 / 1000), $3::json)", [
+    await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', to_timestamp($2::float8 / 1000), $3::json, 1000)", [
       id,
       clock.now() - 1,
       JSON.stringify({ type: "advance", deadline: { kind: "round", round: 1 } }),
@@ -251,7 +251,7 @@ describe("failures (PR #22 review)", () => {
     await app.scheduler.tick();
     // As if reconcile failed after round 1 resolved: the fired row is left and nothing is planned.
     await db.query("delete from deadlines where game_id = $1", [id]);
-    await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', to_timestamp($2::float8 / 1000), $3::json)", [
+    await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', to_timestamp($2::float8 / 1000), $3::json, 1000)", [
       id,
       clock.now(),
       JSON.stringify({ type: "advance", deadline: { kind: "round", round: 1 } }),

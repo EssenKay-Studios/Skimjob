@@ -23,7 +23,7 @@ const tables = async (db: Db) =>
   (await db.query<{ t: string }>("select table_name as t from information_schema.tables where table_schema = current_schema() order by 1")).map((r) => r.t);
 const versions = async (db: Db) => (await db.query<{ version: string }>("select version from schema_migrations order by 1")).map((r) => r.version);
 
-const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql"];
+const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql"];
 let real: Db;
 let scratch: Db;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("migrate (renumbered migrations)", () => {
         "004_bot_seen.sql": await sql("005_bot_seen.sql"),
       });
       await migrate(old, before);
-      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql"]);
+      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql"]);
       expect(await versions(old)).toEqual(ALL);
     } finally {
       await old.close();
@@ -78,10 +78,31 @@ describe("migrate (013: seat tags go, design §15.3)", () => {
       const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE13') returning id", [host]);
       const id = game!.id;
       await db.query("insert into suspicion_marks (game_id, player_id, subject, tag, note) values ($1, 'p1', 'p2', 'suspicious', 'said Vault'), ($1, 'p1', 'p3', 'trusted', '')", [id]);
-      expect(await migrate(db)).toEqual(["013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql"]);
+      expect(await migrate(db)).toEqual(["013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql"]);
       expect(await db.query("select * from suspicion_marks where game_id = $1", [id])).toEqual([expect.objectContaining({ subject: "p2", note: "said Vault" })]);
       expect(Object.keys((await db.query("select * from suspicion_marks"))[0]!)).not.toContain("tag");
       await expect(db.query("insert into suspicion_marks (game_id, player_id, subject, note) values ($1, 'p1', 'p3', '')", [id])).rejects.toThrow();
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe("017_deadline_length (#361)", () => {
+  it("gives an existing deadline the time it has left as its length, at least 1 ms", { timeout: 60_000 }, async () => {
+    const db = await freshDb();
+    try {
+      const upTo16 = await tempMigrations(Object.fromEntries(await Promise.all(ALL.slice(0, 16).map(async (f) => [f, await readFile(new URL(f, MIGRATIONS_DIR), "utf8")] as const))));
+      await migrate(db, upTo16);
+      const host = await insertUser(db);
+      const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE17') returning id", [host]);
+      const id = game!.id;
+      await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', now() + interval '1 hour', '{}'), ($1, 'round:2', now() - interval '1 hour', '{}')", [id]);
+      expect(await migrate(db)).toEqual(["017_deadline_length.sql"]);
+      const [soon, late] = await db.query<{ ms: string }>("select length_ms as ms from deadlines where game_id = $1 order by key", [id]);
+      expect(Number(soon!.ms)).toBeGreaterThan(3_590_000);
+      expect(Number(soon!.ms)).toBeLessThanOrEqual(3_600_000);
+      expect(Number(late!.ms)).toBe(1);
     } finally {
       await db.close();
     }
@@ -151,8 +172,8 @@ describe("schema v1", () => {
       { last_seen_seq: -1 },
     ]);
     // one deadline per key
-    await real.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', now(), '{}')", [id]);
-    await expect(real.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', now(), '{}')", [id])).rejects.toThrow();
+    await real.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', now(), '{}', 1000)", [id]);
+    await expect(real.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', now(), '{}', 1000)", [id])).rejects.toThrow();
     // a session is keyed by the token's hash
     const hash = Buffer.alloc(32, 7);
     await real.query("insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + interval '1 day')", [hash, host]);

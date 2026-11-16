@@ -137,7 +137,7 @@ describe("the Bail prompt (design §9.6, §17.4)", () => {
 
   it("once answered, the answer is final: no buttons, the answer and the countdown (design §9.6, §15.6)", () => {
     const s = run(pending(), { type: "chooseBail", player: "p2", use: true });
-    const out = html(createElement(DecidingPanel, { view: viewFor(s, "p2"), timers: [{ key: "resolveShakedown:emergency-1", dueAt: Date.now() + 40_000, pausedAt: null }], offset: 0, send }));
+    const out = html(createElement(DecidingPanel, { view: viewFor(s, "p2"), timers: [{ key: "resolveShakedown:emergency-1", dueAt: Date.now() + 40_000, lengthMs: 200_000, pausedAt: null }], offset: 0, send }));
     expect(out).toContain("Bail: used.");
     expect(out).not.toContain("Use your Bail?");
     expect(out).not.toContain(">Use Bail<");

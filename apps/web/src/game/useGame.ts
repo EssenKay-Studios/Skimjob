@@ -6,7 +6,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PlayerCommand, PlayerView } from "@skimjob/engine";
 import { asChatMessage, asDmNotice, chatReducer, EMPTY_CHAT, type ChatAction, type ChatMessage, type ChatRequest, type ChatState, type DmNotice } from "./chat";
 import { controlOf, NO_CONTROL, type Control } from "./host";
-import { formatCountdown, remainingMs, timerFor, type Presence, type SeatPresence, type Timer } from "./hud";
+import { barShare, formatCountdown, remainingMs, timerFor, type Presence, type SeatPresence, type Timer } from "./hud";
 
 /** A command as the client sends it: the server fills in `player` from the session. */
 export type ClientCommand = PlayerCommand extends infer C ? (C extends PlayerCommand ? Omit<C, "player"> : never) : never;
@@ -200,14 +200,8 @@ export function useCountdown(timers: readonly Timer[], key: string | null, offse
   return { text: formatCountdown(ms), ms, paused: t.pausedAt !== null };
 }
 
-/**
- * `useCountdown` plus the share of the window left, for the countdown bar. The
- * client never learns a window's full length, so the share is against the most
- * time this screen has seen left on `key` (design §15.6).
- */
+/** `useCountdown` plus the share of the window left, for the countdown bar (design §15.6). */
 export function useCountdownBar(timers: readonly Timer[], key: string | null, offset: number): { text: string; ms: number; share: number } | null {
   const left = useCountdown(timers, key, offset);
-  const full = useRef<{ key: string | null; ms: number }>({ key: null, ms: 0 });
-  if (left && (full.current.key !== key || left.ms > full.current.ms)) full.current = { key, ms: left.ms };
-  return left && { text: left.text, ms: left.ms, share: full.current.ms > 0 ? left.ms / full.current.ms : 0 };
+  return left && { text: left.text, ms: left.ms, share: barShare(timers, key, Date.now() + offset) ?? 0 };
 }

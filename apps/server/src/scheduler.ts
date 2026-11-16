@@ -158,10 +158,11 @@ export interface Scheduler {
   timers(gameId: string): Promise<readonly Timer[]>;
 }
 
-/** A deadline for the client: due time in epoch ms; `pausedAt` is set while the host has paused the game. */
+/** A deadline for the client: due time in epoch ms and the window's full length (the countdown bar's 100%); `pausedAt` is set while the host has paused the game. */
 export interface Timer {
   readonly key: string;
   readonly dueAt: number;
+  readonly lengthMs: number;
   readonly pausedAt: number | null;
 }
 
@@ -175,6 +176,7 @@ interface Row {
   paused: boolean;
   due: number;
   paused_ms: number | null;
+  length_ms: string;
 }
 
 const sortTimers = (ts: Timer[]) => ts.sort((a, b) => a.dueAt - b.dueAt || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
@@ -281,7 +283,7 @@ export function createScheduler(deps: {
         const hostPaused = game?.paused === true;
         const rows = await tx.query<Row>(
           `select key, paused_at is not null as paused, (extract(epoch from due_at) * 1000)::float8 as due,
-             (extract(epoch from paused_at) * 1000)::float8 as paused_ms
+             (extract(epoch from paused_at) * 1000)::float8 as paused_ms, length_ms
            from deadlines where game_id = $1`,
           [gameId],
         );
@@ -292,29 +294,31 @@ export function createScheduler(deps: {
           const want = planned.get(row.key);
           const dueAt = Math.round(Number(row.due));
           const pausedAt = row.paused_ms === null ? null : Math.round(Number(row.paused_ms));
+          const lengthMs = Number(row.length_ms);
           if (!want) {
             await tx.query("delete from deadlines where game_id = $1 and key = $2", [gameId, row.key]);
           } else if (hostPaused && !row.paused) {
             await tx.query("update deadlines set paused_at = to_timestamp($3::float8 / 1000) where game_id = $1 and key = $2", [gameId, row.key, now]);
-            after.push({ key: row.key, dueAt, pausedAt: now });
+            after.push({ key: row.key, dueAt, lengthMs, pausedAt: now });
           } else if (!hostPaused && row.paused) {
             await tx.query(
               "update deadlines set due_at = due_at + (to_timestamp($3::float8 / 1000) - paused_at), paused_at = null where game_id = $1 and key = $2",
               [gameId, row.key, now],
             );
-            after.push({ key: row.key, dueAt: dueAt + (now - (pausedAt ?? now)), pausedAt: null });
+            after.push({ key: row.key, dueAt: dueAt + (now - (pausedAt ?? now)), lengthMs, pausedAt: null });
           } else {
-            after.push({ key: row.key, dueAt, pausedAt });
+            after.push({ key: row.key, dueAt, lengthMs, pausedAt });
           }
         }
         for (const d of planned.values()) {
           if (have.has(d.key)) continue;
           const pausedAt = hostPaused ? now : null;
+          const lengthMs = Math.max(1, Math.round(d.dueAt - now));
           await tx.query(
-            "insert into deadlines (game_id, key, due_at, command, paused_at) values ($1, $2, to_timestamp($3::float8 / 1000), $4::json, $5)",
-            [gameId, d.key, d.dueAt, JSON.stringify(d.command), pausedAt === null ? null : new Date(now).toISOString()],
+            "insert into deadlines (game_id, key, due_at, command, paused_at, length_ms) values ($1, $2, to_timestamp($3::float8 / 1000), $4::json, $5, $6)",
+            [gameId, d.key, d.dueAt, JSON.stringify(d.command), pausedAt === null ? null : new Date(now).toISOString(), lengthMs],
           );
-          after.push({ key: d.key, dueAt: d.dueAt, pausedAt });
+          after.push({ key: d.key, dueAt: d.dueAt, lengthMs, pausedAt });
         }
         return after;
       });
@@ -343,7 +347,7 @@ export function createScheduler(deps: {
       if (keys.length === 0) return null;
       const ms = (await timingOf(gameId)).extendMs;
       const rows = await db.query<{ key: string }>(
-        "update deadlines set due_at = due_at + ($3::float8 / 1000) * interval '1 second' where game_id = $1 and key = any($2::text[]) returning key",
+        "update deadlines set due_at = due_at + ($3::float8 / 1000) * interval '1 second', length_ms = length_ms + $3::bigint where game_id = $1 and key = any($2::text[]) returning key",
         [gameId, keys, ms],
       );
       if (rows.length === 0) return null;
@@ -359,12 +363,12 @@ export function createScheduler(deps: {
     async timers(gameId) {
       const cached = known.get(gameId);
       if (cached) return cached;
-      const rows = await db.query<{ key: string; due: number; paused: number | null }>(
-        `select key, (extract(epoch from due_at) * 1000)::float8 as due, (extract(epoch from paused_at) * 1000)::float8 as paused
+      const rows = await db.query<{ key: string; due: number; paused: number | null; length_ms: string }>(
+        `select key, (extract(epoch from due_at) * 1000)::float8 as due, (extract(epoch from paused_at) * 1000)::float8 as paused, length_ms
          from deadlines where game_id = $1 order by due_at, key`,
         [gameId],
       );
-      return sortTimers(rows.map((r) => ({ key: r.key, dueAt: Math.round(Number(r.due)), pausedAt: r.paused === null ? null : Math.round(Number(r.paused)) })));
+      return sortTimers(rows.map((r) => ({ key: r.key, dueAt: Math.round(Number(r.due)), lengthMs: Number(r.length_ms), pausedAt: r.paused === null ? null : Math.round(Number(r.paused)) })));
     },
 
     start(intervalMs) {
