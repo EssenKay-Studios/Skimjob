@@ -79,3 +79,16 @@ describe("talk lines survive a decision's rewrite (design §19.3)", () => {
     expect(keepTalkLines(notes("r".repeat(NOTES_MAX)), "", "talk").text).toHaveLength(NOTES_MAX);
   });
 });
+
+describe("typographic apostrophe in the guards (design §15.2, QA re-check)", () => {
+  it("every self-bot and room-claim form with ’ is caught; a lie still goes through", () => {
+    const v = inRoom("lobby");
+    expect(cleanSay("I’m just a bot", v, false)).toBeNull();
+    expect(cleanSay("i’m an AI, obviously", v, false)).toBeNull();
+    expect(cleanSay("I’m going to the vault", v, false)).toBeNull();
+    expect(cleanSay("I’ll be at the Server room", inRoom("lobby"), false)).toBeNull();
+    expect(cleanSay("I’m in the lobby, promise", v, false)).toBe("I’m in the lobby, promise");
+    expect(cleanSay("I’m in the vault", v, true)).toBe("I’m in the vault");
+    expect(cleanSay("Don’t trust P2", v, false)).toBe("Don’t trust P2");
+  });
+});
