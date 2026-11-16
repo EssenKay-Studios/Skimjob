@@ -26,7 +26,7 @@ export interface BotNotes {
 
 export type Decision = { readonly command: PlayerCommand | null; readonly notes: BotNotes };
 
-/** Longest notes kept: the model is told to compress, this is the hard cap. */
+/** Longest notes kept (the newest end): the model is told to compress, this is the hard cap. */
 const NOTES_MAX = 2_000;
 /** Rule lookups per decision before it must pick. */
 const MAX_LOOKUPS = 3;
@@ -165,7 +165,7 @@ export async function decide(
         const pick = parsePick(json, input.view.me.id);
         if (!pick) return null;
         const goal = input.view.round > notes.round ? revise(notes.goal, pick.goal, shiftOf(input.personality)) : notes.goal;
-        return { command: pick.command, notes: { round: input.view.round, goal, text: pick.notes.slice(0, NOTES_MAX) } };
+        return { command: pick.command, notes: { round: input.view.round, goal, text: pick.notes.slice(-NOTES_MAX) } };
       }
       messages.push(message, {
         role: "tool",

@@ -5,7 +5,7 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./auth";
-import { fakeClock } from "./clock";
+import { fakeClock, type FakeClock } from "./clock";
 import type { Db } from "./db";
 import { fakeAdapter, fakeReply } from "./llm/fake";
 import { llmLayer } from "./llm/layer";
@@ -21,13 +21,15 @@ const pick = (command: string): LlmReply => ({ ...fakeReply(""), json: { plan: "
 let db: Db;
 let app: FastifyInstance;
 let store: GameStore;
+let clock: FakeClock;
 let answer: (request: LlmRequest) => LlmReply | Promise<LlmReply>;
 const fake = fakeAdapter((request) => answer(request));
 beforeAll(async () => {
   db = await testDb();
   store = createGameStore(db);
   const config = { off: false, decision: { provider: "anthropic", model: "claude-haiku-5-5", apiKey: "k" }, talk: null } as const;
-  app = buildServer({ db, clock: fakeClock(Date.UTC(2026, 10, 1)), store, llm: llmLayer({ config, db, adapterFor: () => fake, retryDelayMs: 0 }) });
+  clock = fakeClock(Date.UTC(2026, 10, 1));
+  app = buildServer({ db, clock, store, llm: llmLayer({ config, db, adapterFor: () => fake, retryDelayMs: 0 }) });
   await app.ready();
 }, 30_000);
 afterAll(async () => {
@@ -68,6 +70,24 @@ describe("LLM bots (design §19.3, #348)", () => {
     expect(lobby.body).not.toContain("SECRET-NOTE");
     // Replays are deterministic: the state folds from the log alone.
     expect(await createGameStore(db).load(id)).toEqual(await store.load(id));
+  });
+
+  it("after a deadline ends a window, the next round's moves are still the LLM's picks", async () => {
+    answer = () => pick(LOBBY);
+    const { id, bots } = await startGame(true);
+    // The host never moves: each window closes on its deadline (scheduler tick on the fake clock).
+    for (let i = 0; i < 10; i++) {
+      const s = (await store.load(id))!;
+      if (s.phase.kind === "planning" && s.phase.round === 2 && bots.every((p) => s.moves[p])) break;
+      const [next] = await app.scheduler.timers(id);
+      clock.advance(next!.dueAt - clock.now());
+      await app.scheduler.tick();
+      await app.live.botsIdle();
+    }
+    const state = (await store.load(id))!;
+    expect(state.phase).toEqual({ kind: "planning", round: 2 });
+    for (const p of bots) expect(state.moves[p]).toEqual({ room: "lobby", duffel: 1, pocket: 0 });
+    expect(app.live.botRefusals).toEqual([]);
   });
 
   it("a failure, an unlisted pick or a wait on a move falls back: no bot misses its move", async () => {
