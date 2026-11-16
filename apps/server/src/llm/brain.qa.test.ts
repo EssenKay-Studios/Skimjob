@@ -16,7 +16,7 @@ const game = (n = 4): GameState =>
     voteVisibility: "hiddenThenRevealed",
   });
 const NOTES: BotNotes = { round: 1, goal: { crew: 0.6, few: 0.2, alone: 0.2 }, text: "" };
-const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: PERSONALITIES.honest, notes });
+const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: PERSONALITIES.honest, notes, heard: [] });
 const usage = { inputTokens: 1, outputTokens: 1 };
 const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage });
 const lookup = (topic: unknown): LlmReply => ({ message: { role: "assistant", text: "", toolCalls: [{ id: "t", name: "rule", input: { topic } }] }, usage });

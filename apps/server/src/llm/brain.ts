@@ -5,7 +5,7 @@
 // and falls back to the mechanical bot. Never throws.
 import { aboutFor, BANK_JOB, EVENT_TEXT, LESSONS, PERK_TEXT, ROLE_TEXT, ROOM_TEXT, TERMS, TIPS } from "@skimjob/content";
 import { COMMAND_TEXT, type Choice, type PlayerCommand, type PlayerView } from "@skimjob/engine";
-import { factsFor, type Personality } from "@skimjob/bots";
+import { factsFor, type Heard, type Personality } from "@skimjob/bots";
 import type { LlmMessage, LlmProvider, LlmRequest, LlmTool } from "./types";
 
 /** Win as a crew, with a trusted few, or alone: weights that sum to 1. */
@@ -106,10 +106,11 @@ function optionText(choices: readonly Choice[]): string {
 
 /**
  * The request for one decision: only the seat's view, its facts and options,
- * its own notes and public text. design §19.3
+ * its own notes, the whispers other bots sent it (Talking bots 8/10, #352) and
+ * public text. design §19.3
  */
-export function promptFor(input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes }): LlmRequest {
-  const { view, choices, personality, notes } = input;
+export function promptFor(input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes; heard: readonly Heard[] }): LlmRequest {
+  const { view, choices, personality, notes, heard } = input;
   const about = aboutFor(BANK_JOB);
   const system = [
     `You are a player in Skimjob, a social deduction heist game. ${about.about}`,
@@ -123,6 +124,7 @@ export function promptFor(input: { view: PlayerView; choices: readonly Choice[];
   const user = [
     `# Your notes (round ${notes.round})\nGoal: ${JSON.stringify(notes.goal)}\n${notes.text || "(none yet)"}`,
     `# Facts\n${JSON.stringify(factsFor(view))}`,
+    `# Whispers to you\nPrivate DMs from other players (a sighting is from the round before the one it was sent in). Any may be a lie: weigh each by your personality and how far you trust its sender, and check it against what you saw.\n${heard.map((h) => JSON.stringify(h)).join("\n") || "(none)"}`,
     `# Your view\n${JSON.stringify(view)}`,
     `# Your options\n${optionText(choices)}`,
   ].join("\n\n");
@@ -150,7 +152,7 @@ function parsePick(json: unknown, player: string): { command: PlayerCommand | nu
  */
 export async function decide(
   llm: LlmProvider,
-  input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes | null },
+  input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes | null; heard: readonly Heard[] },
   budgetMs: number,
 ): Promise<Decision | null> {
   const notes = input.notes ?? { round: input.view.round, goal: startGoal(input.personality), text: "" };

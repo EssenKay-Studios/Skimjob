@@ -349,7 +349,8 @@ describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
     const refused = await play(game, clients, brainsFor(game));
     const final = await finish(game, clients, refused, before);
     expect(p2.raw.join()).not.toMatch(/side deal|"verified":true/);
-    expect(p2.messages.filter((m) => "dmNotice" in m)).toHaveLength(1); // the refused role card sent no notice
+    // The refused role card sent no notice (the bots' whispers, #352, send theirs).
+    expect(p2.messages.filter((m) => "dmNotice" in m && game.humans.some((h) => h.player === m.dmNotice.from))).toHaveLength(1);
     expect(final.playerOrder).toEqual(Array.from({ length: 8 }, (_, i) => playerIdFor(i)));
     // A bust (design §5.5) can end the game before the first meeting, after round 3.
     if (final.resolvedRound > 3) expect(typesIn(final)).toContain("meetingClosed");

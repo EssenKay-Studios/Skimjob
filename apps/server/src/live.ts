@@ -21,7 +21,8 @@
 // - Chat (M2-8a, chat.ts): client `{ chat: { to?, text | evidence }, id? }`,
 //   replied to like a command; the message goes out as `{ chat }` (a DM only to
 //   its two players, others get `{ dmNotice }` if the host left notices on).
-//   On connect, after the first view: `{ chatHistory }`.
+//   On connect, after the first view: `{ chatHistory }`. Bots whisper to each
+//   other once a round while planning (Talking bots 8/10, #352): a DM like any other.
 // - Per socket the order is always: first view, `{ chatHistory }`,
 //   `{ presence }`. Chat, DM notices and presence updates wait until a socket
 //   has had all three (`Conn.ready`); nothing is lost, as chat messages are
@@ -43,7 +44,7 @@ import { createHash } from "node:crypto";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
-import { createBot, PERSONALITIES, type PersonalityId, type Rejection } from "@skimjob/bots";
+import { botRandom, createBot, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
 import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
 import {
   choicesFor,
@@ -366,7 +367,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const mechanical = async (gameId: string, start: GameState, seat: BotSeat, view: PlayerView, hash: string) => {
     let state = start;
     let changed = false;
-    const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed) });
+    const heard = (await talkingOn(gameId)) ? await chat.heard(gameId, seat.player) : [];
+    const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed), heard });
     for (const command of agent.act(view)) {
       if (isOver(state.phase)) break;
       const r = await apply(gameId, state, { ...command, player: agent.player });
@@ -380,16 +382,58 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     return { state, changed };
   };
 
+  /** Per game, the host's Talking bots setting (#346). Read once. */
+  const talking = new Map<string, boolean>();
+  const talkingOn = async (gameId: string): Promise<boolean> => {
+    const known = talking.get(gameId);
+    if (known !== undefined) return known;
+    const [row] = await db.query<{ settings: unknown }>("select settings from games where id = $1", [gameId]);
+    const on = storedSettings(row?.settings).talkingBots;
+    talking.set(gameId, on);
+    return on;
+  };
   /** Per game, the LLM its bots decide with: only with Talking bots on and the layer configured (#348). Read once. */
   const brains = new Map<string, LlmProvider | null>();
   const brainFor = async (gameId: string): Promise<LlmProvider | null> => {
     if (!options.brain) return null;
     const known = brains.get(gameId);
     if (known !== undefined) return known;
-    const [row] = await db.query<{ settings: unknown }>("select settings from games where id = $1", [gameId]);
-    const out = storedSettings(row?.settings).talkingBots ? options.brain(gameId) : null;
+    const out = (await talkingOn(gameId)) ? options.brain(gameId) : null;
     brains.set(gameId, out);
     return out;
+  };
+
+  /**
+   * Bot-to-bot DMs (Talking bots 8/10, #352; design §15.2, §19.3): while
+   * planning, each bot seat whispers once a round to the other bot it trusts
+   * most, with no LLM. Humans get only the DM notice. Stand-ins don't whisper:
+   * their seat is a person's.
+   */
+  const whisperAll = async (gameId: string, state: GameState, seats: readonly BotSeat[]) => {
+    if (state.phase.kind !== "planning" || !(await talkingOn(gameId))) return;
+    const round = state.phase.round;
+    const isBot = new Set(state.config.players.filter((p) => p.isBot).map((p) => p.id));
+    const crew = seats.filter((s) => isBot.has(s.player));
+    if (crew.length < 2) return;
+    const sent = await db.query<{ from_player: string }>(
+      "select distinct from_player from chat_messages where game_id = $1 and (whisper->>'round')::int = $2",
+      [gameId, round],
+    );
+    const done = new Set(sent.map((r) => r.from_player));
+    for (const seat of crew) {
+      if (done.has(seat.player)) continue;
+      const view = viewFor(state, seat.player);
+      const random = botRandom(botSeed(state.config.seed, seat.player, `whisper\0${round}`));
+      const scores = suspicion(view);
+      const others = crew.filter((s) => s.player !== seat.player).map((s) => s.player);
+      const least = Math.min(...others.map((p) => scores.get(p) ?? 0));
+      const trusted = others.filter((p) => (scores.get(p) ?? 0) === least);
+      const to = trusted[Math.floor(random() * trusted.length)]!;
+      const whisper = whisperFor(view, PERSONALITIES[seat.personality], random, to);
+      if (!whisper) continue;
+      const r = await chat.whisper(gameId, seat.player, to, whisper, whisperText(view, whisper));
+      deliver(gameId, r.message, r.notice);
+    }
   };
   /** The current LLM bot decision, by game and seat; a newer view supersedes it (its result is dropped). */
   const thinking = new Map<string, Promise<void>>();
@@ -427,7 +471,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
       const [row] = await db.query<{ bot_notes: BotNotes | null }>("select bot_notes from seats where game_id = $1 and player_id = $2", [gameId, seat.player]);
-      return decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes: row?.bot_notes ?? null }, budget);
+      const heard = await chat.heard(gameId, seat.player);
+      return decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes: row?.bot_notes ?? null, heard }, budget);
     })()
       .then((out) =>
         store.withGameLock(gameId, async () => {
@@ -483,6 +528,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const brain = await brainFor(gameId);
     for (let pass = 0; pass < MAX_BOT_PASSES; pass++) {
       let changed = false;
+      await whisperAll(gameId, state, seats);
       for (const seat of seats) {
         if (isOver(state.phase)) break;
         const view = viewFor(state, seat.player);
@@ -607,6 +653,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       bots.delete(gameId);
       botSeen.delete(gameId);
       brains.delete(gameId);
+      talking.delete(gameId);
     }
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
