@@ -1,0 +1,44 @@
+// Anthropic Messages API adapter, plain fetch (no SDK; #345 Decisions).
+import { parseJson, postJson, type Fetch, type LlmAdapter, type LlmMessage, type LlmRequest } from "./types";
+
+const URL_ = "https://api.anthropic.com/v1/messages";
+const VERSION = "2026-10-21";
+
+type Block = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown } | { type: string };
+interface Reply {
+  content: Block[];
+  usage: { input_tokens: number; output_tokens: number };
+}
+
+function message(m: LlmMessage): unknown {
+  if (m.role === "user") return { role: "user", content: m.text };
+  if (m.role === "tool") return { role: "user", content: m.results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: r.content })) };
+  if (m.raw?.provider === "anthropic") return { role: "assistant", content: m.raw.content };
+  return {
+    role: "assistant",
+    content: [...(m.text ? [{ type: "text", text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input }))],
+  };
+}
+
+export function anthropicAdapter(opts: { apiKey: string; model: string; fetch: Fetch }): LlmAdapter {
+  return {
+    async complete(req: LlmRequest, signal) {
+      const body = {
+        model: opts.model,
+        max_tokens: req.maxTokens,
+        ...(req.system ? { system: req.system } : {}),
+        messages: req.messages.map(message),
+        ...(req.tools?.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
+        ...(req.schema ? { output_config: { format: { type: "json_schema", schema: req.schema.schema } } } : {}),
+      };
+      const res = (await postJson(opts.fetch, "anthropic", URL_, { "x-api-key": opts.apiKey, "anthropic-version": VERSION }, body, signal)) as Reply;
+      const text = res.content.flatMap((b) => (b.type === "text" && "text" in b ? [b.text] : [])).join("");
+      const toolCalls = res.content.flatMap((b) => (b.type === "tool_use" && "id" in b ? [{ id: b.id, name: b.name, input: b.input }] : []));
+      return {
+        message: { role: "assistant", text, toolCalls, raw: { provider: "anthropic", content: res.content } },
+        ...(req.schema && toolCalls.length === 0 ? { json: parseJson("anthropic", text) } : {}),
+        usage: { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens },
+      };
+    },
+  };
+}

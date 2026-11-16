@@ -1,5 +1,7 @@
 // Server settings from the environment. Unset DATABASE_URL means PGlite, so
 // `pnpm dev` works with nothing installed.
+import { PRICES } from "./llm/prices";
+
 export interface ServerConfig {
   readonly port: number;
   readonly host: string;
@@ -34,7 +36,35 @@ export interface ServerConfig {
    * docs/deploy.md "Google sign-in".
    */
   readonly google: { readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string } | null;
+  /** Talking bots' LLM layer (#345, docs/deploy.md "Talking bots"). */
+  readonly llm: LlmConfig;
 }
+
+const LLM_PROVIDERS = ["anthropic", "openai", "gemini", "deepseek"] as const;
+type LlmProviderName = (typeof LLM_PROVIDERS)[number];
+
+/** One role's model. The key never leaves the server and is never logged. */
+export interface LlmModelConfig {
+  readonly provider: LlmProviderName;
+  readonly model: string;
+  readonly apiKey: string;
+}
+
+export interface LlmConfig {
+  /** LLM_OFF=1: the kill switch, no LLM call at all, server-wide. */
+  readonly off: boolean;
+  /** LLM_PROVIDER + LLM_MODEL: bot decisions. Null: none (the bots play as today). */
+  readonly decision: LlmModelConfig | null;
+  /** LLM_TALK_PROVIDER + LLM_TALK_MODEL: bot chat. Null: none. */
+  readonly talk: LlmModelConfig | null;
+}
+
+const LLM_KEYS: Readonly<Record<LlmProviderName, string>> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+};
 
 /** The Vite dev server and the Playwright one (M2-5a), whose proxies keep the browser's Origin. */
 export const DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5179", "http://127.0.0.1:5179"];
@@ -77,6 +107,7 @@ export function loadConfig(env: Env = process.env): ServerConfig {
     webDir: env.WEB_DIR?.trim() || null,
     timeScale,
     google: googleConfig(env, publicOrigin ?? (production ? null : DEV_ORIGINS[0]!)),
+    llm: { off: env.LLM_OFF === "1", decision: llmModel(env, "LLM_PROVIDER", "LLM_MODEL"), talk: llmModel(env, "LLM_TALK_PROVIDER", "LLM_TALK_MODEL") },
   };
 }
 
@@ -98,6 +129,20 @@ function googleConfig(env: Env, origin: string | null): ServerConfig["google"] {
     throw new StartupError(`GOOGLE_REDIRECT_URL must be a URL ending in ${GOOGLE_CALLBACK_PATH}, got ${JSON.stringify(raw)}`);
   }
   return { clientId, clientSecret, redirectUri: url.href };
+}
+
+/** One role's provider and model, both or neither; the provider's key must be set and the model priced. */
+function llmModel(env: Env, providerVar: string, modelVar: string): LlmModelConfig | null {
+  const provider = env[providerVar]?.trim() ?? "";
+  const model = env[modelVar]?.trim() ?? "";
+  if (!provider && !model) return null;
+  if (!provider || !model) throw new StartupError(`${providerVar} and ${modelVar} go together (set both or neither)`);
+  if (!(LLM_PROVIDERS as readonly string[]).includes(provider)) throw new StartupError(`${providerVar} must be one of ${LLM_PROVIDERS.join(", ")}, got ${JSON.stringify(provider)}`);
+  const name = provider as LlmProviderName;
+  if (!PRICES[model]) throw new StartupError(`${modelVar}=${model} has no price in apps/server/src/llm/prices.ts; add it there first`);
+  const apiKey = env[LLM_KEYS[name]]?.trim() ?? "";
+  if (!apiKey) throw new StartupError(`${providerVar}=${name} needs ${LLM_KEYS[name]}`);
+  return { provider: name, model, apiKey };
 }
 
 /** `https://skimjob.duckdns.org` (no path, no trailing slash), or a StartupError. */
