@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat";
-import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
+import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type ChatMessage, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
 import { describeEvent } from "../game/describeEvent";
+import { dueBotLines, scriptedMessage } from "../game/guide";
 import { namesOf, seatsOf } from "../game/hud";
 import type { GameChannel } from "../game/useGame";
 
@@ -79,6 +80,18 @@ function useLiveEvents(view: PlayerView, offset: number): readonly FeedEvent[] {
   return events;
 }
 
+/** The scripted bot lines due so far (design §14), each stamped once on the server's clock when it first shows. No LLM call. */
+function useScriptedLines(view: PlayerView, offset: number): readonly ChatMessage[] {
+  const [lines, setLines] = useState<readonly ChatMessage[]>([]);
+  useEffect(() => {
+    const fresh = dueBotLines(view).filter((l) => !lines.some((m) => m.id === `script:${l.id}`));
+    if (fresh.length === 0) return;
+    const at = new Date(Date.now() + offset).toISOString();
+    setLines((xs) => [...xs, ...fresh.map((l) => scriptedMessage(view, l, at))]);
+  }, [view, offset, lines]);
+  return lines;
+}
+
 /**
  * The open thread, the DMs opened without a message yet (they keep their tab)
  * and where the open thread is scrolled to (null: following the latest). Held
@@ -105,6 +118,8 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
   const onDraft = useCallback((thread: ThreadId, text: string) => setDrafts((d) => ({ ...d, [thread]: text })), []);
   const [thread, onThread, opened, scroll] = useChatPlace();
   const events = useLiveEvents(view, channel.offset);
+  const scripted = useScriptedLines(view, channel.offset);
+  const chat = useMemo(() => ({ ...channel.chat, messages: [...channel.chat.messages, ...scripted].sort((a, b) => a.at.localeCompare(b.at)) }), [channel.chat, scripted]);
   const me = view.me.id;
   const people = useMemo<ChatPerson[]>(() => seatsOf(view).map((s) => ({ id: s.id, name: s.name, isBot: s.isBot })), [view]);
   const evidence = useMemo(() => {
@@ -118,7 +133,7 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
     <ChatPanel
       me={me}
       people={people}
-      chat={channel.chat}
+      chat={chat}
       read={read}
       onRead={onRead}
       send={channel.sendChat}
@@ -135,5 +150,5 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
       className="shell-chat"
     />
   );
-  return { unread: totalUnread(channel.chat, me, read), node };
+  return { unread: totalUnread(chat, me, read), node };
 }

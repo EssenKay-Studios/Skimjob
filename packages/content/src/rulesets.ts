@@ -26,6 +26,18 @@ export interface GuideStep {
   readonly lines: readonly string[];
 }
 
+/**
+ * One scripted line a bot says in the crew chat (design §14): the `bot`-th bot seat
+ * (0 = the first), once its moment has come, as a guide step's does. No LLM call.
+ */
+export interface BotLine {
+  readonly id: string;
+  readonly bot: number;
+  readonly round?: number;
+  readonly after?: string;
+  readonly text: string;
+}
+
 export interface RulesetDef {
   readonly id: RulesetId;
   /** Roles the deal draws from, by kind, with the usual counts by crew size. design §11.3 */
@@ -39,6 +51,8 @@ export interface RulesetDef {
   readonly roundCap?: number;
   /** Scripted guide pop-ups, in order; none in an ordinary game. design §14 */
   readonly guide: readonly GuideStep[];
+  /** Scripted bot chat lines, in order; none in an ordinary game. design §14 */
+  readonly botLines: readonly BotLine[];
 }
 
 /** The ruleset of a game that names none. design §19.2 seam 3 */
@@ -128,12 +142,19 @@ const LEARN_GUIDE: readonly GuideStep[] = [
   },
 ];
 
+/** What the Learn the game bots say in the crew chat: free, the same every game (design §14). */
+const LEARN_BOT_LINES: readonly BotLine[] = [
+  { id: "hello", bot: 0, round: 2, text: "Round 1 done. I said where I was, so check the Leads in your case board and see if it adds up." },
+  { id: "dm", bot: 1, round: 3, text: "Tap a name in Chat to DM them. Only the two of you see it, so ask who you doubt." },
+  { id: "vote", bot: 2, after: "meetingClosed", text: "Fair vote. Say who you trust here in the crew chat before the next one." },
+];
+
 export const RULESETS: Readonly<Record<RulesetId, RulesetDef>> = {
   // R7 Simplified: every role, perk and card, and the job's own numbers.
-  simplified: { id: "simplified", roles: Object.keys(ROLES), perks: PERK_IDS, events: EVENT_DECK, guide: [] },
+  simplified: { id: "simplified", roles: Object.keys(ROLES), perks: PERK_IDS, events: EVENT_DECK, guide: [], botLines: [] },
   // Learn the game: you plus 3 bots, one each of four roles, a small bank,
   // about 6 short rounds [tunable], no shop and no events. design §14
-  learn: { id: "learn", roles: LEARN_ROLES, perks: [], events: [], bank: LEARN_BANK, roundCap: LEARN_ROUNDS, guide: LEARN_GUIDE },
+  learn: { id: "learn", roles: LEARN_ROLES, perks: [], events: [], bank: LEARN_BANK, roundCap: LEARN_ROUNDS, guide: LEARN_GUIDE, botLines: LEARN_BOT_LINES },
 };
 
 /** Seats in a Learn the game crew: one per role, you plus bots. design §14 */
