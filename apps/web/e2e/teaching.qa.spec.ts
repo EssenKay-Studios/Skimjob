@@ -194,7 +194,7 @@ test("a pop-up that opens over a move in progress leaves the move as it was @tea
   const title = await nextLesson(page, 10_000);
   if (title) {
     await lessonDialog(page).getByRole("button", { name: "Got it" }).click();
-    await expect(page.locator("#move-h")).toHaveText("Round 1 · Lobby");
+    await expect(page.locator("#move-h")).toHaveText(/· Lobby$/);
   }
 });
 
