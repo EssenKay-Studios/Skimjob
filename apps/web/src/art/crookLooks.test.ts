@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CREW_SIZE, crewLooks, crewTags, crookLabel, crookLook, HATS, nameTag } from "./crookLooks";
+import { CREW_SIZE, crewTags, crookLabel, crookLook, HATS, nameTag } from "./crookLooks";
 
 const theme = readFileSync(new URL("../theme.css", import.meta.url), "utf8");
 const token = (name: string) => theme.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`))![1]!;
@@ -18,12 +18,12 @@ describe("crook looks (M2-9 avatars)", () => {
   });
 
   it("gives 12 seats 12 different colours", () => {
-    const looks = crewLooks(12);
+    const looks = Array.from({ length: 12 }, (_, i) => crookLook(i));
     expect(new Set(looks.map((l) => l.colour)).size).toBe(CREW_SIZE);
   });
 
   it("gives 12 seats 12 different hats, so seats differ without colour vision (red-green CVD)", () => {
-    const looks = crewLooks(12);
+    const looks = Array.from({ length: 12 }, (_, i) => crookLook(i));
     expect(HATS).toHaveLength(CREW_SIZE);
     expect(new Set(looks.map((l) => l.hat)).size).toBe(CREW_SIZE);
     // Colour pairs that merge under deuteranopia/protanopia (seats 1-based): very different hats.

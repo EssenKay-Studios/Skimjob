@@ -114,7 +114,7 @@ function audit(state: GameState, cov: Coverage): RevealSummary {
   const has = (f: (i: RevealItem) => boolean) => items.filter((x) => f(x.item));
   const eventItems = (type: GameEvent["type"]) => has((i) => i.kind === "event" && i.event.type === type).map((x) => (x.item as Extract<RevealItem, { kind: "event" }>).event);
 
-  // --- ranking, winners, scores (design §3; extension.md "Winning and losing")
+  // --- ranking, winners, scores (design §3; docs/archive/extension.md "Winning and losing")
   expect(summary.seats.map((s) => s.player)).toEqual(outcome.ranking.map((r) => r.player));
   const top = leadersOf(outcome.ranking);
   expect(summary.ending.topGroup).toEqual(top);

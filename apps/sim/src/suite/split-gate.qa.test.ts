@@ -1,6 +1,6 @@
 // QA (PR #51): the split parity gate and the success band fail when they
 // should, call a result within noise inconclusive, and pass inside the bounds.
-// extension.md Build notes "Sim", docs/balance/r6-balance.md, design §17.4
+// docs/archive/extension.md Build notes "Sim", docs/archive/r6-balance.md, design §17.4
 import { describe, expect, it } from "vitest";
 import { buildMatrix, type SuiteOptions } from "./matrix";
 import { parseSuiteArgs } from "./args";

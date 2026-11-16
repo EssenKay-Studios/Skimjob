@@ -195,9 +195,6 @@
     opacity: 0.9;
   }
 }
-.bank-laser {
-  animation: bank-blink 2.6s ease-in-out infinite;
-}
 .bank-siren {
   animation: bank-siren 1s step-end infinite;
 }
@@ -365,7 +362,6 @@
   .bank-beacon,
   .bank-led,
   .bank-flicker,
-  .bank-laser,
   .bank-siren,
   .bank-beams,
   .bank-vd,

@@ -16,8 +16,8 @@ _Last updated: 15 Nov 2026._
 
   The live game runs in `GameShell`.
 - **Alibis** (owner, 13 Nov; #294 and #258 merged): there is no shared board while planning. Alibis come only from the pop-up in the 20-second alibi window after each round, each round has a snapshot card, and trust marks are private per round (design §10).
-- **Open:** the owner's remaining playtest tickets and the follow-ups in the milestone, in the order the owner labels them. The balance items gather in #162 for S5. Talking bots (#340, an umbrella with 10 child tickets) come after R7.
-- **Then:** S5 (#112, final audit, balance pass, deploy; owner playtest).
+- **Open:** the owner's remaining playtest tickets and the follow-ups in the milestone, in the order the owner labels them. The balance items are parked in #162. Talking bots (#340, an umbrella with 10 child tickets) come after R7.
+- **S5** is closed (owner, 16 Nov): the final dead-code sweep is done, the balance pass is parked, and the owner deploys and playtests by hand.
 
 ## Tasks, follow-ups and owner questions
 Tracked as GitHub issues, not in this file:
