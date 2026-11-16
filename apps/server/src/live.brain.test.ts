@@ -90,6 +90,36 @@ describe("LLM bots (design §19.3, #348)", () => {
     expect(app.live.botRefusals).toEqual([]);
   });
 
+  it("a thought still in flight when a new window opens is superseded: the bot answers the new window", async () => {
+    // Every decision before round 2's move is held; round 2's move answers at once.
+    const held: (() => void)[] = [];
+    const STALE = pick('{"type":"submitMove","move":{"room":"lobby","duffel":0,"pocket":1}}');
+    answer = (request) =>
+      request.messages.some((m) => m.role === "user" && m.text.includes('"phase":{"kind":"planning","round":2}'))
+        ? pick(LOBBY)
+        : new Promise((resolve) => held.push(() => resolve(STALE)));
+    const host = (await call("/auth/guest", null, { nickname: "Host" })).session!;
+    const game = (await call("/games", host, { settings: { talkingBots: true } })).body;
+    for (let i = 0; i < 3; i++) await call(`/games/${game.id}/bots`, host, { personality: "honest" });
+    await call(`/games/${game.id}/start`, host);
+    for (let i = 0; i < 10; i++) {
+      const { phase } = (await store.load(game.id))!;
+      if (phase.kind === "planning" && phase.round === 2) break;
+      const [next] = await app.scheduler.timers(game.id);
+      clock.advance(next!.dueAt - clock.now());
+      await app.scheduler.tick();
+    }
+    expect(held.length).toBeGreaterThan(0);
+    // The old thoughts land late, with a pick that is listed again in round 2: dropped, not sent.
+    // (Earlier tests' games tick too; anything they ask from here on answers at once.)
+    answer = () => pick(LOBBY);
+    for (const release of held) release();
+    await app.live.botsIdle();
+    const state = (await store.load(game.id))!;
+    expect(state.phase).toEqual({ kind: "planning", round: 2 });
+    for (const p of state.playerOrder.filter((p) => state.players[p]!.isBot)) expect(state.moves[p]).toEqual({ room: "lobby", duffel: 1, pocket: 0 });
+  });
+
   it("a failure, an unlisted pick or a wait on a move falls back: no bot misses its move", async () => {
     for (const reply of [() => Promise.reject(new Error("down")), () => pick('{"type":"submitMove","move":{"room":"vault","duffel":99,"pocket":0}}'), () => pick("")]) {
       answer = reply;

@@ -391,8 +391,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     brains.set(gameId, out);
     return out;
   };
-  /** LLM bot decisions in flight, by game and seat. */
+  /** The current LLM bot decision, by game and seat; a newer view supersedes it (its result is dropped). */
   const thinking = new Map<string, Promise<void>>();
+  /** Every decision still running, superseded ones too, for `botsIdle`. */
+  const inFlight = new Set<Promise<void>>();
   /**
    * How long an LLM decision may take now: up to BRAIN_MS, landing
    * BRAIN_MARGIN_MS before the next running deadline. Read after `onChange`
@@ -429,7 +431,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     })()
       .then((out) =>
         store.withGameLock(gameId, async () => {
-        thinking.delete(key);
+        // Superseded by a thought on a newer view (a new window, say): its pick and notes are stale.
+        if (thinking.get(key) !== job) return;
         let state = await store.load(gameId);
         if (!state || isOver(state.phase)) return;
         // Private: only this seat's row, never read into any view or lobby reply.
@@ -448,6 +451,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       }),
       )
       .catch((err: unknown) => {
+        // Superseded (or already followed by a newer thought): nothing left to retry.
+        if (thinking.get(key) !== job) return;
         // Unseen again, and a settle lets it act now rather than at the next change or deadline.
         botSeen.get(gameId)?.delete(seat.player);
         app.log.error({ err, gameId, player: seat.player }, "LLM bot decision failed");
@@ -457,8 +462,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       .finally(() => {
         // A later decision for this seat may already hold the key.
         if (thinking.get(key) === job) thinking.delete(key);
+        inFlight.delete(job);
       });
     thinking.set(key, job);
+    inFlight.add(job);
   };
 
   /**
@@ -478,12 +485,13 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       let changed = false;
       for (const seat of seats) {
         if (isOver(state.phase)) break;
-        // Its pick lands in its own turn of the lock, which then lets it look again.
-        if (thinking.has(`${gameId}\0${seat.player}`)) continue;
         const view = viewFor(state, seat.player);
         const hash = sha256(JSON.stringify(botTrigger(view)));
         if (seen.get(seat.player) === hash) continue;
         seen.set(seat.player, hash);
+        // A thought still in flight was for an older view: drop it, so a new window's
+        // shorter deadline gets a fresh decision with its own budget.
+        thinking.delete(`${gameId}\0${seat.player}`);
         const choices = brain ? choicesFor(state, seat.player) : [];
         if (brain && choices.length > 0) {
           thoughts.push({ seat, view, choices, hash });
@@ -623,7 +631,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const live: Live = {
     botRefusals,
     async botsIdle() {
-      while (thinking.size > 0) await Promise.all(thinking.values());
+      while (inFlight.size > 0) await Promise.all(inFlight);
     },
     system: (gameId, command) => store.withGameLock(gameId, () => runSystem(gameId, command)),
     deadline: (gameId, key, command) =>
