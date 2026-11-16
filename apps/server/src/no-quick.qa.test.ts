@@ -1,5 +1,5 @@
 // QA (PR #128): the Quick/starter mode is gone; the 15-min ("15m") timing preset stays and plays a normal game.
-// extension.md "Host settings", design §8.1, §17.2
+// docs/archive/extension.md "Host settings", design §8.1, §17.2
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PERSONALITIES, createBots, runBotGame } from "@skimjob/bots";

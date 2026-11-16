@@ -1,6 +1,6 @@
 // The simulation suite: intervals, the matrix, tallies, adaptive stopping,
 // parity, merge and compare. design §17.2 (deterministic), §17.4 (metrics and
-// targets), extension.md Build notes "Sim" (role parity).
+// targets), docs/archive/extension.md Build notes "Sim" (role parity).
 import { describe, expect, it } from "vitest";
 import { checkBand, wilson } from "../stats";
 import { gameRec, seat } from "../testkit";
@@ -48,7 +48,7 @@ describe("Wilson 95% intervals", () => {
   });
 });
 
-describe("the matrix — design §17.4 (3–12 players), extension.md Build notes \"Sim\" (setups, gates), §13 (events)", () => {
+describe("the matrix — design §17.4 (3–12 players), docs/archive/extension.md Build notes \"Sim\" (setups, gates), §13 (events)", () => {
   it("has every player count × setup × events on and off; only Balanced at 4–12 is gated", () => {
     const cells = buildMatrix(opts());
     expect(cells).toHaveLength(10 * 2 * 2);
@@ -147,7 +147,7 @@ describe("adaptive stopping", () => {
   });
 });
 
-describe("role parity — extension.md Build notes \"Sim\"", () => {
+describe("role parity — docs/archive/extension.md Build notes \"Sim\"", () => {
   const n = 5;
   const seats = (s: number, winShare: number) => ({ seats: s, credit: s * winShare, fair: s / n, successCredit: 0, spent: 0 });
 
@@ -164,7 +164,7 @@ describe("role parity — extension.md Build notes \"Sim\"", () => {
     expect(parityOf({ a: seats(PARITY_MIN_SEATS, 0.2), b: seats(PARITY_MIN_SEATS, 0.225) }).check).toEqual({ verdict: "fail", sure: false });
     expect(parityOf({ a: seats(400, 0.2) }).check.verdict).toBe("n/a");
   });
-  it("split gate (PM 3 Nov): the spread over team roles only, ★ roles in STAR_BAND of the team roles' pooled ratio — docs/balance/r6-balance.md", () => {
+  it("split gate (PM 3 Nov): the spread over team roles only, ★ roles in STAR_BAND of the team roles' pooled ratio — docs/archive/r6-balance.md", () => {
     // auditor and priest win only a success; the mole is ★ (its handler's own win rule, design §8.4).
     const split = splitParityOf({
       auditor: seats(40000, 0.12),
@@ -177,7 +177,7 @@ describe("role parity — extension.md Build notes \"Sim\"", () => {
     const star = Object.fromEntries(split.stars.map((x) => [x.role, x]));
     expect(star.mole).toMatchObject({ relative: 1.6, check: { verdict: "pass", sure: true } });
   });
-  it("the team-role spread is gated at TEAM_PARITY_MAX_SPREAD (0.20, PM provisional), not the 0.10 target — docs/balance/r6-balance.md", () => {
+  it("the team-role spread is gated at TEAM_PARITY_MAX_SPREAD (0.20, PM provisional), not the 0.10 target — docs/archive/r6-balance.md", () => {
     const team = { auditor: seats(40000, 0.12), priest: seats(40000, 0.15) };
     expect(splitParityOf(team).team).toMatchObject({ spread: 0.15, check: { verdict: "pass", sure: true } });
     expect(parityOf(team).check).toEqual({ verdict: "fail", sure: true });

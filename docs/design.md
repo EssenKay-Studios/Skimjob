@@ -523,7 +523,7 @@ The server divides the host's session length by the **round cap** (§6.2) to get
 
 | Session | Round (cap 12) | Meetings |
 |---|---|---|
-| 15 minutes *(provisional: a playtest length kept from R6's Quick timing, docs/cleanup-audit.md note 1)* | 75 s | Automatic, 2-minute window |
+| 15 minutes *(provisional: a playtest length kept from R6's Quick timing)* | 75 s | Automatic, 2-minute window |
 | 1 hour | 5 min | Automatic, 3-minute window |
 | 3 hours | 15 min | Automatic, 5-minute window |
 | 1 day | 2 h | Scheduled by the crew, 5–15 min |

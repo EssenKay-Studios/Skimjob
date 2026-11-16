@@ -321,7 +321,7 @@ Each step runs on the account and host the ticket's labels choose; the builder's
 - Owner approves the PR.
 
 **C — clean the code (before any R7 code; runs alongside S2).**
-- **C1 Audit (one Opus agent; deletes nothing).** Its PR adds only the checker and the audit file. Run a dead-code checker (`knip`, added as a root dev dependency) across every workspace, then read each area by hand. Produce `docs/cleanup-audit.md` (deleted again at S5) sorting every file and module into:
+- **C1 Audit (one Opus agent; deletes nothing).** Its PR adds only the checker and the audit file. Run a dead-code checker (`knip`, added as a root dev dependency) across every workspace, then read each area by hand. Produce `docs/cleanup-audit.md` (deleted in the final sweep, 16 Nov) sorting every file and module into:
   1. **Dead now:** nothing uses it.
   2. **Cut by R7 regardless:** Duel, Quick, Cleaner/Bagman/Muscle, the dropped events (A11.1), the Server room's old power, the old bot fallbacks, v0.1 number testkits, anything only they use.
   3. **Replaced in S3/S4:** Heat arithmetic, loot formulas, acts and checkpoints, tokens, the R6 shop, the R6 ledger/case file/suspicion board. Each is assigned to the S3/S4 PR that deletes it.
@@ -378,11 +378,7 @@ Each step runs on the account and host the ticket's labels choose; the builder's
 
 Each deletes the old screen, component, gallery page and e2e spec it replaces. Then a test deploy for the owner.
 
-**S5 — final audit, balance and deploy.**
-- **Final audit by a fresh Opus agent** that built nothing: `knip` clean, no R6 names left (tokens, Heat, acts, Duel, Quick, cut roles) in code, tests, content or live docs, every audit list-3 item gone; delete `docs/cleanup-audit.md`. Reviewer + QA pass it.
-- One balance pass on the **Sim suite GitHub workflow**, never babysat in chat, against the gates set in S1 (heist success; raid and bust rates and Rooftop stalls; each role's win rate within a band; the share of whole-crew wins; perks not deciding games). Tune the [tunable] numbers; refresh `docs/balance/baseline.json`.
-- Deploy to Lightsail by `docs/deploy.md`: back up, then clear old games (R6 logs won't replay).
-- The owner playtests again.
+**S5 — closed (owner, 16 Nov).** The final dead-code sweep landed as one PR: `knip` clean, no R6 names left in code, and the C1 audit file (`docs/cleanup-audit.md`) deleted. The balance pass is parked, the owner deploys by hand (`docs/deploy.md`), and the owner playtests on his own.
 
 ### Tests
 
