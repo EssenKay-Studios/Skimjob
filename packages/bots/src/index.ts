@@ -6,3 +6,4 @@ export * from "./bot";
 export * from "./run";
 export * from "./claims";
 export * from "./perks";
+export * from "./identity";

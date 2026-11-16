@@ -1,6 +1,5 @@
-// A labelled row of toggle buttons for one choice (host settings, bot
-// personality). Read-only shows just the chosen value as an active chip. Busy
-// (a save in flight) keeps the buttons focusable but ignores presses (Button).
+// A labelled row of toggle buttons for one choice (host settings). Read-only shows just the chosen value as an active chip.
+// Busy (a save in flight) keeps the buttons focusable but ignores presses (Button).
 import { useId, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Chip } from "./Chip";

@@ -27,7 +27,7 @@ let forcedSeed = "qa-lockin-1";
 async function boot() {
   const inner = createGameStore(db);
   store = { ...inner, start: (gameId, config, inTx) => inner.start(gameId, { ...config, seed: forcedSeed }, inTx) };
-  app = buildServer({ db, clock, store });
+  app = buildServer({ db, clock, store, gameSeed: () => forcedSeed });
   await app.ready();
 }
 async function fresh() {

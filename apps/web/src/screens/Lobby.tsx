@@ -61,21 +61,13 @@ const SETTINGS = [
   },
   { key: "eventsEnabled", label: "Bank events", options: onOff },
   { key: "dmNotices", label: "DM notices", hint: "Everyone sees that a DM was sent", options: onOff },
+  { key: "talkingBots", label: "Talking bots", hint: "Bots may chat with the crew", options: onOff },
 ] as const satisfies readonly { key: keyof LobbySettings; label: string; hint?: string; options: readonly SegmentedOption<string | boolean>[] }[];
-
-const BLURBS: Record<string, string> = {
-  honest: "hands in nearly everything",
-  opportunist: "skims when nobody's looking",
-  greedy: "pockets big, lies often",
-  cautious: "lays low, suspects fast",
-  random: "rolls dice for everything",
-};
 
 export function Lobby({ id }: { id: string }) {
   const toast = useToast();
   const [game, setGame] = useState<LobbyView | null>(null);
   const [missing, setMissing] = useState(false);
-  const [personality, setPersonality] = useState("opportunist");
   const [busyAct, setBusy] = useState(false);
   // Responses are applied in request order, so a slow poll never undoes a newer change.
   const seq = useRef(0);
@@ -274,27 +266,19 @@ export function Lobby({ id }: { id: string }) {
               </h2>
               <ul className="seats">
                 {game.seats.map((s) => (
-                  <SeatRow key={s.seat} s={s} game={game} busy={busy} act={act} personalityName={game.personalities.find((p) => p.id === s.bot)?.name} />
+                  <SeatRow key={s.seat} s={s} game={game} busy={busy} act={act} />
                 ))}
               </ul>
 
               {game.youAreHost && (
                 <SketchFrame seed="add-bot" radius={14} shadow={0.35} fill="var(--paper2)" className="addbot">
-                  <Segmented
-                    seed="bot-kind"
-                    label="Add a bot"
-                    hint={BLURBS[personality]}
-                    options={game.personalities.map((p) => ({ value: p.id, label: p.name }))}
-                    value={personality}
-                    onChange={setPersonality}
-                  />
                   <Button
                     variant="secondary"
                     seed="add-bot-btn"
                     icon={<Plus />}
                     disabled={full}
                     busy={busy}
-                    onClick={() => void act("POST", `/games/${id}/bots`, { personality })}
+                    onClick={() => void act("POST", `/games/${id}/bots`)}
                   >
                     {full ? "Crew is full" : "Add bot"}
                   </Button>
@@ -388,13 +372,11 @@ function SeatRow({
   game,
   busy,
   act,
-  personalityName,
 }: {
   s: Seat;
   game: LobbyView;
   busy: boolean;
   act: (method: "POST" | "DELETE", path: string, body?: unknown) => Promise<boolean>;
-  personalityName: string | undefined;
 }) {
   const toast = useToast();
   return (
@@ -405,7 +387,6 @@ function SeatRow({
         <span className="seat__tags">
           {s.host && <Chip colour="var(--gold)">Host</Chip>}
           {s.you && <Chip colour="var(--clay)">You</Chip>}
-          {s.bot && <Chip colour="var(--sky)">{personalityName ?? s.bot}</Chip>}
         </span>
       </div>
       {game.youAreHost && s.bot && (

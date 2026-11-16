@@ -310,7 +310,6 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect(hc.control().idle).toEqual([guest.player, seats[2]!.player]);
     expect((await req("POST", standIn, guest.who)).status).toBe(403);
     expect((await req("POST", `/games/${id}/seats/${host.seat}/stand-in`, host.who)).status).toBe(409);
-    expect((await req("POST", standIn, host.who, { personality: "nope" })).status).toBe(400);
     expect((await req("POST", standIn, host.who)).status).toBe(200);
     expect((await req("POST", standIn, host.who)).status).toBe(409);
     await hc.barrier();
@@ -319,7 +318,7 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     const s = await load(id);
     expect(s.moves[guest.player]).toBeDefined();
     expect(hc.control().idle).toEqual([seats[2]!.player]);
-    expect((await req("GET", `/games/${id}`, host.who)).body.seats.find((x) => x.seat === guest.seat)!.standIn).toBe("opportunist");
+    expect((await req("GET", `/games/${id}`, host.who)).body.seats.find((x) => x.seat === guest.seat)!.standIn).toBe(true);
     // The guest is back: their own commands wait until they take the seat back.
     const gc = await Client.open(id, guest.who);
     expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ rejected: true });

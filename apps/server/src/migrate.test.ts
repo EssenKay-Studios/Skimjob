@@ -23,7 +23,7 @@ const tables = async (db: Db) =>
   (await db.query<{ t: string }>("select table_name as t from information_schema.tables where table_schema = current_schema() order by 1")).map((r) => r.t);
 const versions = async (db: Db) => (await db.query<{ version: string }>("select version from schema_migrations order by 1")).map((r) => r.version);
 
-const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql"];
+const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "016_bot_seats.sql"];
 let real: Db;
 let scratch: Db;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("migrate (renumbered migrations)", () => {
         "004_bot_seen.sql": await sql("005_bot_seen.sql"),
       });
       await migrate(old, before);
-      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql"]);
+      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "016_bot_seats.sql"]);
       expect(await versions(old)).toEqual(ALL);
     } finally {
       await old.close();
@@ -78,7 +78,7 @@ describe("migrate (013: seat tags go, design §15.3)", () => {
       const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE13') returning id", [host]);
       const id = game!.id;
       await db.query("insert into suspicion_marks (game_id, player_id, subject, tag, note) values ($1, 'p1', 'p2', 'suspicious', 'said Vault'), ($1, 'p1', 'p3', 'trusted', '')", [id]);
-      expect(await migrate(db)).toEqual(["013_drop_seat_tags.sql", "014_lessons.sql"]);
+      expect(await migrate(db)).toEqual(["013_drop_seat_tags.sql", "014_lessons.sql", "016_bot_seats.sql"]);
       expect(await db.query("select * from suspicion_marks where game_id = $1", [id])).toEqual([expect.objectContaining({ subject: "p2", note: "said Vault" })]);
       expect(Object.keys((await db.query("select * from suspicion_marks"))[0]!)).not.toContain("tag");
       await expect(db.query("insert into suspicion_marks (game_id, player_id, subject, note) values ($1, 'p1', 'p3', '')", [id])).rejects.toThrow();
@@ -136,13 +136,13 @@ describe("schema v1", () => {
     // a running game has a config, a lobby game doesn't; no other statuses
     await expect(real.query("update games set status = 'running' where id = $1", [id])).rejects.toThrow();
     await expect(real.query("update games set status = 'paused' where id = $1", [id])).rejects.toThrow();
-    // a seat is a human (user) or a bot (personality), never both or neither
+    // a seat is a human (user) or a bot (is_bot), never both or neither
     await real.query("insert into seats (game_id, seat_no, user_id, nickname) values ($1, 0, $2, 'Host')", [id, host]);
-    await real.query("insert into seats (game_id, seat_no, nickname, bot_personality) values ($1, 1, 'RiyaB', 'honest')", [id]);
+    await real.query("insert into seats (game_id, seat_no, nickname, is_bot) values ($1, 1, 'RiyaB', true)", [id]);
     await expect(real.query("insert into seats (game_id, seat_no, nickname) values ($1, 2, 'nobody')", [id])).rejects.toThrow();
     const other = await insertUser(real, "u2");
     await expect(
-      real.query("insert into seats (game_id, seat_no, user_id, nickname, bot_personality) values ($1, 3, $2, 'both', 'greedy')", [id, other]),
+      real.query("insert into seats (game_id, seat_no, user_id, nickname, is_bot) values ($1, 3, $2, 'both', true)", [id, other]),
     ).rejects.toThrow();
     // one seat per user per game; last seen starts at "nothing"
     await expect(real.query("insert into seats (game_id, seat_no, user_id, nickname) values ($1, 4, $2, 'again')", [id, host])).rejects.toThrow();

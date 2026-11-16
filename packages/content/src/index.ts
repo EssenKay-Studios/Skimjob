@@ -23,3 +23,4 @@ export * from "./perks";
 export * from "./text";
 export * from "./facts";
 export * from "./rulesets";
+export * from "./voices";

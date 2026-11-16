@@ -12,17 +12,18 @@ export interface LobbySettings {
   readonly roleList: RoleListSetting;
   readonly eventsEnabled: boolean;
   readonly dmNotices: boolean;
+  readonly talkingBots: boolean;
 }
 
 export interface Seat {
   readonly seat: number;
   readonly nickname: string;
-  readonly bot: string | null;
+  readonly bot: boolean;
   readonly host: boolean;
   readonly you: boolean;
   readonly playerId: string | null;
-  /** The bot playing this person's seat for now (host controls, M2-13); null if none. */
-  readonly standIn?: string | null;
+  /** A bot is playing this person's seat for now (host controls, M2-13). */
+  readonly standIn?: boolean;
 }
 
 export interface LobbyView {
@@ -35,7 +36,6 @@ export interface LobbyView {
   readonly autoMeetings: boolean;
   readonly minSeats: number;
   readonly maxSeats: number;
-  readonly personalities: readonly { readonly id: string; readonly name: string }[];
   readonly seats: readonly Seat[];
 }
 
