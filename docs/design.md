@@ -592,6 +592,7 @@ R7 builds these ten seams (seams, not stub code; `docs/advanced.md` is additive 
 ### 19.3 Bots and the simulator
 
 - **Bots are players:** they get only `viewFor()`, emit the same commands, use their own seeded RNG, and rebuild suspicion from their view each time. Personalities (Honest, Opportunist, Greedy, Cautious, Random; the Mole and Fixer play to their win; each has a Bail-use and an emergency-call policy) are parameter sets in `packages/bots`. Bots claim roles and post their alibis in the alibi window from their own view (their personality decides when they lie); they don't mark alibis and they don't chat.
+- **The choices layer** (Talking bots, #340): the engine lists every legal option a seat has now (`choicesFor`: each one the command handlers accept, none they refuse; a move as one option over its rooms, grab range, split, watch and powers), with a plain-text line per player command an LLM reads (`COMMAND_TEXT`). Next to it, `factsFor` in `packages/bots` gives plain facts from the seat's own view: each open room's coins, raid risk and quiet grab, bust danger, suspicion of each player, the stash, the bank, rounds left and the next meeting. Facts, never a ranking. Today's bot only ever sends a listed option.
 - **The simulator** (`apps/sim`) runs batches of all-bot games by crew size, bot mix, overrides and seed, and reports the gates of §21 (`docs/testing.md`).
 
 ### 19.4 System
