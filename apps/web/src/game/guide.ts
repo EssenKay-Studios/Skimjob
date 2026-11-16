@@ -2,7 +2,7 @@
 // which step is due. Pure over the player's own view; the guide comes from the
 // game's ruleset in content (§19.2 seam 3), so nothing here knows its name.
 import type { BotLine, GuideStep } from "@skimjob/content";
-import type { PlayerView } from "@skimjob/engine";
+import type { PlayerId, PlayerView } from "@skimjob/engine";
 import type { ChatMessage } from "./chat";
 import { rulesetOfView, seatsOf } from "./hud";
 
@@ -30,10 +30,13 @@ export function dueStep(view: PlayerView, guide: readonly GuideStep[], seen: Rea
 /** Where a player's seen steps of one game's guide are kept. */
 export const guideKey = (gameId: string, player: string) => `skimjob.guide.${gameId}.${player}`;
 
-/** The scripted bot lines whose moment has come, in order (design §14); none for a ruleset without any. */
-export function dueBotLines(view: PlayerView): readonly BotLine[] {
+/** The scripted bot lines whose moment has come, in order, each with its bot seat's id (design §14); none for a ruleset without any. */
+export function dueBotLines(view: PlayerView): readonly (BotLine & { from: PlayerId })[] {
   const bots = seatsOf(view).filter((s) => s.isBot);
-  return rulesetOfView(view).botLines.filter((l) => bots[l.bot] !== undefined && isNow(view, l));
+  return rulesetOfView(view).botLines.flatMap((l) => {
+    const bot = bots[l.bot];
+    return bot && isNow(view, l) ? [{ ...l, from: bot.id }] : [];
+  });
 }
 
 /** Where a player's first-show stamps of one game's bot lines are kept, so a reload keeps their order and read state. */
@@ -65,7 +68,6 @@ export function stampDueLines(view: PlayerView, stamps: Readonly<Record<string, 
 }
 
 /** A scripted line as a crew chat message from its bot, stamped `at`. */
-export function scriptedMessage(view: PlayerView, line: BotLine, at: string): ChatMessage {
-  const bot = seatsOf(view).filter((s) => s.isBot)[line.bot];
-  return { id: `script:${line.id}`, from: bot?.id ?? view.me.id, to: null, at, text: line.text, verified: false };
+export function scriptedMessage(line: BotLine & { from: PlayerId }, at: string): ChatMessage {
+  return { id: `script:${line.id}`, from: line.from, to: null, at, text: line.text, verified: false };
 }

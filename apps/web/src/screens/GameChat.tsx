@@ -90,7 +90,7 @@ function useScriptedLines(gameId: string, view: PlayerView, offset: number): rea
     saveStamps(key, next);
     setStamps(next);
   }, [view, offset, stamps, key]);
-  return dueBotLines(view).map((l) => scriptedMessage(view, l, stamps[l.id] ?? new Date(Date.now() + offset).toISOString()));
+  return useMemo(() => dueBotLines(view).map((l) => scriptedMessage(l, stamps[l.id] ?? new Date(Date.now() + offset).toISOString())), [view, stamps, offset]);
 }
 
 /**
