@@ -86,11 +86,6 @@ export function crookLook(key: Seed): CrookLook {
   return { colour, hat, hatColour: hatColourFor(hat, colour), shape: ((h >>> 16) % 3) as 0 | 1 | 2 };
 }
 
-/** Looks for a crew in seat order: always distinct colours up to 12 players. */
-export function crewLooks(count: number): CrookLook[] {
-  return Array.from({ length: Math.max(0, Math.floor(count)) }, (_, i) => crookLook(i));
-}
-
 export const crewVar = (n: number) => `var(--crew-${n})`;
 export const accVar = (n: number) => `var(--acc-${n})`;
 

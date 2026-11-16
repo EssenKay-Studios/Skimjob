@@ -319,10 +319,6 @@
   padding-top: 10px;
   border-top: 1.3px dashed var(--ink-faint);
 }
-.role-card__foot .role-list {
-  flex: 1 1 220px;
-  min-width: 0;
-}
 
 @media (max-width: 560px) {
   .slot-form > .btn,

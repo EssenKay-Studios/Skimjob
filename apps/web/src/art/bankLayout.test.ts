@@ -2,16 +2,14 @@ import { describe, expect, it } from "vitest";
 // Relative import: apps/web doesn't depend on @skimjob/content yet (M2-6 adds it).
 import { BANK_JOB } from "../../../../packages/content/src/jobs";
 import { BANK_ROOM_NAMES, BANK_ROOMS, bankLayout, roomBox, roomBoxPercent, roomSlots, type BankLayoutMode } from "./bankLayout";
-import { ROOMS_WITH_ART } from "./rooms";
 
 const tiers = BANK_JOB.roomTiers.map((_, i) => BANK_JOB.roomTiers.slice(0, i + 1).flatMap((t) => t.rooms));
 const modes: BankLayoutMode[] = ["wide", "stacked"];
 
 describe("bank cutaway layout (m2-plan M2-9, design §6, §18)", () => {
-  it("every room in BANK_JOB has art, a label and a place in the building", () => {
+  it("every room in BANK_JOB has a label and a place in the building (art: rooms.tsx's Record<BankRoomId> type)", () => {
     const ids = Object.keys(BANK_JOB.rooms).sort();
     expect([...BANK_ROOMS].sort()).toEqual(ids);
-    expect([...ROOMS_WITH_ART].sort()).toEqual(ids);
     for (const id of ids) expect(BANK_ROOM_NAMES[id as keyof typeof BANK_ROOM_NAMES]).toBe(BANK_JOB.rooms[id]!.name);
   });
 

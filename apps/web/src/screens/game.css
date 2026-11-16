@@ -121,9 +121,6 @@
 .crew__title {
   font-size: 18px;
 }
-.crew__role {
-  color: var(--clay-d);
-}
 .crew__list {
   list-style: none;
   margin: 0;
