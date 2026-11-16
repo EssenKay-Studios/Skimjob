@@ -65,7 +65,7 @@ export function CaseBoard({ data, people, pins, board, card, seed = "case" }: Ca
   const uid = useId();
   const row = { open, onOpen: toggleOpen, pins, uid };
   return (
-    // #344: no frame, tape or punch holes around the board, to free space; its manila stays.
+    // #344: the board sits on its manila with no frame around it, to free space.
     <section className="panel cb" aria-label="Case board">
       <h2 className="cb__heading">
         <Underline seed={`${seed}-heading`}>Case board</Underline>

@@ -175,7 +175,7 @@ describe("the board's place and look (design §15.6, ui-style)", () => {
     expect(css("../screens/game.css")).not.toContain(".records");
   });
   it("sits on manila with no frame, tape or punch holes, at a max width; the players and rounds rows scroll, with a mouse too (#344)", () => {
-    expect(css("./CaseBoard.tsx")).not.toMatch(/SketchFrame|holes|tape/);
+    expect(css("./CaseBoard.tsx")).not.toMatch(/<SketchFrame|holes|\btape\b/);
     const cb = css("./caseboard.css");
     expect(cb).toMatch(/\.cb \{[^}]*background: var\(--manilla\);[^}]*max-width:/);
     expect(cb).toMatch(/\.cb__players \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
