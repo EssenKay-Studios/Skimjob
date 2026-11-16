@@ -36,8 +36,12 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
     await about.scrollIntoViewIfNeeded();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
-    const box = await about.boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= width, `section inside the viewport at ${width}px`).toBe(true);
+    await expect
+      .poll(async () => {
+        const box = await about.boundingBox();
+        return !!box && box.x >= 0 && box.x + box.width <= width;
+      }, { message: `section inside the viewport at ${width}px` })
+      .toBe(true);
     // #356: every section is boxed (a sketch frame) and none splits across columns.
     const secs = sheet.locator(".rulebook__sec");
     expect(await secs.count()).toBeGreaterThanOrEqual(5);
