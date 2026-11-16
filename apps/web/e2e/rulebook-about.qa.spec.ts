@@ -38,6 +38,25 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     const box = await about.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= width, `section inside the viewport at ${width}px`).toBe(true);
+    // #356: every section is boxed (a sketch frame) and none splits across columns.
+    const secs = sheet.locator(".rulebook__sec");
+    expect(await secs.count()).toBeGreaterThanOrEqual(5);
+    expect(await sheet.locator(".rulebook__sec > svg.sk-art").count()).toBe(await secs.count());
+    const boxes = await secs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, b: r.bottom, w: r.width })));
+    if (width <= 768) {
+      expect(new Set(boxes.map((b) => Math.round(b.x / 40))).size, `one column at ${width}px`).toBe(1);
+    } else {
+      // Columns end roughly level (within the tallest section) and a section sits close under the one above it.
+      const cols = new Map<number, number>();
+      for (const b of boxes) cols.set(Math.round(b.x / 40), Math.max(cols.get(Math.round(b.x / 40)) ?? 0, b.b));
+      const ends = [...cols.values()];
+      const tallest = Math.max(...boxes.map((b) => b.b - b.y));
+      expect(Math.max(...ends) - Math.min(...ends), `column bottoms at ${width}px`).toBeLessThanOrEqual(tallest);
+      for (const b of boxes) {
+        const above = boxes.filter((o) => Math.round(o.x / 40) === Math.round(b.x / 40) && o.b <= b.y + 1).map((o) => o.b);
+        if (above.length) expect(b.y - Math.max(...above), `gap above a section at ${width}px`).toBeLessThanOrEqual(30);
+      }
+    }
     await page.screenshot({ path: test.info().outputPath(`rulebook-about-${width}.png`) });
   }
 });

@@ -17,17 +17,28 @@
 .rulebook__head h2 {
   margin: 0;
 }
+/* Sections flow down balanced columns, so none waits on a taller neighbour. */
 .rulebook {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 16px 22px;
-  align-items: start;
+  column-gap: 22px;
   min-width: 0;
+}
+@media (min-width: 900px) {
+  .rulebook {
+    column-count: 2;
+  }
+}
+@media (min-width: 1200px) {
+  .rulebook {
+    column-count: 3;
+  }
 }
 .rulebook__sec {
   display: grid;
   gap: 8px;
   min-width: 0;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  break-inside: avoid;
 }
 .rulebook__sec > header {
   display: flex;

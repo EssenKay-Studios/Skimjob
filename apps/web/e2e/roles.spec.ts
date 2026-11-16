@@ -57,7 +57,7 @@ test("gallery role card, roles in play and rulebook fit every launch width @role
     await expect(panel.getByText("A bell rang more than the people in the room can explain.")).toBeVisible();
     expect(await smallTargets(panel.locator(".rolesinplay"))).toEqual([]);
 
-    // The rulebook: only this game's roles, a column per ~280 px.
+    // The rulebook: only this game's roles, a boxed section each, in columns.
     await page.locator('section[aria-labelledby="g-rulebook"]').getByRole("button", { name: "Open the rulebook" }).click();
     const book = page.getByRole("dialog", { name: "This game" });
     await expect(book).toBeVisible();
