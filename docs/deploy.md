@@ -145,6 +145,30 @@ account sit in the same game, the account keeps its own seat (and takes the host
 from a lobby, and in a started game it stays as a quiet player nobody signs in as. Signed in, the landing page
 lists "My games" (`GET /api/me/games`). To turn Google off, remove both variables and restart.
 
+## Talking bots (LLM)
+
+Optional, and off until set (#340). The server reads these from the environment (names only here; keys go in
+`/etc/skimjob/env`, never in the repo, a test or a log):
+
+| Variable | What |
+|---|---|
+| `LLM_PROVIDER`, `LLM_MODEL` | The *decision* model (bot moves). `anthropic`, `openai`, `gemini` or `deepseek`; set both or neither. |
+| `LLM_TALK_PROVIDER`, `LLM_TALK_MODEL` | The *talk* model (bot chat), set separately the same way. |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | One key per provider; only the providers named above need theirs. |
+| `LLM_OFF` | `LLM_OFF=1` is the kill switch: no LLM call at all, server-wide, whatever else is set. |
+
+A model must have a price in `apps/server/src/llm/prices.ts` (dollars per million tokens), or the server refuses to
+start; add the line in a PR first. A missing key or a half-set pair also refuses to start, with one line saying which.
+Change any of them with `sudoedit /etc/skimjob/env` and `sudo systemctl restart skimjob`; the boot log says
+`LLM: decision <provider> <model>, talk …` or `LLM: off (LLM_OFF=1)`.
+
+**Costs:** each game keeps one running total (tokens in, tokens out, estimated dollars) in `llm_costs`. To print
+per-game totals and games per day, run the cost script with the server's environment:
+```sh
+sudo -u skimjob bash -c 'set -a; . /etc/skimjob/env; node /srv/skimjob/current/server/dist/llm-costs.js'
+```
+Locally: `pnpm --filter @skimjob/server llm:costs` (stop `pnpm dev` first when it uses an on-disk PGlite).
+
 ## Run the production build locally
 
 ```

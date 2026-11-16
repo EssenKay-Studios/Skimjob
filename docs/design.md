@@ -598,6 +598,8 @@ R7 builds these ten seams (seams, not stub code; `docs/advanced.md` is additive 
 
 One authoritative Node server (engine, event log in Postgres, scheduler, bots, chat) serves the web app, the API and the sockets on one origin. Clients are thin: they read `viewFor` JSON, and the web app imports engine and content for types, names, numbers and texts only.
 
+Talking bots (#340) reach an LLM only through the server's LLM layer: one provider interface over Anthropic, OpenAI, Gemini and DeepSeek, a decision model and a talk model, a timeout and one retry, a failure the caller falls back on, one running cost total per game, and a server-wide kill switch. The engine, the sim and CI never call an LLM.
+
 ---
 
 ## 20. Content text
