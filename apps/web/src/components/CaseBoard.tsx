@@ -13,7 +13,6 @@ import { Button } from "./Button";
 import { InfoTip } from "./InfoTip";
 import { Bell, Bubbles, CoinMinus, Crew, Door, EventCard, Flag, Lock, Pin, Star, Tag, Warn } from "./icons";
 import { SeatNote } from "./SeatNote";
-import { SketchFrame } from "./SketchFrame";
 import { Underline } from "./Underline";
 import "./caseboard.css";
 
@@ -66,7 +65,8 @@ export function CaseBoard({ data, people, pins, board, card, seed = "case" }: Ca
   const uid = useId();
   const row = { open, onOpen: toggleOpen, pins, uid };
   return (
-    <SketchFrame as="section" seed={`${seed}-board`} radius={16} shadow={0.45} fill="var(--manilla)" tape holes className="panel cb" aria-label="Case board">
+    // #344: the board sits on its manila with no frame around it, to free space.
+    <section className="panel cb" aria-label="Case board">
       <h2 className="cb__heading">
         <Underline seed={`${seed}-heading`}>Case board</Underline>
       </h2>
@@ -202,7 +202,7 @@ export function CaseBoard({ data, people, pins, board, card, seed = "case" }: Ca
           </ul>
         )}
       </div>
-    </SketchFrame>
+    </section>
   );
 }
 

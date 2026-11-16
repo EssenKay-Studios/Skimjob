@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
+import { openVote } from "./meetingCards";
 
 // QA for M2-7 (PR #35): three human contexts in one game, 1-hour preset at
 // TIME_SCALE 0.1 (30 s rounds, 6 s notice, 18 s vote window).
@@ -33,8 +34,6 @@ async function layoutOk(p: Page, where: string) {
   expect(r.small, `${where}: touch targets under 44 px`).toEqual([]);
 }
 
-const dialogOf = (p: Page) => p.getByRole("dialog", { name: "Who's skimming?" });
-
 for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
   test(`QA: 3 humans, emergency after round 1, sealed vote while absent, reload mid-meeting, clean shakedown (${mode}) @meeting`, async ({ page: host, browser }) => {
     test.setTimeout(150_000);
@@ -52,8 +51,8 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     // Round 1: the host loots the Office.
     await pickRoom(host, "Office");
     await grabAll(host);
-    await expect(host.getByRole("button", { name: "Lock it in" })).toBeEnabled();
-    await host.getByRole("button", { name: "Lock it in" }).click();
+    await expect(host.locator(".move__lock")).toBeEnabled();
+    await host.locator(".move__lock").click();
 
     // design §9.5, §11.3: every seat is dealt a role, and a Smooth Talker's skip counts twice, so with Guest 2
     // as the Smooth Talker the 2 ballots for Guest 2 tie the skip's 2 and nothing passes.
@@ -72,10 +71,9 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     await callEmergency(g1);
     await expect(host.locator(".hud__alert")).toContainText("Emergency meeting in");
 
-    const hd = dialogOf(host);
-    const gd = dialogOf(g1);
-    await expect(hd).toBeVisible({ timeout: 10_000 });
-    await expect(gd).toBeVisible();
+    // Nothing opens by itself (#344): each opens the vote from "Vote now".
+    const hd = await openVote(host, 10_000);
+    const gd = await openVote(g1);
     await expect(hd).toContainText("called by Guest 1");
     // The host votes Guest 2.
     await hd.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Guest 2" }).click();
@@ -95,23 +93,19 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     await shot(g1, `${mode}-g1-dialog`);
     await layoutOk(g1, `${mode} vote dialog`);
 
-    // Guest 1: vote, change, change back.
+    // Guest 1 votes Guest 2: final (design §9.5), so the picker goes.
     const pick = gd.getByRole("group", { name: "Your vote" });
-    await pick.getByRole("button", { name: "Skip" }).click();
-    await gd.getByRole("button", { name: "Cast vote" }).click();
-    await expect(gd.locator(".vote__status")).toContainText("Your vote: skip");
     await pick.getByRole("button", { name: "Guest 2" }).click();
-    await gd.getByRole("button", { name: "Change vote" }).click();
-    await expect(gd.locator(".vote__status")).toContainText("Your vote: shake down Guest 2");
+    await gd.getByRole("button", { name: "Cast vote" }).click();
+    await expect(gd.locator(".vote__status")).toContainText("Your vote: shake down Guest 2. It's final.");
+    await expect(pick).toHaveCount(0);
     await shot(host, `${mode}-host-dialog`);
 
-    // The host reloads mid-meeting: the ballot is still theirs.
-    await host.reload(); // below 1024 px the meeting brings the "This round" sheet up by itself, and the vote dialog with it
-    const again = host.getByRole("button", { name: "Change your vote" });
-    // The vote dialog reopens by itself after a reload (or via "Change your vote").
-    await expect(hd).toBeVisible({ timeout: 5_000 }).catch(() => again.click());
-    await expect(hd.locator(".vote__status")).toContainText("Your vote: shake down Guest 2");
-    await hd.getByRole("button", { name: "Back to the board" }).click();
+    // The host reloads mid-meeting: the ballot is still theirs, and nothing opens by itself (#344).
+    await host.reload();
+    await expect(host.getByText(/^(Voted: Guest 2|Your vote: shake down Guest 2\.)$/).first()).toBeVisible({ timeout: 10_000 });
+    await expect(hd).toBeHidden();
+    await expect(host.getByRole("button", { name: "Vote now" })).toHaveCount(0);
 
     // Result: 2 for Guest 2, 1 sealed skip → passes; Guest 2 is clean (only the share): nothing is taken (design §9.6).
     const results = host.getByRole("dialog", { name: /shaken down|No majority|Too few votes/ });

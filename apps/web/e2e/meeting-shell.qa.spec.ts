@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openVote } from "./meetingCards";
 import { applyEvent, handleCommand, privateTo, viewFor, type GameState, type PlayerCommand, type SystemCommand } from "@skimjob/engine";
 import { createGame } from "../src/game/deal.testkit";
 import { startGame, settle } from "./setupGame";
@@ -76,22 +77,30 @@ test.describe("QA #218 the vote window, the Bail prompt and the result card in t
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "widths set by hand"));
 
   for (const width of WIDTHS)
-    test(`a meeting opens while you look at the board at ${width}: the vote window opens by itself (design §9.4, §11.2)`, async ({ page }) => {
+    test(`a meeting opens while you look at the board at ${width}: nothing opens by itself; "Vote now" opens the vote window (#344)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       const push = await open(page, resultWindow(), "p1");
       await expect(page.getByRole("heading", { name: "Shakedown pending" }).or(page.locator(".hud")).first()).toBeVisible({ timeout: 15_000 });
       push(deciding(false, true));
-      await expect(page.getByRole("dialog", { name: "Who's skimming?" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Vote now" }).first()).toBeVisible();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await openVote(page);
       if (DIR) await page.screenshot({ path: `${DIR}/qa218-shell-vote-opens-${width}.png` });
     });
 
   for (const width of WIDTHS)
-    test(`the vote closes against you at ${width}: the round panel opens on the Bail prompt, and a toast`, async ({ page }) => {
+    test(`the vote closes against you at ${width}: "Use your Bail?" (the bottom bar's below 1024 px) brings up the Bail prompt, and a toast`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       const push = await open(page, deciding(false, true), "p1");
-      await expect(page.getByRole("dialog", { name: "Who's skimming?" })).toBeVisible({ timeout: 15_000 });
-      await page.getByRole("dialog", { name: "Who's skimming?" }).getByRole("button", { name: "Back to the board" }).click();
+      await expect(page.getByRole("button", { name: "Vote now" }).first()).toBeVisible({ timeout: 15_000 });
       push(deciding(false));
+      // Nothing opens by itself (#344): on phones the sheet stays shut until the button.
+      if (width < 1024) {
+        const ask = page.getByRole("button", { name: "Use your Bail?" });
+        await expect(ask).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
+        await ask.click();
+      }
       await expect(bail(page)).toBeInViewport({ timeout: 10_000 });
       await settle(page);
       if (DIR) await page.screenshot({ path: `${DIR}/qa218-shell-bail-live-${width}.png` });
@@ -147,8 +156,9 @@ test.describe("QA #218 the vote window, the Bail prompt and the result card in t
       const title = (await tip.locator("#teaching-h").textContent())!.trim();
       await snap("tip");
       push(deciding(false, true, true));
-      await expect(vote).toBeVisible({ timeout: 10_000 });
-      await expect(tip).toHaveCount(0);
+      await expect(tip).toHaveCount(0, { timeout: 10_000 });
+      await openVote(page, 10_000);
+      await expect(vote).toBeVisible();
       await snap("vote");
       push(deciding(true, false, true));
       await expect(card).toBeVisible({ timeout: 10_000 });

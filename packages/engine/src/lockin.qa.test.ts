@@ -35,22 +35,21 @@ function run(state: GameState, ...commands: unknown[]): GameState {
 const move = (player: string, room = "lobby", pocket = 0) => ({ type: "submitMove", player, move: fullGrab(room, pocket) });
 const since = (before: GameState, after: GameState): GameEvent[] => after.log.slice(before.log.length);
 const roundDeadline = (round: number) => ({ type: "advance", deadline: { kind: "round", round } });
-/** A second room in play (not the lobby) for move changes. */
+/** A second room in play (not the lobby). */
 const other = (s: GameState) => s.rooms.find((r) => r !== "lobby" && r !== "security") ?? "lobby";
 
-describe("a move change after the first lock-in is invisible to others — design §5.1", () => {
+describe("a locked-in move is final — design §3.2", () => {
   for (const n of [3, 12]) {
-    it(`${n} players: every other seat's view is byte-identical before and after a change (room and split)`, () => {
+    it(`${n} players: a second move (other room, other split, the same move) is refused and changes nothing`, () => {
       const s1 = run(crew(n), move("p0", "lobby", 0));
-      const views1 = s1.playerOrder.map((p) => JSON.stringify(viewFor(s1, p)));
-      const s2 = run(s1, move("p0", other(s1), 0), move("p0", other(s1), 1), move("p0", "lobby", 0));
-      expect(since(s1, s2).map((e) => e.type)).toEqual(["moveSubmitted", "moveSubmitted", "moveSubmitted"]);
-      s2.playerOrder.forEach((p, i) => {
-        if (p === "p0") return;
-        expect(JSON.stringify(viewFor(s2, p)), p).toBe(views1[i]);
-      });
-      // Own view sees its own change; lockedIn and seq unchanged for it too (a change is not a new mark).
-      expect(viewFor(s2, "p0").lockedIn).toEqual(["p0"]);
+      for (const again of [move("p0", other(s1), 0), move("p0", other(s1), 1), move("p0", "lobby", 0)]) {
+        expect(handleCommand(s1, again)).toEqual({ ok: false, reason: "your move is locked in for this round" });
+      }
+      // The next round takes a new move.
+      const s2 = run(s1, ...s1.playerOrder.slice(1).map((p) => move(p)), roundDeadline(1));
+      const next = s2.phase.kind === "planning" ? s2 : run(s2, { type: "advance", deadline: { kind: "result", round: 1 } });
+      expect(next.phase).toMatchObject({ kind: "planning", round: 2 });
+      expect(handleCommand(next, move("p0", other(next), 0)).ok).toBe(true);
     });
   }
 
@@ -119,12 +118,11 @@ describe("lock-ins and an emergency meeting — design §5.1, §9.3", () => {
 });
 
 describe("determinism — same seed + same commands = same log", () => {
-  it("lock-ins, changes and a person-locked slot replay identically", () => {
+  it("lock-ins and a person-locked slot replay identically", () => {
     const play = () =>
       run(
         crew(4, 1),
         move("p0"),
-        move("p0", "lobby", 1),
         move("p1"),
         move("p2"),
         move("p3"),

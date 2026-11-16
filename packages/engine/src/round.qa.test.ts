@@ -154,7 +154,6 @@ const TWELVE: (Move | null)[][] = [
 describe("QA scripted full games — design §3, §6.1", () => {
   it("3 players: 9 rounds, hand-ins, shares, stashes and bank by hand (design §7.2, §7.3)", () => {
     let s = game(3);
-    s = ok(s, submit("p0", m("office", 2))); // resubmitted below; the last one counts (§3.2)
     s = play(s, STEADY);
     expect(resolved(s).map((e) => e.type === "roundResolved" && e.honesty.reached)).toEqual([5, 6, 7, 8, 11, 18, 21, 22, 27]);
     expect([s.reached, s.bank]).toEqual([27, 5]);

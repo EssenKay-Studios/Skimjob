@@ -96,9 +96,6 @@ describe("the vote window per vote mode (design §11.2)", () => {
       { player: "p5", vote: { kind: "skip" } },
     ]);
     expect(m.live).toEqual({ skip: 1, targets: { p2: 3 } });
-    // A changed ballot replaces the earlier one in the live view.
-    const changed = openMeetingOf(viewFor(run(voting("open"), skip("p3")), "p1"))!;
-    expect(changed.live).toEqual({ skip: 2, targets: { p2: 2 } });
   });
 
   it("Secret: only your own ballot while open, and only the tally after it closes, even at the end", () => {
@@ -128,8 +125,6 @@ describe("the vote window per vote mode (design §11.2)", () => {
     let s = newGame(config("hiddenThenRevealed"));
     s = run(s, { type: "sealVote", player: "p1", vote: { kind: "skip" } }, ...RESULT_WINDOW, { type: "callEmergency", player: "p2" }, open("emergency-1"));
     expect(openMeetingOf(viewFor(s, "p1"))).toMatchObject({ mine: { kind: "skip" }, fromSealed: true });
-    s = run(s, shake("p1", "p3"));
-    expect(openMeetingOf(viewFor(s, "p1"))).toMatchObject({ mine: { kind: "shakedown", target: "p3" }, fromSealed: false });
   });
 
   it("the Smooth Talker's double weight never shows in the live tally (design §9.5, §11.1)", () => {
@@ -290,10 +285,8 @@ describe("the Bail choice prompt (design §9.6)", () => {
     }
   });
 
-  it("the latest answer counts and is private to the holder", () => {
-    let s = run(bailed(), { type: "chooseBail", player: "p2", use: true });
-    expect(bailPromptOf(viewFor(s, "p2"))).toMatchObject({ use: true, answered: true });
-    s = run(s, { type: "chooseBail", player: "p2", use: false });
+  it("the answer is final and private to the holder (design §9.6)", () => {
+    const s = run(bailed(), { type: "chooseBail", player: "p2", use: false });
     expect(bailPromptOf(viewFor(s, "p2"))).toMatchObject({ use: false, answered: true });
     expect(JSON.stringify(viewFor(s, "p1"))).not.toContain("bailChosen");
   });

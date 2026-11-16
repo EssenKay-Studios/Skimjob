@@ -282,7 +282,7 @@ describe("scheduling — design §9.4", () => {
 
   it("public ids don't depend on hidden events (PR #6 review)", () => {
     const quiet = run(game(3), ROUND, propose("p0", "a"));
-    const busy = run(game(3), mv("p0", "vault", 6), mv("p0", "office", 1), mv("p1", "lobby"), ROUND, propose("p0", "a"));
+    const busy = run(game(3), mv("p0", "vault", 6), mv("p1", "lobby"), mv("p2", "office", 1), ROUND, propose("p0", "a"));
     expect(busy.log.length).not.toBe(quiet.log.length);
     expect(LAST(busy, "meetingProposed")).toEqual(LAST(quiet, "meetingProposed"));
     // Numbered across the whole game.
@@ -344,12 +344,13 @@ describe("scheduling — design §9.4", () => {
 });
 
 describe("ballots — design §9.5", () => {
-  it("a vote names another player or skips; the last ballot counts", () => {
+  it("a vote names another player or skips; it is final: a second ballot in the meeting is refused (design §9.5)", () => {
     let s = regularMeeting();
     expect(reason(s, vote("p0", "p0"))).toMatch(/yourself/);
     for (const target of ["zed", "__proto__", 3]) expect(reason(s, { type: "castVote", player: "p0", vote: { kind: "shakedown", target } })).toMatch(/unknown player/);
     for (const v of [null, "skip", { kind: "pass" }, []]) expect(reason(s, { type: "castVote", player: "p0", vote: v })).toMatch(/vote must be/);
-    s = run(s, vote("p1", "p0"), vote("p1", null), vote("p2", "p0"));
+    s = run(s, vote("p1", null), vote("p2", "p0"));
+    for (const again of [vote("p1", "p0"), vote("p1", null), vote("p2", null)]) expect(reason(s, again)).toBe("your vote in this meeting is final");
     expect(s.meeting?.votes).toEqual({ p1: { kind: "skip" }, p2: { kind: "shakedown", target: "p0" } });
     s = run(s, CLOSE);
     expect(LAST(s, "meetingClosed")).toMatchObject({ tally: { skip: 1, targets: { p0: 1 } }, result: { kind: "noMajority" } });
@@ -386,15 +387,21 @@ describe("ballots — design §9.5", () => {
     expect(LAST(s, "meetingClosed")).toMatchObject({ ballots: null, tally: { skip: 0, targets: { p0: 2 } }, result: { kind: "shakedown", target: "p0" } });
   });
 
-  it("a sealed vote is private, cast as the next meeting opens (an emergency too), and is then used up", () => {
-    let s = run(game(3, [], undefined, BIG_BANK), seal("p2", "p1"), seal("p2", "p0"), ...RESOLVE);
+  it("a sealed vote is private and final, cast as the next meeting opens (an emergency too), and is then used up", () => {
+    let s = run(game(3, [], undefined, BIG_BANK), seal("p2", "p0"));
+    // design §9.5: a second sealed vote before it's used is refused.
+    for (const again of [seal("p2", "p1"), seal("p2", null), seal("p2", "p0")]) expect(reason(s, again)).toBe("your sealed vote is final");
+    s = run(s, ...RESOLVE);
     expect(LAST(s, "voteSealed")).toEqual({ type: "voteSealed", visibility: { kind: "private", player: "p2" }, player: "p2", vote: { kind: "shakedown", target: "p0" } });
     s = run(s, emergency("p1"), OPEN);
     expect(s.log.at(-1)).toEqual({ type: "voteCast", visibility: { kind: "private", player: "p2" }, meetingId: "emergency-1", player: "p2", vote: { kind: "shakedown", target: "p0" }, sealed: true });
     expect(s.players.p2?.sealedVote).toBeNull();
-    // A voter who turns up can override it live; sealed votes count towards quorum and the majority.
-    s = run(s, vote("p2", null), CLOSE);
-    expect(LAST(s, "meetingClosed")?.ballots).toEqual({ p2: { kind: "skip" } });
+    // design §9.5: a live vote doesn't override it; it is the player's vote in this meeting and counts toward quorum.
+    expect(reason(s, vote("p2", null))).toBe("your vote in this meeting is final");
+    // Used up, a new one can be sealed for the meeting after.
+    s = run(s, seal("p2", null), CLOSE);
+    expect(LAST(s, "meetingClosed")?.ballots).toEqual({ p2: { kind: "shakedown", target: "p0" } });
+    expect(s.players.p2?.sealedVote).toEqual({ kind: "skip" });
     expect(reason(game(3), seal("p0", "p0"))).toMatch(/yourself/);
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openVote } from "./meetingCards";
 import { callEmergency, closePanel, openPanel, startGame, settle } from "./setupGame";
 import { pickRoom, pileCoins } from "./move";
 
@@ -72,7 +73,7 @@ for (const viewport of VIEWPORTS) {
       expect(bank!.x + bank!.width).toBeLessThanOrEqual(viewport.width);
       await board.locator(".bank-room[data-room=office]").click();
       await openPanel(page, "This round");
-      await expect(page.locator(".move__room-name")).toHaveText("Office");
+      await expect(page.locator("#move-h")).toHaveText("Round 1 · Office");
       const o3 = await overflow(page);
       expect(o3.scroll).toBeLessThanOrEqual(o3.client);
       expect(await smallTargets(page)).toEqual([]);
@@ -144,12 +145,13 @@ for (const viewport of VIEWPORTS) {
       // its meeting opens the same dialog, so only call it while it's still ours to call.
       const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
       const call = page.getByRole("button", { name: "Call an emergency meeting", disabled: false });
-      await expect(call.or(dialog)).toBeVisible({ timeout: 60_000 });
+      const now = page.getByRole("button", { name: "Vote now" });
+      await expect(call.or(now.first())).toBeVisible({ timeout: 60_000 });
       if (await call.isVisible()) await callEmergency(page);
-      await expect(dialog).toBeVisible({ timeout: 20_000 });
+      await openVote(page); // nothing opens by itself (#344)
       await dialog.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }).click();
       await dialog.getByRole("button", { name: "Cast vote" }).click();
-      await expect(dialog.getByRole("button", { name: "Vote cast" })).toBeVisible();
+      await expect(dialog.locator(".vote__status")).toContainText("Your vote: skip. It's final.");
       await check("vote dialog");
       await dialog.getByRole("button", { name: "Back to the board" }).click();
       await check("meeting on");

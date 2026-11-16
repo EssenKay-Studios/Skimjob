@@ -107,7 +107,7 @@ export type PlayerCommand =
   | { readonly type: "useAbility"; readonly player: PlayerId; readonly ability: InstantAbility }
   /** Buy one of this game's perks with coins from your stash and use it, while planning; one per round. design §12 */
   | { readonly type: "buyPerk"; readonly player: PlayerId; readonly perk: PerkUse }
-  /** The target of a passed shakedown, holding Bail: use it (the shakedown falls through) or not. Changeable until the window closes. design §9.6 */
+  /** The target of a passed shakedown, holding Bail: use it (the shakedown falls through) or not. Final once answered. design §9.6 */
   | { readonly type: "chooseBail"; readonly player: PlayerId; readonly use: boolean };
 
 /**

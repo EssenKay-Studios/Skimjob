@@ -9,6 +9,7 @@ import { RoomIcon } from "../art/RoomIcon";
 import { ROOM_WALL, RoomInterior } from "../art/rooms";
 import type { BankRoomId } from "../art/bankLayout";
 import { Button } from "./Button";
+import { CountdownBar, type CountdownLeft } from "./Countdown";
 import { InfoTip } from "./InfoTip";
 import { DialogSheet } from "./MeetingKit";
 import "./alibi.css";
@@ -18,7 +19,7 @@ export interface AlibiPopupProps {
   readonly round: number | null;
   readonly rooms: readonly { readonly id: RoomId; readonly name: string }[];
   /** Time left in the window ("0:14") and its share of the whole, 0–1; null while unknown. */
-  readonly left: { readonly text: string; readonly share: number } | null;
+  readonly left: CountdownLeft | null;
   readonly onPost: (round: number, room: RoomId) => Promise<void>;
 }
 
@@ -42,14 +43,7 @@ export function AlibiPopup({ round, rooms, left, onPost }: AlibiPopupProps) {
               <h2 id="alibi-h">Psst. Where were you?</h2>
             </div>
           </div>
-          {left && (
-            <p className="alibi__time meta">
-              <span className="alibi__bar" aria-hidden="true">
-                <i style={{ "--left": `${Math.round(left.share * 100)}%` } as CSSProperties} />
-              </span>
-              closes in <b className="num">{left.text}</b>
-            </p>
-          )}
+          {left && <CountdownBar left={left} label="closes in" />}
           <div className="alibi__rooms" role="group" aria-label="Where you say you were">
             {rooms.map((r) => (
               <button key={r.id} type="button" className="alibi__tile" aria-pressed={room?.id === r.id} onClick={() => setPick({ round, room: r.id })}>

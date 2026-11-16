@@ -169,10 +169,12 @@ describe("QA: quorum, ties and absent players at the boundaries — design §9.5
     expect(LAST(seven, "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
   });
 
-  it("an all-skip emergency goes on to the next round; a sealed vote overridden live counts once", () => {
-    let s = run(game(4), seal("p1", "p0"));
+  it("an all-skip emergency goes on to the next round; a sealed vote is final and counts once", () => {
+    let s = run(game(4), seal("p1", null));
     s = toMeeting(s);
-    s = run(s, ...ids(4).map((p) => vote(p, null)), CLOSE);
+    // design §9.5: a live vote doesn't override a sealed one.
+    expect(reason(s, vote("p1", "p0"))).toBe("your vote in this meeting is final");
+    s = run(s, ...ids(4).filter((p) => p !== "p1").map((p) => vote(p, null)), CLOSE);
     expect(LAST(s, "meetingClosed")).toMatchObject({ result: { kind: "skipped" }, tally: { skip: 4, targets: {} } });
     expect(s.phase).toEqual({ kind: "planning", round: 2 });
   });

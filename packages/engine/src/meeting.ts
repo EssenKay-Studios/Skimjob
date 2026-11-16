@@ -154,25 +154,27 @@ export function callEmergency(state: GameState, command: Raw): Result {
 // ---------------------------------------------------------------- voting (§9.5)
 
 /**
- * Left in advance for the next meeting that opens; replaces any earlier sealed
- * vote. It may name a protected player: it counts as a skip if they are still
- * protected when the meeting opens. design §9.5
+ * Left in advance for the next meeting that opens; final, so a second one before
+ * it's used is refused. It may name a protected player: it counts as a skip if
+ * they are still protected when the meeting opens. design §9.5
  */
 export function sealVote(state: GameState, command: Raw): Result {
   const player = playerFor(state, command);
   if (typeof player === "string") return player;
+  if (player.sealedVote) return "your sealed vote is final";
   const vote = checkVote(state, player, command.vote);
   if (typeof vote === "string") return vote;
   const visibility = state.config.voteVisibility === "secret" ? secretTo(player.id) : privateTo(player.id);
   return [{ type: "voteSealed", visibility, player: player.id, vote }];
 }
 
-/** A live ballot in the open window. A later ballot replaces an earlier (or sealed) one. */
+/** A live ballot in the open window; final, so a second one (or one after a sealed vote) is refused. design §9.5 */
 export function castVote(state: GameState, command: Raw): Result {
   const meeting = state.meeting;
   if (!meeting) return "no meeting is open";
   const player = playerFor(state, command);
   if (typeof player === "string") return player;
+  if (Object.hasOwn(meeting.votes, player.id)) return "your vote in this meeting is final";
   const vote = checkVote(state, player, command.vote);
   if (typeof vote === "string") return vote;
   // design §9.5, §9.7: nobody can vote for a protected player.

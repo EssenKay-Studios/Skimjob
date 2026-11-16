@@ -154,8 +154,8 @@ describe("early end with 3 and 12 seats (design §4.1)", () => {
   });
 });
 
-describe("grace not restarted by changes (design §4.1)", () => {
-  it("many changes in the grace, from every person, never move roundEarly; the last change counts", { timeout: 60_000 }, async () => {
+describe("grace not restarted by refused second moves (design §4.1, §3.2)", () => {
+  it("second moves in the grace, from every person, are refused and never move roundEarly; the first move counts", { timeout: 60_000 }, async () => {
     await fresh();
     const { id, humans } = await startGame(3, 0);
     const s = await load(id);
@@ -163,14 +163,14 @@ describe("grace not restarted by changes (design §4.1)", () => {
     const early = await rowOf(id, "roundEarly:1");
     for (let k = 0; k < 4; k++) {
       clock.advance(1000);
-      for (const h of humans) expect(await send(id, h.who, moveFor(s, h.player, (k + 1) % 2))).toMatchObject({ ok: true });
+      for (const h of humans) expect(await send(id, h.who, moveFor(s, h.player, (k + 1) % 2))).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
       expect(await rowOf(id, "roundEarly:1")).toEqual(early);
     }
     clock.advance(early!.due - clock.now());
     expect(await app.scheduler.tick()).toBe(1);
     const end = await load(id);
     expect(count(end, "moveLocked")).toBe(3);
-    for (const h of humans) expect(end.log.filter((e) => e.type === "moveSubmitted" && e.player === h.player).at(-1)).toMatchObject({ move: { room: "lobby" } });
+    for (const h of humans) expect(end.log.filter((e) => e.type === "moveSubmitted" && e.player === h.player)).toMatchObject([{ move: { room: "lobby" } }]);
   });
 });
 
@@ -225,7 +225,7 @@ describe("restart mid-grace: no double, no skip", () => {
         await app.close();
         await boot();
       }
-      expect(await send(id, humans[0]!.who, moveFor(s, humans[0]!.player, 1))).toMatchObject({ ok: true });
+      expect(await send(id, humans[0]!.who, moveFor(s, humans[0]!.player, 1))).toMatchObject({ rejected: true });
       clock.advance(t.lockInGraceMs);
       expect(await app.scheduler.tick()).toBeGreaterThanOrEqual(1);
       return (await load(id)).log;

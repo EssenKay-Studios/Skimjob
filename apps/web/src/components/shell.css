@@ -52,6 +52,7 @@
 }
 .shell__dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: var(--shell-dock-h);
@@ -59,6 +60,16 @@
 }
 .shell__fill {
   flex: 1;
+}
+/* The step's label: the same size as the button's text (design §15.6). Long room or player names wrap. */
+.shell__dock-label {
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.shell__dock-countdown {
+  flex: 1 1 170px;
 }
 .shell__tabs {
   display: grid;

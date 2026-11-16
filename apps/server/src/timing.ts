@@ -9,8 +9,8 @@ export interface Timing {
   readonly roundMs: number;
   /**
    * Once the whole crew has locked in a move, the round resolves this long
-   * after the last lock-in (or at its deadline, if that comes first), so the
-   * last player can still change. A change during it doesn't restart it.
+   * after the last lock-in (or at its deadline, if that comes first). Moves are
+   * final (design §3.2), so nothing restarts it.
    * design §17.3 (owner, 6 Nov) [tunable].
    */
   readonly lockInGraceMs: number;

@@ -159,7 +159,7 @@ describe("QA an Electrician cut on Security takes Security's own cameras offline
 
 describe("QA the meeting.qa spec's Smooth Talker branch at the engine level — design §9.5, §11.1", () => {
   // The e2e: 3 seats, p2 (Guest 2) seals a skip and stays away; p1 (Guest 1) calls an emergency after
-  // round 1; p0 (host) votes p2; p1 votes skip, then changes to p2. Ballots: p2 ×2, skip ×1.
+  // round 1; p0 (host) votes p2; p1 votes p2. Ballots: p2 ×2, skip ×1.
   const CLOSE = (s: GameState) => ({ type: "advance", deadline: { kind: "closeMeeting", meetingId: s.meeting?.id } });
   const vote = (player: string, target: string | null) => ({ type: "castVote", player, vote: target === null ? { kind: "skip" } : { kind: "shakedown", target } });
   function play(roles: string[], mode: VoteVisibility): GameState {
@@ -167,7 +167,7 @@ describe("QA the meeting.qa spec's Smooth Talker branch at the engine level — 
     s = run(s, { type: "sealVote", player: "p2", vote: { kind: "skip" } }, ROUND);
     expect(s.phase.kind).toBe("result");
     s = run(s, { type: "callEmergency", player: "p1" }, (x: GameState) => ({ type: "advance", deadline: { kind: "openMeeting", meetingId: x.pendingEmergency?.meetingId } }));
-    s = run(s, vote("p0", "p2"), vote("p1", null), vote("p1", "p2"), CLOSE);
+    s = run(s, vote("p0", "p2"), vote("p1", "p2"), CLOSE);
     // With Bail on the black market, a passed shakedown waits for its Bail choice window (design §9.6); nobody holds one.
     return s.phase.kind === "shakedownPending" ? run(s, { type: "advance", deadline: { kind: "resolveShakedown", meetingId: s.phase.meetingId } }) : s;
   }
@@ -196,21 +196,13 @@ describe("QA the meeting.qa spec's Smooth Talker branch at the engine level — 
     }
   });
 
-  it("a changed vote leaves no weight behind: the Smooth Talker's skip switched to a target counts 2 for it, 0 for skip", () => {
-    // 3 seats, p1 Smooth Talker votes skip then p2; p0 skips; p2 sealed skip: p2 gets 2 of 4 → no majority, skip 2 of 4 → no majority.
-    let s = run(game(3, ["lookout", "smoothTalker", "auditor"]), mv("p0", "lobby"), mv("p1", "lobby"), mv("p2", "lobby"));
-    s = run(s, { type: "sealVote", player: "p2", vote: { kind: "skip" } }, ROUND);
-    s = run(s, { type: "callEmergency", player: "p0" }, (x: GameState) => ({ type: "advance", deadline: { kind: "openMeeting", meetingId: x.pendingEmergency?.meetingId } }));
-    s = run(s, vote("p1", null), vote("p0", null), vote("p1", "p2"), CLOSE);
-    expect(closed(s)).toMatchObject({ tally: { skip: 2, targets: { p2: 1 } }, result: { kind: "noMajority" } });
-  });
-
-  it("the Smooth Talker's live vote overrides their sealed skip; the double weight follows the live vote", () => {
+  it("a live vote doesn't override the Smooth Talker's sealed skip; the sealed skip weighs 2 (design §9.5)", () => {
     let s = run(game(3, ["lookout", "auditor", "smoothTalker"]), mv("p0", "lobby"), mv("p1", "lobby"), mv("p2", "lobby"));
     s = run(s, { type: "sealVote", player: "p2", vote: { kind: "skip" } }, ROUND);
     s = run(s, { type: "callEmergency", player: "p1" }, (x: GameState) => ({ type: "advance", deadline: { kind: "openMeeting", meetingId: x.pendingEmergency?.meetingId } }));
-    // p2 now votes p1 live (2), p0 votes p1 (1): 3 of 4 passes.
-    s = run(s, vote("p2", "p1"), vote("p0", "p1"), vote("p1", null), CLOSE);
-    expect(closed(s)).toMatchObject({ tally: { skip: 1, targets: { p1: 2 } }, result: { kind: "shakedown", target: "p1" } });
+    expect(handleCommand(s, vote("p2", "p1"))).toEqual({ ok: false, reason: "your vote in this meeting is final" });
+    // p2's sealed skip (2) and p1's skip (1) against p0's vote for p1 (1): 3 of 4 skip.
+    s = run(s, vote("p0", "p1"), vote("p1", null), CLOSE);
+    expect(closed(s)).toMatchObject({ tally: { skip: 2, targets: { p1: 1 } }, result: { kind: "skipped" } });
   });
 });

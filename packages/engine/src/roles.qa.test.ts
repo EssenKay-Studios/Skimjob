@@ -375,8 +375,6 @@ describe("QA Smooth Talker: majority counts weight, quorum counts voters, in eve
     // The Smooth Talker's skip blocks a plain-count majority: p4 2 vs skip 2 of 4.
     expect(result(5, ST, [["p0", null], ["p1", "p4"], ["p2", "p4"]], mode)).toMatchObject({ result: { kind: "noMajority" }, tally: { skip: 1, targets: { p4: 2 } } });
     expect(result(5, [], [["p0", null], ["p1", "p4"], ["p2", "p4"]], mode)?.result).toEqual({ kind: "shakedown", target: "p4" });
-    // A changed ballot still weighs double, once.
-    expect(result(5, ST, [["p0", null], ["p0", "p4"], ["p1", null], ["p2", null]], mode)?.result).toEqual({ kind: "noMajority" });
     // Overridden weight 3: 3 of 5 passes against two skips.
     const w3 = { contentOverrides: { roles: { smoothTalker: { weight: 3 } } } };
     expect(result(5, ST, [["p0", "p4"], ["p1", null], ["p2", null]], mode, w3)).toMatchObject({ result: { kind: "shakedown", target: "p4" }, tally: { skip: 2, targets: { p4: 1 } } });
@@ -414,10 +412,12 @@ describe("QA Hacker: a hidden bell blinds no feed — design §5.1, §11.1", () 
     ]);
   });
 
-  it("a hide replaced before the deadline isn't used; one between meetings, back after the next regular one; refused outside planning", () => {
-    let s = run(base, hide("vault"), mv("p0", "lobby"), ROUND);
-    expect(s.players.p0?.roleState.usedThisStretch).toBe(0);
-    s = run(s, hide("vault"), ROUND);
+  it("a hide is final with its move; one between meetings, back after the next regular one; refused outside planning", () => {
+    let s = run(base, hide("vault"));
+    // design §3.2: the move, and the power picked with it, can't be changed once locked in.
+    expect(reason(s, mv("p0", "lobby"))).toBe("your move is locked in for this round");
+    s = run(s, ROUND);
+    expect(s.players.p0?.roleState.usedThisStretch).toBe(1);
     expect(reason(s, hide("office"))).toMatch(/already hidden/);
     while (s.phase.kind !== "awaitingMeeting") s = run(s, ROUND);
     expect(reason(s, hide("office"))).toMatch(/round is being planned/);

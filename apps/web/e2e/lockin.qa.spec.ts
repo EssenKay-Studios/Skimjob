@@ -8,7 +8,7 @@ import { grabAll, pickRoom } from "./move";
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const seat = (page: Page, name: string) => page.locator(".crew-seat:not(.is-you)").filter({ hasText: name });
 
-test("a person's lock-in shows on others' seats, a change shows nothing; presence online → seen; no overflow at 360–1280 @move", async ({ page, browser }, info) => {
+test("a person's lock-in shows on others' seats and is final; presence online → seen; no overflow at 360–1280 @move", async ({ page, browser }, info) => {
   test.setTimeout(90_000);
   // Pipeline evidence folder locally; the test output folder on CI.
   const shots = existsSync("/home/claude/pipeline/shots") ? "/home/claude/pipeline/shots" : info.outputPath();
@@ -39,17 +39,15 @@ test("a person's lock-in shows on others' seats, a change shows nothing; presenc
   // The host locks in: the guest sees the mark, never the room or split.
   await pickRoom(host, "Vault");
   await grabAll(host);
-  await host.getByRole("button", { name: "Lock it in" }).click();
-  await expect(host.getByRole("button", { name: "Locked in" })).toBeDisabled();
+  await host.locator(".move__lock").click();
+  await expect(host.getByText(/^Grabbed from Vault:/)).toBeVisible();
   await expect(seat(page, "Host").locator(".crook-avatar--ready")).toBeVisible();
   await expect(seat(page, "Host")).toContainText("locked in");
   const crewBefore = await page.locator(".crew-seat").evaluateAll((els) => els.map((e) => e.outerHTML).join("\n"));
 
-  // A change: the guest's crew list is unchanged.
-  // A room change.
-  await pickRoom(host, "Office");
-  await host.getByRole("button", { name: "Update move" }).click();
-  await expect(host.getByText(/Locked in: Office/)).toBeVisible();
+  // The move is final (design §3.2): no lock button and no bank room to pick; the guest's crew list is unchanged.
+  await expect(host.locator(".move__lock")).toHaveCount(0);
+  await expect(host.getByRole("group", { name: "The bank: pick a room" })).toHaveCount(0);
   await page.waitForTimeout(1000); // sleep: proves a negative (the crew list does not re-render)
   const crewAfter = await page.locator(".crew-seat").evaluateAll((els) => els.map((e) => e.outerHTML).join("\n"));
   expect(crewAfter).toBe(crewBefore);

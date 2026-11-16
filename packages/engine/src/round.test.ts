@@ -59,16 +59,19 @@ function reason(state: GameState, command: unknown): string {
 }
 
 describe("planning — design §3.2", () => {
-  it("a submitted move is private to its player and can be changed until the deadline; the last one counts", () => {
+  it("a submitted move is private to its player and final: a second one in the round is refused; the first counts", () => {
     let s = game(3);
     s = run(s, submit("p0", { room: "vault", pocket: 3 }));
     const ev = s.log.at(-1);
     expect(ev).toMatchObject({ type: "moveSubmitted", player: "p0", round: 1, visibility: { kind: "private", player: "p0" } });
-    s = run(s, submit("p0", { room: "office", duffel: 1, pocket: 1 }));
-    expect(s.moves.p0).toEqual({ room: "office", duffel: 1, pocket: 1 });
+    // design §3.2 step 5: room, split and coins can't change once locked in.
+    for (const move of [{ room: "office", duffel: 1, pocket: 1 }, { room: "vault", duffel: 3 }, { room: "vault", pocket: 3 }]) {
+      expect(handleCommand(s, submit("p0", move))).toEqual({ ok: false, reason: "your move is locked in for this round" });
+    }
+    expect(s.moves.p0).toEqual({ room: "vault", duffel: 0, pocket: 3 });
     const before = s;
     s = run(s, ROUND);
-    expect(lastEvents(before, s).find((e) => e.type === "coinsGrabbed" && e.player === "p0")).toMatchObject({ room: "office", duffel: 1, pocket: 1 });
+    expect(lastEvents(before, s).find((e) => e.type === "coinsGrabbed" && e.player === "p0")).toMatchObject({ room: "vault", duffel: 0, pocket: 3 });
   });
 
   it("a missed move is the Lobby, 1 coin, handed in (design §3.3)", () => {

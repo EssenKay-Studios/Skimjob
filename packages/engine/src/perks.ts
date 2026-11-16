@@ -80,7 +80,7 @@ export function roundSales(state: GameState, round: number): GameEvent[] {
 
 /**
  * `chooseBail`: the target of the shakedown waiting for its Bail choice, holding
- * Bail, chooses to use it or not; the latest choice counts. design §9.6
+ * Bail, chooses to use it or not, once: the choice is final. design §9.6
  */
 export function chooseBail(state: GameState, command: Raw): GameEvent[] | string {
   const player = playerFor(state, command);
@@ -90,5 +90,6 @@ export function chooseBail(state: GameState, command: Raw): GameEvent[] | string
   if (pending.target !== player.id) return "only the shakedown's target can use Bail";
   if (!player.roleState.bail) return "you hold no Bail";
   if (typeof command.use !== "boolean") return "use must be true or false";
+  if (state.log.some((e) => e.type === "bailChosen" && e.meetingId === pending.meetingId)) return "your Bail choice is final";
   return [{ type: "bailChosen", visibility: privateTo(player.id), player: player.id, meetingId: pending.meetingId, use: command.use }];
 }

@@ -29,7 +29,8 @@ test("one sheet at a time, and the open lesson stays until dismissed, in a live 
     // Both read in one go, so a phase change between two reads is not mistaken for an overlap.
     const { teach, vote } = await page.evaluate(() => ({
       teach: document.querySelectorAll("dialog[open] #teaching-h").length,
-      vote: document.querySelectorAll("dialog[open][aria-labelledby=vote-h]").length,
+      // A meeting or shakedown window is open (its vote dialog opens only from "Vote now", #344).
+      vote: /^(Crew meeting|Shakedown pending)$/.test(document.querySelector(".hud__title")?.textContent?.trim() ?? "") ? 1 : 0,
     }));
     expect(teach && vote, "a pop-up and a vote window open together").toBeFalsy();
     // A meeting's result card holds the lessons back until it is closed (one sheet at a time, §20.6).

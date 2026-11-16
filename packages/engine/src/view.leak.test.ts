@@ -88,17 +88,14 @@ function playGame(players: number, voteVisibility: VoteVisibility, dark = false)
     const from = ids.indexOf(wanted);
     const target = [...ids.slice(from), ...ids.slice(0, from)].find((id) => !s.protected.includes(id)) as PlayerId;
     ids.forEach((id, i) => {
-      if (id === target || i % 3 === 2) return; // a few stay away (sealed votes still count)
-      step(vote(id, i % 2 === 0 ? target : null));
-      if (i === 1) step(vote(id, target)); // changes their mind
+      // A few stay away, and a sealed vote is final (design §9.5); sealed votes still count.
+      if (id === target || i % 3 === 2 || Object.hasOwn(s.meeting?.votes ?? {}, id)) return;
+      step(vote(id, i % 2 === 0 || i === 1 ? target : null));
     });
     step({ type: "advance", deadline: { kind: "closeMeeting", meetingId: s.meeting?.id } });
     if (s.phase.kind !== "shakedownPending") return;
-    // design §9.6: a target holding Bail uses it (changing their mind once).
-    if (s.players[s.phase.target]?.roleState.bail) {
-      step({ type: "chooseBail", player: s.phase.target, use: false });
-      step({ type: "chooseBail", player: s.phase.target, use: true });
-    }
+    // design §9.6: a target holding Bail uses it.
+    if (s.players[s.phase.target]?.roleState.bail) step({ type: "chooseBail", player: s.phase.target, use: true });
     step({ type: "advance", deadline: { kind: "resolveShakedown", meetingId: s.phase.meetingId } });
   };
   let meetings = 0;
@@ -149,7 +146,6 @@ function playGame(players: number, voteVisibility: VoteVisibility, dark = false)
       // design §5.3, §11.1: a Fixer reopens the first taped-off room once.
       const taped = Object.keys(s.taped)[0];
       if (role === "fixer" && taped !== undefined && s.players[id]?.roleState.usedThisGame === 0) move.ability = { kind: "reopen", room: taped };
-      if (i === 0) step({ type: "submitMove", player: id, move: fullGrab("lobby") }); // later changed
       step({ type: "submitMove", player: id, move });
     });
     step({ type: "advance", deadline: { kind: "round", round } });

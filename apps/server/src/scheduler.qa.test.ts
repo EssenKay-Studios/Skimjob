@@ -288,7 +288,7 @@ describe("humans before a deadline (design §5)", () => {
 const byDue = async (id: string) => (await deadlines(id)).sort((a, b) => a.due - b.due);
 
 describe("early round end once the whole crew has locked in (owner decision, 2 Nov; design §4.1, §5.1)", () => {
-  it("the round resolves lockInGraceMs after the last lock-in; a change during the grace doesn't restart it; the result window stays timed", { timeout: 60_000 }, async () => {
+  it("the round resolves lockInGraceMs after the last lock-in; a refused second move during the grace doesn't restart it; the result window stays timed", { timeout: 60_000 }, async () => {
     await fresh();
     const { id, host } = await startGame(2, { sessionLength: "15m" });
     const t = TIMINGS["15m"];
@@ -303,18 +303,18 @@ describe("early round end once the whole crew has locked in (owner decision, 2 N
     expect(await send(id, host, { type: "submitMove", move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
     const early = { key: "roundEarly:1", due: clock.now() + t.lockInGraceMs, paused: false };
     expect(await byDue(id)).toEqual([early, round1]);
-    // A change during the grace: still the same due time.
+    // A second move during the grace is refused (design §3.2): still the same due time.
     clock.advance(t.lockInGraceMs - 1000);
-    expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ ok: true });
+    expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
     expect(await byDue(id)).toEqual([early, round1]);
     expect(await app.scheduler.tick()).toBe(0);
     clock.advance(1000);
     expect(await app.scheduler.tick()).toBe(1);
     s = await load(id);
     expect(s.phase).toEqual({ kind: "alibi", round: 1 });
-    // The change made in the grace counts: the host's last move, and no new lock-in for it.
+    // The host's one move counts.
     const mine = s.log.filter((e) => e.type === "moveSubmitted" && e.player === hostId);
-    expect(mine.at(-1)).toMatchObject({ move: { room: "lobby", duffel: 1, pocket: 0 } });
+    expect(mine).toMatchObject([{ move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0 } }]);
     expect(count(s, "moveLocked", (e) => e.player === hostId)).toBe(1);
     expect(count(s, "roundResolved")).toBe(1);
     expect(count(s, "defaultMoveAssigned")).toBe(0);

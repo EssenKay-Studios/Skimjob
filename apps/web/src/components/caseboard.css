@@ -1,13 +1,18 @@
-/* The case board (design §15.4; ui-style "Ledger / case board"): a manila sheet
-   with punch holes and tape; the suspect card, the Players strip, Pinned and
-   Leads on paper cards. Tokens only; targets 44 px; no hover-only. */
+/* The case board (design §15.4; ui-style "Ledger / case board"): manila, with no frame, tape or
+   punch holes (#344), at a max width so wide screens don't stretch it; the suspect card, the Players
+   strip, Pinned and Leads on paper cards. Tokens only; targets 44 px; no hover-only. */
 .cb {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
   min-width: 0;
-  padding: 22px 14px 16px 36px;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 18px 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--manilla);
 }
 .cb__heading {
   font: 400 22px/1.2 var(--font-hand);
@@ -326,7 +331,6 @@
   padding: 10px 14px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: none;
   mask-image: var(--edge-fade);
 }
 .cb__rounds .cb__rbtn {

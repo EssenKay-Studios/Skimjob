@@ -36,15 +36,15 @@ const move = (player: string, room = "lobby") => ({ type: "submitMove", player, 
 const since = (before: GameState, after: GameState): GameEvent[] => after.log.slice(before.log.length);
 
 describe("public lock-in marks — design §5.1 (owner decision, 2 Nov)", () => {
-  it("a player's first move of the round emits public moveLocked (no room or split); a change emits nothing new", () => {
+  it("a player's move emits public moveLocked (no room or split); it is final: a second one is refused (design §3.2)", () => {
     const s0 = createGame(config([true, true, false]));
     const s1 = run(s0, move("p0", "office"));
     const first = since(s0, s1);
     expect(first.map((e) => e.type)).toEqual(["moveLocked", "moveSubmitted"]);
     expect(first[0]).toEqual({ type: "moveLocked", visibility: { kind: "public" }, player: "p0", round: 1 });
     for (const viewer of s1.playerOrder) expect(canSee(first[0]!.visibility, viewer, false)).toBe(true);
-    const s2 = run(s1, move("p0", "vault"));
-    expect(since(s1, s2).map((e) => e.type)).toEqual(["moveSubmitted"]);
+    const again = handleCommand(s1, move("p0", "vault"));
+    expect(again).toEqual({ ok: false, reason: "your move is locked in for this round" });
   });
 
   it("every view lists who has locked in this round, in seat order; bots lock in like anyone; the mark clears with the next round", () => {

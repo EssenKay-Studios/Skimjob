@@ -5,6 +5,7 @@ import { BANK_JOB, type RoomId } from "@skimjob/content";
 import type { AlibiMark, PlayerId } from "@skimjob/engine";
 import { useState } from "react";
 import { AlibiPopup } from "../components/AlibiPopup";
+import { CountdownBar } from "../components/Countdown";
 import { Button } from "../components/Button";
 import { CardKey, MarkPopover, SnapshotCard } from "../components/SnapshotCard";
 import { SketchFrame } from "../components/SketchFrame";
@@ -46,7 +47,7 @@ export function AlibiSection() {
         <h3 id="g-alibi">
           <Underline seed="alibi">Alibis and the snapshot card</Underline>
         </h3>
-        <p className="meta">design §10 · the pop-up, a 12-crook card, the trust-mark pop-over and the key</p>
+        <p className="meta">design §10 · the pop-up, its countdown bar, a 12-crook card, the trust-mark pop-over and the key</p>
       </header>
       <div className="g-row">
         <Button variant="secondary" seed="g-alibi-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -54,6 +55,11 @@ export function AlibiSection() {
         </Button>
       </div>
       <AlibiPopup round={open ? 4 : null} rooms={ROOMS} left={{ text: "0:14", share: 0.7 }} onPost={async () => setOpen(false)} />
+      {/* The countdown bar (Countdown.tsx): the pop-up's clock, and the action button's stand-in once you've acted (#344). */}
+      <div className="g-row">
+        <CountdownBar left={{ text: "2:14", share: 0.45 }} label="round ends in" />
+        <CountdownBar left={{ text: "0:09", share: 0.1 }} label="closes in" />
+      </div>
       <SnapshotCard
         snap={SNAP}
         crew={CREW}

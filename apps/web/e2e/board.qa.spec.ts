@@ -67,16 +67,16 @@ for (const seats of [12, 3]) {
       await lobby.focus();
       await page.keyboard.press("Enter");
       await openPanel(page, "This round");
-      await expect(page.locator(".move__room-name")).toHaveText("Lobby");
+      await expect(page.locator("#move-h")).toHaveText("Round 1 · Lobby");
       await expect(board.locator(".bank-room .crook-fig")).toHaveCount(1);
       await expect(board.locator(".bank-room[data-room=lobby] .crook-fig")).toHaveCount(1);
-      // Panel -> board.
+      // Another tap on the bank changes the room until you lock in (#344).
       await pickRoom(page, "Vault");
       await expect(board.locator(".bank-room[data-room=vault]")).toHaveAttribute("aria-pressed", "true");
       await expect(board.locator(".bank-room .crook-fig")).toHaveCount(1);
       await grabAll(page);
-      await page.getByRole("button", { name: "Lock it in" }).click();
-      await expect(page.getByText(/Locked in: Vault/)).toBeVisible();
+      await page.locator(".move__lock").click();
+      await expect(page.getByText(/^Grabbed from Vault:/)).toBeVisible();
       await expect(board.locator(".bank-room .crook-fig")).toHaveCount(1);
       // However many others lock in meanwhile, their picks never appear on your board.
       for (let i = 0; i < 5; i++) {

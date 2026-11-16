@@ -328,7 +328,9 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect((await req("DELETE", standIn, guest.who)).status).toBe(409);
     await gc.barrier();
     expect(gc.control().standIns).toEqual([]);
-    expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ ok: true });
+    // The seat is theirs again; the bot's move for this round is final (design §3.2).
+    expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
+    expect(await gc.send({ cmd: { type: "markAlibi", round: 1, target: host.player, mark: "trusted" } })).toMatchObject({ ok: true });
   });
 });
 

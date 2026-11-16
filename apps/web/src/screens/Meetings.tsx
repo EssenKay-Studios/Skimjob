@@ -35,7 +35,6 @@ import {
   openMeetingOf,
   plannerOf,
   protectedPlayers,
-  sameVote,
   slotFromLocal,
   slotText,
   tallyRows,
@@ -44,7 +43,8 @@ import {
   type Tally,
 } from "../game/meeting";
 import { roleInfo, rolesOf } from "../game/roles";
-import { useCountdown, type ClientCommand, type Reply } from "../game/useGame";
+import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
+import { CountdownBar } from "../components/Countdown";
 import "./meetings.css";
 
 type Send = (cmd: ClientCommand, done?: string) => Promise<Reply>;
@@ -209,7 +209,7 @@ function SlotPlanner({ view, send, offset, who }: { view: PlayerView; send: Send
 
 function SealedVote({ view, send, who }: { view: PlayerView; send: Send; who: (p: PlayerId) => string }) {
   const sealed = view.me.sealedVote;
-  const [pick, setPick] = useState<VoteChoice | null>(sealed);
+  const [pick, setPick] = useState<VoteChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const seal = async () => {
     if (!pick) return;
@@ -223,23 +223,36 @@ function SealedVote({ view, send, who }: { view: PlayerView; send: Send; who: (p
         <span className="meetings__sub">Can't make the meeting?</span>
         <span className="meta">{sealed ? `Sealed: ${voteText(sealed, who)}` : "Leave a sealed vote"}</span>
       </summary>
-      <p className="meta">It's cast for you when the next meeting opens. Seal again to change it; turn up and you can still vote live. A protected player is still on this list: if they're protected when the meeting opens, your vote counts as a skip.</p>
-      <VotePicker view={view} value={pick} onChange={setPick} label="Sealed vote" seed="seal" sealed />
-      <Button variant="secondary" seed="seal-go" disabled={!pick || busy || sameVote(pick, sealed)} onClick={seal}>
-        {sealed ? "Seal this instead" : "Seal vote"}
-      </Button>
+      {/* design §9.5: a sealed vote is final, and it is your vote in the next meeting. */}
+      {sealed ? (
+        <p className="meta">Your sealed vote is final: it's cast for you when the next meeting opens, and it is your vote there.</p>
+      ) : (
+        <>
+          <p className="meta">It's cast for you when the next meeting opens. It's final: you can't seal again, or vote live in that meeting. A protected player is still on this list: if they're protected when the meeting opens, your vote counts as a skip.</p>
+          <VotePicker view={view} value={pick} onChange={setPick} label="Sealed vote" seed="seal" sealed />
+          <Button variant="secondary" seed="seal-go" disabled={!pick || busy} onClick={seal}>
+            Seal vote
+          </Button>
+        </>
+      )}
     </details>
   );
 }
 
 // ---------------------------------------------------------------- the vote window (§11.2)
 
-export function MeetingNow({ view, timers, offset, send }: Props) {
+/** The vote dialog's state, kept by the game screen: it opens only from a "Vote now" button (design §15.6). */
+export interface VoteDialog {
+  readonly open: boolean;
+  readonly show: () => void;
+  readonly hide: () => void;
+}
+
+export function MeetingNow({ view, timers, offset, send, vote }: Props & { vote: VoteDialog }) {
   const m = openMeetingOf(view)!;
-  const [closedFor, setClosedFor] = useState<string | null>(null);
-  const open = closedFor !== m.meetingId;
   const who = useWho(view);
   const left = useCountdown(timers, `closeMeeting:${m.meetingId}`, offset);
+  const bar = useCountdownBar(timers, `closeMeeting:${m.meetingId}`, offset);
   return (
     <>
       <SketchFrame as="section" seed="game-meeting-now" radius={16} shadow={0.45} fill="var(--card-sand)" className="panel" aria-labelledby="meeting-now-h">
@@ -252,12 +265,17 @@ export function MeetingNow({ view, timers, offset, send }: Props) {
         <p>
           Your vote: <b>{voteText(m.mine, who)}</b>.
         </p>
-        <Button variant="primary" seed="open-vote" onClick={() => setClosedFor(null)} className="meetings__open">
-          {m.mine ? "Change your vote" : "Vote now"}
-        </Button>
+        {/* design §9.5: a vote is final; once cast, the countdown runs in the button's place. */}
+        {m.mine ? (
+          bar && <CountdownBar left={bar} label="votes close in" />
+        ) : (
+          <Button variant="primary" seed="open-vote" onClick={vote.show} className="meetings__open">
+            Vote now
+          </Button>
+        )}
       </SketchFrame>
-      <DialogSheet open={open} onClose={() => setClosedFor(m.meetingId)} seed={`vote-${m.meetingId}`} labelledBy="vote-h">
-        <VoteSheet key={m.meetingId} view={view} timers={timers} offset={offset} send={send} onDone={() => setClosedFor(m.meetingId)} />
+      <DialogSheet open={vote.open} onClose={vote.hide} seed={`vote-${m.meetingId}`} labelledBy="vote-h">
+        <VoteSheet key={m.meetingId} view={view} timers={timers} offset={offset} send={send} onDone={vote.hide} />
       </DialogSheet>
     </>
   );
@@ -287,20 +305,15 @@ function Briefing({ view, kind, who }: { view: PlayerView; kind: MeetingKind; wh
 function VoteSheet({ view, timers, offset, send, onDone }: Props & { onDone: () => void }) {
   const m = openMeetingOf(view);
   const who = useWho(view);
-  const [pick, setPick] = useState<VoteChoice | null>(m?.mine ?? null);
+  const [pick, setPick] = useState<VoteChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const left = useCountdown(timers, m ? `closeMeeting:${m.meetingId}` : null, offset);
   const status = useId();
-  useEffect(() => {
-    // A sealed vote that lands as the window opens becomes the picked option.
-    if (m?.mine && pick === null) setPick(m.mine);
-  }, [m?.mine, pick]);
   if (!m) return null;
-  const changed = pick !== null && !sameVote(pick, m.mine);
   const cast = async () => {
     if (!pick) return;
     setBusy(true);
-    await send({ type: "castVote", vote: pick }, m.mine ? "Vote changed." : "Vote cast.");
+    await send({ type: "castVote", vote: pick }, "Vote cast.");
     setBusy(false);
   };
   return (
@@ -325,17 +338,23 @@ function VoteSheet({ view, timers, offset, send, onDone }: Props & { onDone: () 
       </div>
       <Briefing view={view} kind={m.kind} who={who} />
       <p className="meta">{MODE_NOTE[m.mode]}</p>
-      <VotePicker view={view} value={pick} onChange={setPick} label="Your vote" seed={`vote-${m.meetingId}`} />
-      <div className="vote__foot">
-        <Button variant="primary" seed="cast" disabled={!changed || busy} onClick={cast} aria-describedby={status}>
-          {m.mine && !changed ? "Vote cast" : m.mine ? "Change vote" : "Cast vote"}
-        </Button>
-        <p id={status} className="meta vote__status" aria-live="polite">
-          {m.mine
-            ? `Your vote: ${voteText(m.mine, who)}${m.fromSealed ? " (from your sealed vote)" : ""}. You can change it until the window closes.`
-            : "Pick someone to shake down, or skip. You can change it until the window closes."}
+      {m.mine ? (
+        <p className="meta vote__status" aria-live="polite">
+          {`Your vote: ${voteText(m.mine, who)}${m.fromSealed ? " (from your sealed vote)" : ""}. It's final.`}
         </p>
-      </div>
+      ) : (
+        <>
+          <VotePicker view={view} value={pick} onChange={setPick} label="Your vote" seed={`vote-${m.meetingId}`} />
+          <div className="vote__foot">
+            <Button variant="primary" seed="cast" disabled={!pick || busy} onClick={cast} aria-describedby={status}>
+              Cast vote
+            </Button>
+            <p id={status} className="meta vote__status" aria-live="polite">
+              Pick someone to shake down, or skip. Your vote is final once cast.
+            </p>
+          </div>
+        </>
+      )}
       {m.live && (
         <div className="vote__live">
           <h3 className="meetings__sub">Live tally</h3>
@@ -380,7 +399,7 @@ function BallotList({ rows, who, label }: { rows: readonly { player: PlayerId; v
 export function DecidingPanel({ view, timers, offset, send }: Props) {
   const d = decidingOf(view)!;
   const who = useWho(view);
-  const left = useCountdown(timers, `resolveShakedown:${d.meetingId}`, offset);
+  const left = useCountdownBar(timers, `resolveShakedown:${d.meetingId}`, offset);
   const bail = bailPromptOf(view);
   const toast = useToast();
   // design §17.4: the holder is told as the window opens.
@@ -394,25 +413,19 @@ export function DecidingPanel({ view, timers, offset, send }: Props) {
         <h2 id="deciding-h" className="panel__title">
           <Underline seed="deciding">The crew is deciding…</Underline>
         </h2>
-        {left && (
-          <span className="vote__clock">
-            <ClockFace ms={left.ms} />
-            <span className="meta">
-              lands in <b className="num">{left.text}</b>
-            </span>
-          </span>
-        )}
       </div>
       <p>
         The vote went against <b>{who(d.target)}</b>. The shakedown lands when the clock runs out.
       </p>
-      {bail && <BailChoice use={bail.use} answered={bail.answered} send={send} />}
+      {/* design §9.6: the Bail answer is final; once given (or for anyone else) the countdown runs in its place. */}
+      {bail && !bail.answered ? <BailChoice send={send} /> : left && <CountdownBar left={left} label="lands in" />}
+      {bail?.answered && <p className="meta">{bail.use ? "Bail: used. The shakedown falls through." : "Bail: kept. Your stash opens."}</p>}
     </SketchFrame>
   );
 }
 
-/** The target's private Bail choice, before the stash opens; no answer means don't use. design §9.6 */
-function BailChoice({ use, answered, send }: { use: boolean; answered: boolean; send: Send }) {
+/** The target's private Bail choice, before the stash opens, once: final; no answer means don't use. design §9.6 */
+function BailChoice({ send }: { send: Send }) {
   const [busy, setBusy] = useState(false);
   const choose = async (next: boolean) => {
     setBusy(true);
@@ -422,19 +435,16 @@ function BailChoice({ use, answered, send }: { use: boolean; answered: boolean; 
   return (
     <div className="bail" role="group" aria-label="Your Bail choice">
       <p>
-        <b>Use your Bail?</b> The shakedown falls through and your stash stays closed. Only you see this, and you can change your answer until the clock runs out. No answer means don't use it.
+        <b>Use your Bail?</b> The shakedown falls through and your stash stays closed. Only you see this. Your answer is final; no answer means you keep it.
       </p>
       <div className="bail__choices">
-        <Button variant="toggle" seed="bail-use" pressed={answered && use} disabled={busy} onClick={() => void choose(true)}>
+        <Button variant="primary" seed="bail-use" disabled={busy} onClick={() => void choose(true)}>
           Use Bail
         </Button>
-        <Button variant="toggle" seed="bail-keep" pressed={!use} disabled={busy} onClick={() => void choose(false)}>
-          Don't use it
+        <Button variant="secondary" seed="bail-keep" disabled={busy} onClick={() => void choose(false)}>
+          Keep it
         </Button>
       </div>
-      <p className="meta" aria-live="polite">
-        {answered ? `Your answer: ${use ? "use Bail" : "keep it"}.` : "No answer yet: it counts as keeping it."}
-      </p>
     </div>
   );
 }

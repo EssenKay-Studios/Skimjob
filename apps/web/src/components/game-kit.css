@@ -107,15 +107,23 @@
   min-height: 96px;
   padding: 6px 4px 6px 8px;
 }
+/* Art, name, then the amount right after it; the "i" at the end of the same line, never wrapped (#344).
+   Its 44 px target overlaps the bag's padding, so only the drawn ring takes room in the row. */
 .bag__head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
+}
+.bag__head > svg {
+  flex: none;
 }
 .bag__name {
-  flex: 1;
+  min-width: 0;
   font-size: 15px;
+}
+.bag__head > .infotip {
+  margin: -12px -12px -12px auto;
 }
 .bag__count {
   font-size: 18px;

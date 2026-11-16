@@ -141,12 +141,17 @@ test("nested modals: the vote window over the This round sheet; Esc closes the t
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
   await callEmergency(page);
-  // A meeting opening switches an open Chat sheet to "This round", with the vote window over it.
+  // A meeting opening leaves an open Chat sheet as it is (#344): nothing opens by itself.
   await openPanel(page, "Chat");
   const vote = page.getByRole("dialog", { name: "Who's skimming?" });
-  await expect(vote).toBeVisible({ timeout: 30_000 });
   const sheet = page.locator("dialog.bsheet[open]");
-  await expect(sheet.locator(".bsheet__head h2")).toHaveText("This round");
+  await expect(page.locator(".hud__title")).toHaveText("Crew meeting", { timeout: 30_000 });
+  await expect(sheet.locator(".bsheet__head h2")).toHaveText("Chat");
+  await expect(vote).toBeHidden();
+  // "Vote now" in This round opens the vote window over its sheet.
+  await openPanel(page, "This round");
+  await sheet.getByRole("button", { name: "Vote now" }).click();
+  await expect(vote).toBeVisible();
   await settle(page);
   // The vote window is on top: the point at its centre belongs to it.
   const b = (await vote.boundingBox())!;
@@ -324,7 +329,7 @@ for (const { width, height } of VIEWPORTS.filter((v) => v.width < 1024)) {
     await openPanel(page, "This round");
     await pickRoom(page, "Office");
     await grabAll(page);
-    await page.getByRole("button", { name: "Lock it in" }).click();
+    await page.locator(".move__lock").click();
     await openPanel(page, "Chat");
     await composer(page).fill("toast check");
     await composer(page).press("Enter");

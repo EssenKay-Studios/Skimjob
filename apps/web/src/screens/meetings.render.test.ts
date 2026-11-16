@@ -38,7 +38,7 @@ const closed = (s: GameState) => run(voted(s), { type: "advance", deadline: { ki
 const send = async () => ({ ok: true as const });
 const pins: PinsChannel = { pins: new Set(), ready: true, error: null, toggle: () => {} };
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
-const nowOf = (v: PlayerView) => html(createElement(MeetingNow, { view: v, timers: [], offset: 0, send }));
+const nowOf = (v: PlayerView) => html(createElement(MeetingNow, { view: v, timers: [], offset: 0, send, vote: { open: true, show: () => {}, hide: () => {} } }));
 const resultOf = (v: PlayerView) => html(createElement(ResultDialog, { view: v, pins, dismissed: null, onDismiss: () => {} }));
 const decidingOf = (v: PlayerView) => html(createElement(DecidingPanel, { view: v, timers: [], offset: 0, send }));
 
@@ -121,8 +121,8 @@ describe("the Bail prompt (design §9.6, §17.4)", () => {
     const s = pending();
     const mine = decidingOf(viewFor(s, "p2"));
     expect(mine).toContain("Use your Bail?");
-    expect(mine).toContain("No answer means don&#x27;t use it.");
-    expect(mine).toContain("No answer yet: it counts as keeping it.");
+    expect(mine).toContain("Your answer is final; no answer means you keep it.");
+    expect(mine).toContain("Keep it");
     for (const me of ["p1", "p3", "p4", "p5"]) {
       const other = decidingOf(viewFor(s, me));
       expect(other).toContain("The vote went against");
@@ -135,8 +135,14 @@ describe("the Bail prompt (design §9.6, §17.4)", () => {
     expect(decidingOf(viewFor(s, "p2"))).not.toContain("Bail");
   });
 
-  it("shows the latest answer", () => {
+  it("once answered, the answer is final: no buttons, the answer and the countdown (design §9.6, §15.6)", () => {
     const s = run(pending(), { type: "chooseBail", player: "p2", use: true });
-    expect(decidingOf(viewFor(s, "p2"))).toContain("Your answer: use Bail.");
+    const out = html(createElement(DecidingPanel, { view: viewFor(s, "p2"), timers: [{ key: "resolveShakedown:emergency-1", dueAt: Date.now() + 40_000, pausedAt: null }], offset: 0, send }));
+    expect(out).toContain("Bail: used.");
+    expect(out).not.toContain("Use your Bail?");
+    expect(out).not.toContain(">Use Bail<");
+    expect(out).not.toContain("Keep it");
+    expect(out).toContain("lands in");
+    expect(out).toContain("countdown__bar");
   });
 });

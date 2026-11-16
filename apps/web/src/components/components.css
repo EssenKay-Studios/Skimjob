@@ -564,3 +564,36 @@
   padding: 0 13px;
   font-size: 13.5px;
 }
+
+/* ---------- Countdown bar (Countdown.tsx): the alibi pop-up's clock and the action button's stand-in ---------- */
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+.countdown__bar {
+  flex: 1;
+  min-width: 48px;
+  height: 9px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--paper2);
+  overflow: hidden;
+}
+.countdown__bar i {
+  display: block;
+  width: var(--left);
+  height: 100%;
+  background: var(--hatch), var(--clay);
+  transition: width 0.5s linear;
+}
+.countdown__text {
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .countdown__bar i {
+    transition: none;
+  }
+}

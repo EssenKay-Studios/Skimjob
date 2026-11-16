@@ -79,8 +79,9 @@ for (const width of [360, 390, 768, 1024, 1280]) {
       expect(await fits(p)).toBe(true);
       await p.screenshot({ path: info.outputPath(`ended-${who}-${width}.png`), fullPage: true });
     }
-    // The host's Menu (still open from the confirm) no longer offers the controls.
-    if (!(await page.getByRole("heading", { name: "Game menu" }).isVisible())) await press(page, "Menu");
+    // The game ending closes the host's Menu at every width (#344); opened again, it no longer offers the controls.
+    await expect(page.getByRole("heading", { name: "Game menu" })).toBeHidden();
+    await press(page, "Menu");
     await expect(page.getByRole("region", { name: "Host controls" })).toHaveCount(0);
     await press(page, "Close");
 

@@ -1,7 +1,7 @@
 // QA (PR #201, S4.2; #232): the move panel by keyboard alone (pick a coin up,
 // drop it), the coins conserved through taps and drags, and no R6 words. design §3.2, §20.1
 import { expect, test, type Page } from "@playwright/test";
-import { openPanel, startGame } from "./setupGame";
+import { closePanel, openPanel, startGame } from "./setupGame";
 import { dragTo, grabAll, pickRoom, pileCoins, tapMove } from "./move";
 
 /** Tabs forward until `match` holds for the focused element (at most `max` presses). */
@@ -45,11 +45,13 @@ test("the grab and the split work by keyboard alone, and taps and drags keep eve
     page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 }),
   ).toBeVisible();
 
-  // The room by keyboard: Tab to the Vault button, Enter.
+  // The room by keyboard, on the bank (the only place to pick one, #344): Tab to the Vault, Enter.
+  await closePanel(page); // below 1024 px the sheet covers the bank
   await page.locator("body").focus();
   await tabTo(page, (el) => el.label.trim() === "Vault" && el.pressed !== null);
   await page.keyboard.press("Enter");
-  await expect(page.locator(".move__room-name")).toHaveText("Vault");
+  await openPanel(page, "This round");
+  await expect(page.locator("#move-h")).toHaveText("Round 1 · Vault");
   expect(await count(page)).toEqual({ room: 3, duffel: 0, pocket: 0 }); // a fresh move holds nothing
   await grabAll(page);
   expect(await count(page)).toEqual({ room: 0, duffel: 3, pocket: 0 });
@@ -67,7 +69,7 @@ test("the grab and the split work by keyboard alone, and taps and drags keep eve
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.locator('.coin-btn[aria-pressed="true"]')).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Round 1 · Vault", level: 2 })).toBeVisible();
 
   // The room's coin into the pocket, by keyboard: Enter on it, Tab on to the pocket's drop place, Enter.
   await pileCoins(page, "room").first().focus();
@@ -80,17 +82,15 @@ test("the grab and the split work by keyboard alone, and taps and drags keep eve
   await dragTo(page, pileCoins(page, "duffel").first(), page.locator("[data-pile=room]"));
   expect(await count(page)).toEqual({ room: 1, duffel: 1, pocket: 1 });
   await dragTo(page, pileCoins(page, "pocket").first(), page.locator("[data-pile=pocket]"));
-  await dragTo(page, pileCoins(page, "duffel").first(), page.locator(".move__room-name"));
+  await dragTo(page, pileCoins(page, "duffel").first(), page.locator("#move-h"));
   expect(await count(page)).toEqual({ room: 1, duffel: 1, pocket: 1 });
   await dragTo(page, pileCoins(page, "room").first(), page.locator("[data-pile=duffel]"));
   expect(await count(page)).toEqual({ room: 0, duffel: 2, pocket: 1 });
 
-  // Lock it in by keyboard; the status line agrees with the bags.
-  await page.getByRole("button", { name: "Lock it in" }).focus();
+  // Lock it in by keyboard; what you grabbed agrees with the bags.
+  await page.locator(".move__lock").focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".move__status")).toHaveText(
-    /Locked in: Vault, pocket 1\./,
-  );
+  await expect(page.locator(".move__done")).toHaveText("Grabbed from Vault: 2 to the duffel, 1 in your pocket.");
 
   // No R6 money words on the move panel.
   await expect(page.locator(".move")).not.toContainText(/\bloot\b|\bhaul\b/i);
@@ -138,15 +138,17 @@ test("a 1-coin room, a tap on a coin in another pile, a held coin let go on a ro
   await page.locator("[data-pile=duffel] .bag__name").click();
   expect(await count(page)).toEqual(before);
 
-  // Put one back in the room, lock in, reload: the bags come back as locked in.
+  // Put one back in the room, lock in, reload: the move comes back as locked in, final (design §3.2).
   await tapMove(page, "pocket", "room");
   const locked = await count(page);
   expect(locked.room).toBe(1);
-  await page.getByRole("button", { name: "Lock it in" }).click();
-  await expect(page.locator(".move__status")).toHaveText(/Locked in: Office/);
+  await page.locator(".move__lock").click();
+  const done = `Grabbed from Office: ${locked.duffel} to the duffel, ${locked.pocket} in your pocket.`;
+  await expect(page.locator(".move__done")).toHaveText(done);
   await page.reload();
   await openPanel(page, "This round");
-  await expect.poll(() => count(page)).toEqual(locked);
+  await expect(page.locator(".move__done")).toHaveText(done);
+  await expect(page.locator("[data-pile]")).toHaveCount(0);
 });
 
 // #288: a dragged coin hovers on top of both bags, whichever way it goes. design §15.6
@@ -179,10 +181,10 @@ test("a dragged coin is the topmost thing over the Duffel and the Pocket, in bot
   expect(await topAt("pocket", "room")).toBe(true);
 });
 
-// QA #288: a locked move reopens as locked; pulling every coin back leaves nothing to lock (design §3.2: at
-// least 1 coin), with the bags and the bell still on screen; a room switch keeps the grab within the new room; a
-// room with no coins locks in with nothing grabbed.
-test("a locked move reopens as locked; emptied it can't lock at 0; a room switch keeps the coins; no-coin rooms lock empty @move", async ({ page }) => {
+// QA #288, #344: pulling every coin back leaves nothing to lock (design §3.2: at least 1 coin), with the bags and the
+// bell still on screen; a room switch keeps the grab within the new room; a room with no coins locks in with nothing
+// grabbed; a locked move reopens final, with no bags and no lock button.
+test("emptied a move can't lock at 0; a room switch keeps the coins; no-coin rooms lock empty; a locked move reopens final @move", async ({ page }) => {
   const game = await startGame(page.request, { bots: 3, sessionLength: "1w" });
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
@@ -190,14 +192,7 @@ test("a locked move reopens as locked; emptied it can't lock at 0; a room switch
   await pickRoom(page, "Vault");
   await tapMove(page, "room", "duffel");
   await tapMove(page, "room", "pocket");
-  await lock.click();
-  await expect(page.getByText("Locked in: Vault, pocket 1.", { exact: false })).toBeVisible();
-
-  await page.reload();
-  await openPanel(page, "This round");
-  await expect.poll(() => count(page)).toEqual({ room: 1, duffel: 1, pocket: 1 });
-  await expect(lock).toHaveText("Locked in");
-  await expect(lock).toBeDisabled();
+  await expect(lock).toBeEnabled();
 
   // Every coin back in the Grab row: the bags and the bell stay, no raid warning, and 0 coins can't be locked in.
   await tapMove(page, "duffel", "room");
@@ -208,7 +203,6 @@ test("a locked move reopens as locked; emptied it can't lock at 0; a room switch
   await expect(page.locator(".coin-bags .bell")).toBeVisible();
   await expect(page.locator(".move__warn")).toHaveCount(0);
   await expect(lock).toBeDisabled();
-  await expect(page.getByText("Locked in: Vault, pocket 1.", { exact: false })).toBeVisible(); // the locked move still stands
 
   // 3 grabbed in the Vault, then the Office (2 coins): the grab stays within the room and no coin is lost or made.
   await grabAll(page);
@@ -221,7 +215,13 @@ test("a locked move reopens as locked; emptied it can't lock at 0; a room switch
   await expect(page.getByText("No coins to grab here.")).toBeVisible();
   await expect(page.locator("[data-pile]")).toHaveCount(0);
   await lock.click();
-  await expect(page.getByText("Locked in: Rooftop", { exact: false })).toBeVisible();
+  await expect(page.getByText("Grabbed from Rooftop: no coins here.")).toBeVisible();
+
+  // Reloaded, the move is still locked in and final.
+  await page.reload();
+  await openPanel(page, "This round");
+  await expect(page.getByText("Grabbed from Rooftop: no coins here.")).toBeVisible();
+  await expect(lock).toHaveCount(0);
 });
 
 // QA #288: the same layering with a finger: a coin dragged by touch hovers over the other bag both ways. design §15.6

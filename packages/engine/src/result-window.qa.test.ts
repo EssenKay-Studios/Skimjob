@@ -277,14 +277,15 @@ describe("QA: protection until the next regular meeting opens — design §9.5, 
     expect(s.meeting?.votes).toEqual({ p2: { kind: "skip" }, p3: { kind: "skip" }, p4: { kind: "shakedown", target: "p5" } });
     expect(reason(s, vote("p1", "p6"))).toMatch(/protected/);
     expect(reason(s, vote("p6", "p6"))).toMatch(/yourself/);
-    // A live vote replaces the sealed skip; protected players still vote.
-    s = run(s, vote("p6", "p5"), vote("p2", null), CLOSE);
-    expect(LAST(s, "meetingClosed")?.tally).toEqual({ skip: 2, targets: { p5: 2 } });
+    // design §9.5: a live vote doesn't replace the sealed skip; protected players still vote.
+    expect(reason(s, vote("p2", null))).toBe("your vote in this meeting is final");
+    s = run(s, vote("p6", "p5"), vote("p1", null), CLOSE);
+    expect(LAST(s, "meetingClosed")?.tally).toEqual({ skip: 3, targets: { p5: 2 } });
     expect([s.protected, s.players.p2?.sealedVote, s.players.p3?.sealedVote]).toEqual([["p6"], null, null]);
     // Round 2 (36·7/3·2 = 56 is the line; 84 − 6 − 14 = 64, − 14 = 50): its regular meeting lifts protection as it opens.
     s = run(s, seal("p5", "p6"), lobby, ROUND);
     expect(s.phase).toMatchObject({ kind: "awaitingMeeting", meeting: "regular" });
-    expect(reason(s, seal("p5", "p5"))).toMatch(/yourself/);
+    expect(reason(s, seal("p4", "p4"))).toMatch(/yourself/);
     s = run(s, SCHED, OPEN);
     expect(s.protected).toEqual([]);
     expect(s.meeting?.votes.p5).toEqual({ kind: "shakedown", target: "p6" });
@@ -319,7 +320,7 @@ describe("QA: determinism and viewFor of the new state — CLAUDE.md, design §1
         out.push(s);
       }
     };
-    push(seal("p2", "p6"), mv("p0", "vault", 6), mv("p6", "lobby", 0, 2), lobby, ROUND, SCHED, OPEN, (x: GameState) => against(x, "p6"), CLOSE, RESOLVE);
+    push(seal("p2", "p6"), mv("p0", "vault", 6), mv("p6", "lobby", 0, 2), lobby, ROUND, SCHED, OPEN, (x: GameState) => against(x, "p6").filter((c) => c.player !== "p2"), CLOSE, RESOLVE);
     push(seal("p3", "p6"), emergency("p4"), OPEN, CLOSE);
     let guard = 0;
     while (s.phase.kind !== "ended" && guard++ < 200) {

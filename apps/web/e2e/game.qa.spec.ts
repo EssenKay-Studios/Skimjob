@@ -84,7 +84,7 @@ async function contexts(browser: Browser, mobile: boolean) {
   return { hostCtx, guestCtx, host: await hostCtx.newPage(), guest: await guestCtx.newPage() };
 }
 
-test("12 seats, 24-char names: a 15-min game to the end with moves changed, alibis, no leaks, no overflow @fast-clock @move", async ({ browser }, info) => {
+test("12 seats, 24-char names: a 15-min game to the end with final moves, alibis, no leaks, no overflow @fast-clock @move", async ({ browser }, info) => {
   test.setTimeout(420_000);
   const mobile = info.project.name.startsWith("mobile");
   const { hostCtx, guestCtx, host, guest } = await contexts(browser, mobile);
@@ -93,15 +93,15 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
   const game = await start(host.request, guest.request, 10, "15m");
   // At the fast clock a round is 3.75 s and a result window 1 s (× 0.05): under
   // CI load a round of taps outlasts them, so the test could miss them all. Until
-  // the host has changed a move, and then posted an alibi, it pauses the game from
+  // the host has locked in a move, and then posted an alibi, it pauses the game from
   // the push that opens the phase it needs (the alibi window for the pop-up; a pause stops every deadline and players
   // can still plan and post, design §15) and resumes once that is done. Both steps
   // are counted from the host's own view, not from a tap's promise: under load a
   // tap can time out after its click went through.
-  let changed = 0; // rounds where the host resubmitted its move (design §5.1)
+  let locked = 0; // rounds where the host locked in a move (final, design §3.2)
   let alibis = 0; // alibis the host posted (design §10)
   let phase = "";
-  const holding = () => (phase === "planning" && changed === 0) || (phase === "alibi" && alibis === 0);
+  const holding = () => (phase === "planning" && locked === 0) || (phase === "alibi" && alibis === 0);
   let pausing: ReturnType<APIRequestContext["post"]> | null = null;
   let pausedAt = 0;
   type Logged = { event: { type: string; player?: string; round?: number; statement?: { kind: string; player?: string } } };
@@ -112,7 +112,7 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
       const mine = (log: Logged[], type: string) => log.filter(({ event }) => event.type === type && event.player === view.me.id).map(({ event }) => event.round);
       const submitted = mine(view.caseFile, "moveSubmitted");
       phase = view.phase.kind;
-      changed = new Set(submitted.filter((r, i) => submitted.indexOf(r) !== i)).size;
+      locked = new Set(submitted).size;
       alibis = view.ledger.filter(({ event }) => event.type === "said" && event.statement?.kind === "alibi" && event.statement.player === view.me.id).length;
       if (!holding() || pausing) return;
       pausedAt = Date.now();
@@ -144,16 +144,15 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
     while (!(await gameOver(host).isVisible())) {
       await keepRoundOpen(host); // below 1024 px the move panel is in the "This round" sheet
       const heading = await host.locator("#move-h").textContent({ timeout: 200 }).catch(() => null);
-      const lock = host.getByRole("button", { name: /Lock it in|Update move/ });
+      const lock = host.locator(".move__lock");
       if (heading && (await host.locator(".move__lock").isVisible().catch(() => false))) {
         const r = Number(/Round (\d+)/.exec(heading)?.[1] ?? 0);
-        // Once a round; again until the view shows the change (a tap can still miss).
-        if (r !== round || changed === 0) {
+        // Once a round; again until the view shows a lock-in (a tap can still miss).
+        if (r !== round || locked === 0) {
           round = r;
           if (r > 1) await once("missed-or-move", host);
-          // Vault, pocket what the slider allows, lock; then change to another open room
-          // (a Lockdown event can close a room for the round, design §13).
-          await pickRoom(host, "Vault", 1000).catch(() => {});
+          // Vault, or another open room (a Lockdown event can close a room for the round, design §13); pocket two; lock.
+          await pickRoom(host, "Vault", 1000).catch(() => pickOtherRoom(host, 1000).catch(() => {}));
           await grabAll(host, 500).catch(() => {});
           for (const _ of [1, 2]) await tapMove(host, "duffel", "pocket", 500).catch(() => {});
           await once("move-picked", host);
@@ -161,15 +160,12 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
           await once("locked", host);
           for (const x of await leaks(guest)) leaked.add(`round ${r}: ${x}`);
           await once("guest-view", guest);
-          await pickOtherRoom(host, 1000).catch(() => {});
-          const upd = host.getByRole("button", { name: "Update move" });
-          if (await upd.isEnabled({ timeout: 500 }).catch(() => false)) await tap(host, upd).catch(() => {});
           // The guest locks in on even rounds only (odd rounds: missed deadline).
           if (r % 2 === 0) {
             await keepRoundOpen(guest);
             await pickRoom(guest, "Lobby", 1000).catch(() => {});
             await grabAll(guest, 1000).catch(() => {});
-            await tap(guest, guest.getByRole("button", { name: "Lock it in" })).catch(() => {});
+            await tap(guest, guest.locator(".move__lock")).catch(() => {});
             for (const x of await leaks(host)) leaked.add(`host sees guest round ${r}: ${x}`);
           }
         }
@@ -186,7 +182,7 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
         await once("alibi-posted", host);
       }
       // A step that never lands fails here, readably, instead of holding the game paused.
-      if (pausing) expect(Date.now() - pausedAt, `paused in ${phase} with ${changed} changes and ${alibis} alibis`).toBeLessThan(60_000);
+      if (pausing) expect(Date.now() - pausedAt, `paused in ${phase} with ${locked} lock-ins and ${alibis} alibis`).toBeLessThan(60_000);
       // Resume once the step is done, or at once if the pause landed in another phase.
       if (pausing && !holding()) {
         await ok(await pausing);
@@ -211,7 +207,7 @@ test("12 seats, 24-char names: a 15-min game to the end with moves changed, alib
   await openPanel(guest, "Case");
   await expect(await openLeads(guest)).toContainText("You missed round 1's deadline");
 
-  expect(changed, "moves changed after locking").toBeGreaterThan(0);
+  expect(locked, "moves locked in").toBeGreaterThan(0);
   expect(alibis, "alibis posted").toBeGreaterThan(0);
   expect([...leaked]).toEqual([]);
   expect([...problems]).toEqual([]);
@@ -257,13 +253,13 @@ test("reloads, a killed socket, a skewed clock and the alibi pop-up after a relo
   // Lock in, then reload mid-round: the move is still there.
   await pickRoom(host, "Vault");
   await grabAll(host);
-  await host.getByRole("button", { name: "Lock it in" }).click();
-  const status = host.locator(".move__status");
-  await expect(status).toContainText("Locked in: Vault");
+  await host.locator(".move__lock").click();
+  const status = host.locator(".move__done");
+  await expect(status).toContainText("Grabbed from Vault:");
   const before = await status.textContent();
   await host.reload();
   await expect(status).toHaveText(before!);
-  await expect(host.getByRole("button", { name: "Locked in" })).toBeDisabled();
+  await expect(host.locator(".move__lock")).toHaveCount(0);
   // The guest sees no sign the host moved.
   expect(await leaks(guest)).toEqual([]);
 

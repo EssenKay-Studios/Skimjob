@@ -211,9 +211,9 @@ describe("QA: flooding and many sockets", () => {
     const a = await Client.open(id, humans[0]!);
     const b = await Client.open(id, humans[1]!);
     const N = MAX_QUEUED_MESSAGES;
-    // Pocket 0; alternate two rooms that need no watch target, so "last wins" shows.
+    // Pocket 0; alternate two rooms that need no watch target.
     const rooms = (await loadVia(id)).rooms.filter((r) => r !== "security").slice(0, 2);
-    // a's first lock-in is public (moveLocked, owner decision 2 Nov); only the changes after it are hidden.
+    // a's lock-in is public (moveLocked, owner decision 2 Nov) and final (design §3.2): the flood's moves are refused.
     expect(await a.send({ type: "submitMove", move: { room: rooms[1], duffel: BANK_JOB.rooms[rooms[1]!]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
     const seen = await b.barrier();
     for (let i = 0; i < N; i++) {
@@ -223,10 +223,9 @@ describe("QA: flooding and many sockets", () => {
     await vi.waitFor(() => expect(a.messages.filter((m) => "id" in m && typeof m.id === "number")).toHaveLength(N), { interval: 5, timeout: 20_000 });
     const replies = a.messages.filter((m) => "id" in m && typeof m.id === "number") as { id: number }[];
     expect(replies.map((r) => r.id)).toEqual([...Array(N).keys()]);
-    replies.forEach((r, i) => expect("ok" in r).toBe(i % 3 !== 2));
+    replies.forEach((r, i) => expect(r).toMatchObject({ rejected: true, reason: i % 3 === 2 ? "unknown command" : "your move is locked in for this round" }));
     const state = await loadVia(id);
-    const lastAccepted = [...Array(N).keys()].filter((i) => i % 3 !== 2).at(-1)!;
-    expect(state.moves[humans[0]!.player]).toEqual({ room: rooms[lastAccepted % 2], duffel: BANK_JOB.rooms[rooms[lastAccepted % 2]!]?.coins, pocket: 0 }); // last accepted move wins
+    expect(state.moves[humans[0]!.player]).toEqual({ room: rooms[1], duffel: BANK_JOB.rooms[rooms[1]!]?.coins, pocket: 0 }); // the first move stands
     expect(state.moves[humans[1]!.player]).toBeUndefined();
     expect(await b.barrier()).toBe(seen + 1);
     expect(a.lastView()).toEqual(viewFor(state, humans[0]!.player));

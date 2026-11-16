@@ -42,8 +42,8 @@ test("crew chat reaches everyone; a DM reaches only its two players @chat", asyn
   await openPanel(page, "This round");
   await pickRoom(page, "Office");
   await grabAll(page);
-  await page.getByRole("button", { name: "Lock it in" }).click();
-  await expect(page.getByRole("button", { name: "Locked in" })).toBeVisible();
+  await page.locator(".move__lock").click();
+  await expect(page.getByText(/^Grabbed from Office:/)).toBeVisible();
 
   // Unread before opening: the chat tab counts it.
   await openChat(page);

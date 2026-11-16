@@ -20,7 +20,7 @@ test("touch: tap to pick a coin and tap a bag to drop it, drag into either bag, 
   await pickRoom(page, "Office");
   // A fresh move holds nothing: both coins start in the Grab row.
   await expect.poll(() => count(page)).toEqual({ room: 2, duffel: 0, pocket: 0 });
-  await expect(page.getByRole("button", { name: "Lock it in" })).toBeDisabled();
+  await expect(page.locator(".move__lock")).toBeDisabled();
   await grabAll(page);
   await expect.poll(() => count(page)).toEqual({ room: 0, duffel: 2, pocket: 0 });
 
@@ -47,6 +47,6 @@ test("touch: tap to pick a coin and tap a bag to drop it, drag into either bag, 
   await expect.poll(() => count(page)).toEqual({ room: 0, duffel: 1, pocket: 1 });
 
   // Lock in with a click: a synthetic tap right after the scripted touch drag can be read as a double tap (no click).
-  await page.getByRole("button", { name: "Lock it in" }).click();
-  await expect(page.locator(".move__status")).toHaveText(/Locked in: Office, pocket 1\./);
+  await page.locator(".move__lock").click();
+  await expect(page.locator(".move__done")).toHaveText("Grabbed from Office: 1 to the duffel, 1 in your pocket.");
 });

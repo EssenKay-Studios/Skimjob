@@ -71,18 +71,21 @@ export function withRng(rng: RngState, fn: (draw: Draw) => HandlerResult): Handl
 type Handler = (state: GameState, command: Record<string, unknown>, draw: Draw) => HandlerResult;
 
 /**
- * design §5.1: a move can be changed until the round deadline; the last one counts.
- * The first one of the round also emits the public `moveLocked` (owner decision, 2 Nov).
+ * design §3.2: a move is final once locked in; a second one in the round is refused.
+ * It also emits the public `moveLocked` (owner decision, 2 Nov).
  */
 const submitMove: Handler = (state, command) => {
   if (state.phase.kind !== "planning") return "moves can only be submitted while a round is being planned";
   const player = playerFor(state, command);
   if (typeof player === "string") return player;
+  if (Object.hasOwn(state.moves, player.id)) return "your move is locked in for this round";
   const move = checkMove(state, player, command.move);
   if (typeof move === "string") return move;
   const round = state.phase.round;
-  const submitted: GameEvent = { type: "moveSubmitted", visibility: privateTo(player.id), player: player.id, round, move };
-  return Object.hasOwn(state.moves, player.id) ? [submitted] : [{ type: "moveLocked", visibility: PUBLIC, player: player.id, round }, submitted];
+  return [
+    { type: "moveLocked", visibility: PUBLIC, player: player.id, round },
+    { type: "moveSubmitted", visibility: privateTo(player.id), player: player.id, round, move },
+  ];
 };
 
 /** The scheduler says a deadline has passed. design §4.1, §9 */

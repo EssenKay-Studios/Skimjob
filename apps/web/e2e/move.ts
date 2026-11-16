@@ -1,6 +1,6 @@
-// The move panel's room picker, for specs: the rooms are toggle buttons while no room is picked, and
-// "Change" brings them back once one is (the bank board picks a room too). Specs that play whole games
-// pass a short `timeout`, so a room closed by a raid or a Lockdown fails the pick at once instead of waiting.
+// The move panel's helpers for specs: rooms are picked only by tapping them on the bank (#344), so on phones
+// the "This round" sheet is closed for the tap and opened again after it. Specs that play whole games pass a
+// short `timeout`, so a room closed by a raid or a Lockdown fails the pick at once instead of waiting.
 import { expect, type Locator, type Page } from "@playwright/test";
 
 type Pile = "room" | "duffel" | "pocket";
@@ -19,23 +19,35 @@ export async function grabAll(page: Page, timeout = 30_000): Promise<void> {
   while ((await pileCoins(page, "room").count()) > 0) await tapMove(page, "room", "duffel", timeout);
 }
 
-const rooms = (page: Page) => page.getByRole("group", { name: "Rooms", exact: true });
+/** The bank's room buttons while a room can be picked (planning, not yet locked in). */
+const bankRooms = (page: Page) => page.getByRole("group", { name: "The bank: pick a room" }).locator('.bank-room[role="button"]');
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function showRooms(page: Page, timeout: number): Promise<void> {
-  const change = page.getByRole("button", { name: "Change", exact: true });
-  if (await change.isVisible()) await change.click({ timeout });
+/** Taps a bank room (closing the phone sheet first), then brings "This round" back on phones, at the move panel. */
+async function onBank(page: Page, room: Locator, timeout: number): Promise<void> {
+  const sheet = page.locator("dialog.bsheet[open]");
+  if (await sheet.count()) {
+    await sheet.locator(".bsheet__close").click({ timeout });
+    await expect(sheet).toHaveCount(0, { timeout });
+  }
+  // By keyboard (Enter on the focused room): the bank's art moves, so a pointer click can wait for it to be still.
+  await room.press("Enter", { timeout });
+  const tab = page.getByRole("navigation", { name: "Game panels" }).getByRole("button", { name: /^This round\b/ });
+  if (await tab.isVisible()) {
+    await tab.click({ timeout });
+    await expect(sheet.locator(".bsheet__head h2")).toHaveText("This round", { timeout });
+    await sheet.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+  }
 }
 
 export async function pickRoom(page: Page, name: string, timeout = 30_000): Promise<void> {
-  await showRooms(page, timeout);
-  await rooms(page).getByRole("button", { name, exact: true }).click({ timeout });
-  await expect(page.locator(".move__room-name")).toHaveText(name, { timeout });
+  await onBank(page, bankRooms(page).and(page.locator(`[aria-label="${name}"], [aria-label^="${name}, "]`)), timeout);
+  await expect(page.locator("#move-h")).toHaveText(new RegExp(`· ${escape(name)}$`), { timeout });
 }
 
 /** Picks the first open room that isn't the current one and can lock in at once (not Security, which needs a room to watch). */
 export async function pickOtherRoom(page: Page, timeout = 30_000): Promise<void> {
-  await showRooms(page, timeout);
-  await rooms(page).locator('button:enabled:not([aria-pressed="true"]):not([data-room="Security"])').first().click({ timeout });
+  await onBank(page, bankRooms(page).and(page.locator('[aria-pressed="false"]:not([aria-disabled="true"]):not([data-room="security"])')).first(), timeout);
 }
 
 /** A mouse drag from the centre of `from` to the centre of `to`, in steps (a press that travels, as a finger would). */

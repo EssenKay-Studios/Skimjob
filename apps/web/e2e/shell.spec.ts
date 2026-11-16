@@ -259,7 +259,7 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }
     await page.locator('.bank-room[data-room=office]').click(); // the board picks the room
     await openPanel(page, "This round");
     await grabAll(page);
-    await page.getByRole("button", { name: "Lock it in" }).click();
+    await page.locator(".move__lock").click();
     const toast = page.locator(".toast").filter({ hasText: "Locked in" });
     await expect(toast).toBeVisible();
     await page.locator(".bsheet__close").click(); // the bar is under the sheet while it is open

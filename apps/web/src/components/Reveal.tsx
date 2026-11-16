@@ -69,7 +69,6 @@ export function Reveal({ summary, ctx, looks, marks, cards, bulbs }: RevealProps
       seed="reveal"
       radius={20}
       shadow={0.5}
-      holes
       className="panel reveal"
       aria-labelledby="reveal-h"
       data-ending={

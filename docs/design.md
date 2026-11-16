@@ -88,7 +88,7 @@ Rooms in play by crew size: 3–4 players 5 rooms; 5–8 players 7 rooms; 9–12
 2. **Grab 1 coin up to the room's limit** (0 in Security and on the Rooftop). Fewer coins mean less noise; the bell previews the rings before you lock in (§5.2).
 3. **Split your coins in secret:** each coin goes into the duffel or your pocket.
 4. Optionally **use your role's power** (§11) and **one perk** (§12).
-5. **Lock in.** A move can be changed until the round ends.
+5. **Lock in.** A move is final once locked in: its room, coin split, camera room and any power picked with it can't be changed *(owner, 16 Nov)*. Until then you change room by tapping another room on the bank.
 
 - **A short bank** *(owner, 6 Nov)*: when the bank can't cover every grab, coins are handed out one at a time, round-robin, from a seeded random seat, until the bank is empty. A grab that is cut loses its pocket-bound coins first, then its duffel-bound ones. Rings count the coins actually grabbed. When the **maximum** possible grabs (every player's highest grab, from public information) add up to more than the bank holds, the preview says "the bank may run short this round".
 - A move in a coin room asks for at least 1 coin (a short bank can still leave it with 0, as above).
@@ -297,9 +297,9 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 
 ### 9.5 Voting
 
-- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7), and you can change your vote until the window closes.
+- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*.
 - **To pass**, a shakedown needs at least **half the crew voting** (every seat, bots included; live or sealed ballots) and **more than half of the votes cast** for that target. *(Owner, 6 Nov.)* A skip counts as a vote cast; the Smooth Talker's ballot, a skip included, counts twice. Bots are players and count in both. The tally shown counts one per ballot *(owner, 6 Nov)*.
-- **Sealed votes:** a player can leave a vote in advance; it counts in the next meeting that opens and is then used up. A live vote overrides it. A sealed vote naming a player who is protected when the meeting opens counts as a skip *(owner, 6 Nov)*.
+- **Sealed votes:** a player can leave a vote in advance; it counts in the next meeting that opens and is then used up. It is final: it can't be sealed again before it's used, and once sealed it is your vote in that meeting, so you can't vote live there *(owner, 16 Nov)*. A sealed vote naming a player who is protected when the meeting opens counts as a skip *(owner, 6 Nov)*.
 - **Vote visibility** is a host setting: *Hidden then revealed* (default: secret while voting, in the ledger afterwards), *Open* (live), or *Secret* (only the tally, ever; the one exception is the **Check ballot** perk, §12).
 - Meeting motions register by id (the shakedown is R7's only motion; §19 seam 10).
 
@@ -309,7 +309,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 - **Coins already spent on perks are gone and are not taken.**
 - A target at or below the share is **clean**, and nothing happens.
 - The result is public: the target, their stash and how much went back.
-- **Bail is a choice** *(owner, 6 Nov)*: when a shakedown passes against a player holding Bail (§12), **before the stash opens** the holder privately chooses:
+- **Bail is a choice** *(owner, 6 Nov)*: when a shakedown passes against a player holding Bail (§12), **before the stash opens** the holder privately chooses, once (the answer is final; no answer means don't use it) *(owner, 16 Nov)*:
   - **use Bail:** the shakedown falls through, the stash stays closed, the public ledger says only "a shakedown fell through", and the Bail is spent;
   - **don't use it:** the stash opens as normal and the Bail is kept.
   
@@ -337,7 +337,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 
 ### 10.2 The snapshot card
 
-- **When and where:** a round's card appears when its alibi window ends, never before, so a missing alibi gives nothing away early. The latest card is in "This round"; every round's card is in the case board (§15.4).
+- **When and where:** a round's card appears when its alibi window ends, never before, so a missing alibi gives nothing away early. Every round's card is in the case board (§15.4). The latest round's card, with its colour key, is also in "This round" while a meeting vote is open and while the crew decides a passed shakedown, and only then *(owner, 16 Nov)*.
 - **Built from alibis and public facts only.** Nothing new is stored and no hidden information is added.
 - **A small card:** "After the alibis" over "Round N, as told" (the case board: "Round N"). One row per floor, each divided into its rooms; each room is filled with its wall colour and has its icon, name and bell, and the players are a row of small avatars under the room name (22 px on a phone, 24 px on a laptop; a crowded room wraps to a second row on a phone). Room names break only at spaces. The card's height fits its contents.
 - **Two looks:** a **dashed ring** means "says" (their alibi); a **solid ink ring** means "no alibi", a fact.
@@ -496,7 +496,8 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 - **One look everywhere:** the hand-drawn notebook style of `docs/ui-style.md`, from the shared kit and `theme.css` tokens only.
 - **One screen, no long scroll:** the bank board in the middle (coins, bells, tape, Wanted, the bank pile), a "This round" panel (your move and its preview, the event card), and the ledger, chat and rules in tabs or drawers; bottom sheets on phones, three columns on laptops. Checked at 360, 390, 768, 1024 and 1280 px.
 - **The event in the top bar:** in a round with an event card (§13), a strip along the bottom of the top bar, under every stat, reads "Event: {name}" (a Lockdown adds its closed room); a tap opens the event's line (§20.4) in the shared `InfoTip` pop-up. In a round without one, there is no strip.
-- **The move as a picture:** tap coins, drag each into the duffel or the pocket; the bell previews the rings.
+- **The move as a picture:** pick your room by tapping it on the bank (there are no room buttons), tap coins, drag each into the duffel or the pocket; the bell previews the rings.
+- **The action button** *(owner, 16 Nov)*: on phones and tablets the bottom bar's button, on laptops the one at the foot of its panel in "This round", names what to do now: "Pick a room", "Grab from {room}", "Vote now", "Use your Bail?". Once you've acted it is gone, and a countdown bar (the alibi pop-up's) runs in its place: "Grabbed from {room}", "You said: {room}", "Voted: {name}" or "Voted: skip", "Bail: used" or "Bail: kept". With nothing to do (the result window, a meeting due, an emergency called, a shakedown on someone else) the bar shows the moment's name and its countdown. Nothing opens by itself when a vote or the Bail choice opens: the button opens it.
 - **Info on everything:** one shared `InfoTip` (tap, hover or focus; ≥ 44 px target) on every icon, room, bell, perk, role and meter, with its line from content (§20).
 - **"This game" rulebook:** opens with **The game** (what it is about and how you win or lose, §1, §6, §8; content `aboutFor`), then only this game's roles (per the role list), rooms, events and 3 shop items, plus a **Terms** glossary (§20.5), one tap from anywhere.
 - **Role icons:** every role has its own drawn icon (Lookout binoculars, Locksmith key, Detective magnifier, Auditor adding machine, Smooth Talker two speech bubbles, Hacker laptop, Electrician plug, Priest praying hands, Mole a mole, Fixer scissors), used everywhere the role appears: role card, roles in play, rulebook, case board and power buttons.
@@ -539,7 +540,7 @@ The engine knows rounds and phases, not time. The server's scheduler calls `adva
 
 ### 17.3 Deadlines and lock-ins
 
-- A round ends at its deadline, or a short **grace** after everyone has locked in, whichever comes first; changing a move during the grace doesn't restart it. Grace [tunable] *(owner, 6 Nov)*: 15 min 5 s (provisional), 1 h 10 s, 3 h 30 s, 1 d 2 min, 3 d 5 min, 1 w 5 min.
+- A round ends at its deadline, or a short **grace** after everyone has locked in, whichever comes first; a move is final (§3.2), so nothing restarts it. Grace [tunable] *(owner, 6 Nov)*: 15 min 5 s (provisional), 1 h 10 s, 3 h 30 s, 1 d 2 min, 3 d 5 min, 1 w 5 min.
 - A missed move is the Lobby, 1 coin, handed in (§3.3).
 - **Lock-ins are public** (who has locked in, never what); **presence is public** (online now, or last seen), from the server and never the log. Bots show as bots.
 

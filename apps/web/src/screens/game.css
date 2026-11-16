@@ -20,13 +20,13 @@
 }
 
 /* ---------- HUD ---------- */
-/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted. Every stat ends in a
-   label line of the same size, so bottom-aligned they share one baseline (#236). */
+/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted. The stats are one block, centred in the
+   box (#344); inside it every stat ends in a label line of the same size, so bottom-aligned they share one baseline (#236). */
 .hud {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 14px 34px;
-  align-items: end;
+  align-items: center;
   padding: 10px 4px 12px;
   /* Fills the status strip of the shell. */
   flex: 1;
@@ -70,6 +70,11 @@
   font-weight: 650;
 }
 /* The three money drawings, set further apart than the other stats. */
+.hud__stats {
+  display: flex;
+  align-items: end;
+  gap: 34px;
+}
 .hud__bags {
   display: flex;
   align-items: end;
@@ -198,17 +203,10 @@
   font-size: 19px;
 }
 
-.move__room {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-.move__room-name {
+.move__empty,
+.move__done {
   font-size: 18px;
-}
-.move__fill {
-  flex: 1;
+  line-height: 1.4;
 }
 .move__short,
 .move__warn {
@@ -259,6 +257,9 @@
   gap: 10px 16px;
 }
 .move__status {
+  flex: 1 1 220px;
+}
+.move__foot > .countdown {
   flex: 1 1 220px;
 }
 
@@ -373,6 +374,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 0;
+}
+/* The stats block steps aside: the bags and the risk row are rows of the HUD's own grid. */
+.shell--narrow .hud__stats {
+  display: contents;
 }
 .shell--narrow .hud__bags {
   display: grid;
