@@ -1,0 +1,184 @@
+// The LLM brain (Talking bots 4/10, #348; design §19.3): one bot decision from
+// the choices layer's options, the seat's own view and facts, its personality,
+// its private notes and the game's own rule text. It returns a command (or a
+// wait) and the rewritten notes; the caller checks the pick with `isListed`
+// and falls back to the mechanical bot. Never throws.
+import { aboutFor, BANK_JOB, EVENT_TEXT, LESSONS, PERK_TEXT, ROLE_TEXT, ROOM_TEXT, TERMS, TIPS } from "@skimjob/content";
+import { COMMAND_TEXT, type Choice, type PlayerCommand, type PlayerView } from "@skimjob/engine";
+import { factsFor, type Personality } from "@skimjob/bots";
+import type { LlmMessage, LlmProvider, LlmRequest, LlmTool } from "./types";
+
+/** Win as a crew, with a trusted few, or alone: weights that sum to 1. */
+export interface Goal {
+  readonly crew: number;
+  readonly few: number;
+  readonly alone: number;
+}
+
+/** A bot's private running notes for one game (seats.bot_notes). Never sent to any client. */
+export interface BotNotes {
+  /** The round the goal was last revised in. */
+  readonly round: number;
+  readonly goal: Goal;
+  /** Its plan, who it trusts, what it has said in public; older rounds compressed. */
+  readonly text: string;
+}
+
+export type Decision = { readonly command: PlayerCommand | null; readonly notes: BotNotes };
+
+/** Longest notes kept (the newest end): the model is told to compress, this is the hard cap. */
+const NOTES_MAX = 2_000;
+/** Rule lookups per decision before it must pick. */
+const MAX_LOOKUPS = 3;
+const MAX_TOKENS = 1_500;
+
+/** The player-facing rule text the lookup tool reads (packages/content text.ts), by topic. */
+const RULES: Readonly<Record<string, unknown>> = {
+  terms: TERMS,
+  tips: TIPS,
+  rooms: ROOM_TEXT,
+  roles: ROLE_TEXT,
+  perks: PERK_TEXT,
+  events: EVENT_TEXT,
+  lessons: LESSONS,
+  commands: COMMAND_TEXT,
+};
+
+const RULE_TOOL: LlmTool = {
+  name: "rule",
+  description: "Look up the game's own player-facing rule text on one topic.",
+  parameters: { type: "object", properties: { topic: { type: "string", enum: Object.keys(RULES) } }, required: ["topic"] },
+};
+
+const SCHEMA = {
+  name: "decision",
+  schema: {
+    type: "object",
+    properties: {
+      plan: { type: "string", description: "Check your plan first: what you mean to do now and why." },
+      goal: {
+        type: "object",
+        properties: { crew: { type: "number" }, few: { type: "number" }, alone: { type: "number" } },
+        required: ["crew", "few", "alone"],
+      },
+      notes: { type: "string", description: "Your rewritten private notes: plan, who you trust, what you have said in public; older rounds in a line each." },
+      command: { type: "string", description: 'The exact option to send as JSON (without "player"), or "" to wait.' },
+    },
+    required: ["plan", "goal", "notes", "command"],
+  },
+} as const;
+
+/**
+ * Where a personality's goal mix starts and how far it may move a round
+ * (design §17.3: the team-spirited lean crew, the greedy lean alone; the less
+ * team spirit, the faster it shifts).
+ * ponytail: derived from today's traits; give personalities their own goal numbers if tuning needs it.
+ */
+export function startGoal(p: Personality): Goal {
+  return normal({ crew: p.teamSpirit, few: (1 - p.teamSpirit) / 2, alone: p.greed * p.pocketChance });
+}
+const shiftOf = (p: Personality) => 0.1 + 0.2 * (1 - p.teamSpirit);
+
+function normal(g: Goal): Goal {
+  const clean = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
+  const [crew, few, alone] = [clean(g.crew), clean(g.few), clean(g.alone)];
+  const sum = crew + few + alone;
+  return sum === 0 ? { crew: 1, few: 0, alone: 0 } : { crew: crew / sum, few: few / sum, alone: alone / sum };
+}
+
+/** The new mix, each weight moved at most `shift` from the old one. */
+function revise(old: Goal, wanted: Goal, shift: number): Goal {
+  const w = normal(wanted);
+  const step = (k: keyof Goal) => old[k] + Math.max(-shift, Math.min(shift, w[k] - old[k]));
+  return normal({ crew: step("crew"), few: step("few"), alone: step("alone") });
+}
+
+/** The options as the model reads them: per command type, its plain text and every option without the seat's own id. */
+function optionText(choices: readonly Choice[]): string {
+  const groups = new Map<string, unknown[]>();
+  for (const { player: _, ...rest } of choices) {
+    const list = groups.get(rest.type) ?? [];
+    list.push(rest);
+    groups.set(rest.type, list);
+  }
+  return [...groups].map(([type, list]) => `## ${type}: ${COMMAND_TEXT[type as PlayerCommand["type"]]}\n${list.map((o) => JSON.stringify(o)).join("\n")}`).join("\n\n");
+}
+
+/**
+ * The request for one decision: only the seat's view, its facts and options,
+ * its own notes and public text. design §19.3
+ */
+export function promptFor(input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes }): LlmRequest {
+  const { view, choices, personality, notes } = input;
+  const about = aboutFor(BANK_JOB);
+  const system = [
+    `You are a player in Skimjob, a social deduction heist game. ${about.about}`,
+    about.win,
+    about.lose,
+    `You play as ${view.me.id}, with the ${personality.name} personality: ${JSON.stringify(personality)}.`,
+    "Your goal is a mix of winning with the whole crew, with a trusted few, or alone; revise it from what happened, a little each round.",
+    "Read your notes and plan first, then pick exactly one of the listed options. A move needs a room from its list, a grab in its range split between duffel and pocket, a watch room in Security and at most one listed power.",
+    "Every lock-in is final. Use the rule tool for any rule you are unsure of.",
+  ].join("\n");
+  const user = [
+    `# Your notes (round ${notes.round})\nGoal: ${JSON.stringify(notes.goal)}\n${notes.text || "(none yet)"}`,
+    `# Facts\n${JSON.stringify(factsFor(view))}`,
+    `# Your view\n${JSON.stringify(view)}`,
+    `# Your options\n${optionText(choices)}`,
+  ].join("\n\n");
+  return { system, messages: [{ role: "user", text: user }], tools: [RULE_TOOL], schema: SCHEMA, maxTokens: MAX_TOKENS };
+}
+
+function parsePick(json: unknown, player: string): { command: PlayerCommand | null; goal: Goal; notes: string } | null {
+  if (typeof json !== "object" || json === null) return null;
+  const { command, goal, notes } = json as Record<string, unknown>;
+  if (typeof command !== "string" || typeof notes !== "string" || typeof goal !== "object" || goal === null) return null;
+  let picked: PlayerCommand | null = null;
+  if (command.trim() !== "") {
+    try {
+      picked = { ...(JSON.parse(command) as object), player } as PlayerCommand;
+    } catch {
+      return null;
+    }
+  }
+  return { command: picked, goal: goal as Goal, notes };
+}
+
+/**
+ * Asks the model for one decision within `budgetMs`. null on a failure, a
+ * timeout or a reply it can't read: the caller falls back.
+ */
+export async function decide(
+  llm: LlmProvider,
+  input: { view: PlayerView; choices: readonly Choice[]; personality: Personality; notes: BotNotes | null },
+  budgetMs: number,
+): Promise<Decision | null> {
+  const notes = input.notes ?? { round: input.view.round, goal: startGoal(input.personality), text: "" };
+  const request = promptFor({ ...input, notes });
+  const ask = async (): Promise<Decision | null> => {
+    const messages: LlmMessage[] = [...request.messages];
+    for (let lookup = 0; lookup <= MAX_LOOKUPS; lookup++) {
+      const res = await llm.send({ ...request, messages, tools: lookup < MAX_LOOKUPS ? [RULE_TOOL] : [] });
+      if (!res.ok) return null;
+      const { message, json } = res.reply;
+      if (message.toolCalls.length === 0) {
+        const pick = parsePick(json, input.view.me.id);
+        if (!pick) return null;
+        const goal = input.view.round > notes.round ? revise(notes.goal, pick.goal, shiftOf(input.personality)) : notes.goal;
+        return { command: pick.command, notes: { round: input.view.round, goal, text: pick.notes.slice(-NOTES_MAX) } };
+      }
+      messages.push(message, {
+        role: "tool",
+        results: message.toolCalls.map((c) => {
+          const topic = (c.input as { topic?: unknown } | null)?.topic;
+          return { id: c.id, name: c.name, content: JSON.stringify(typeof topic === "string" && Object.hasOwn(RULES, topic) ? RULES[topic] : { topics: Object.keys(RULES) }) };
+        }),
+      });
+    }
+    return null;
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), budgetMs)));
+  // ponytail: a late call is dropped, not aborted (its cost is still counted); pass a signal through the layer if that cost matters.
+  return Promise.race([ask(), late]).finally(() => clearTimeout(timer));
+}

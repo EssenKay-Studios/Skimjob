@@ -2,6 +2,7 @@
 // migrate, listen. A bad setting ends with one line on stderr, not a stack.
 import { systemClock } from "./clock";
 import { loadConfig, StartupError } from "./config";
+import { llmLayer } from "./llm/layer";
 import { openDatabase, serverDeps } from "./startup";
 import { buildServer } from "./server";
 import { tickFor } from "./timing";
@@ -17,7 +18,7 @@ try {
     }
   }
   const { db, applied } = await openDatabase(config);
-  const app = buildServer({ db, clock: systemClock, logger: true, tickMs: tickFor(config.timeScale), ...serverDeps(config) });
+  const app = buildServer({ db, clock: systemClock, logger: true, tickMs: tickFor(config.timeScale), ...serverDeps(config), llm: config.llm.off || !config.llm.decision ? undefined : llmLayer({ config: config.llm, db }) });
   if (config.production && process.env.DEV_LOGIN === "1") app.log.warn("DEV_LOGIN=1 ignored: the dev sign-in stub is never on in production");
   const rawScale = process.env.TIME_SCALE?.trim();
   if (config.production && rawScale && rawScale !== "1") app.log.warn(`TIME_SCALE=${rawScale} ignored: deadlines always run at real speed in production`);
