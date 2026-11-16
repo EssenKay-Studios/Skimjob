@@ -17,7 +17,7 @@ _Last updated: 16 Nov 2026._
   The live game runs in `GameShell`.
 - **Alibis** (owner, 13 Nov; #294 and #258 merged): there is no shared board while planning. Alibis come only from the pop-up in the 20-second alibi window after each round, each round has a snapshot card, and trust marks are private per round (design §10).
 - **Every lock-in is final** (owner, 16 Nov, #344): a move, vote, sealed vote or Bail answer can't be changed once sent, and the action button turns into the window's countdown.
-- **Talking bots** (#340, 10 child tickets): the LLM layer (`apps/server/src/llm/`, kill switch `LLM_OFF=1`) and one Add bot button with a hidden personality and voice and a Talking bots lobby setting are merged. Nothing calls the LLM or reads the setting yet; the choices layer is next.
+- **Talking bots** (#340, 10 child tickets): the LLM layer (`apps/server/src/llm/`, kill switch `LLM_OFF=1`) and one Add bot button with a hidden personality and voice and a Talking bots lobby setting are merged. The choices layer (every legal option from the engine, plus plain facts) and Learn the game's scripted bot lines are merged too. Nothing calls the LLM or reads the setting yet; the LLM brain is next.
 - **Open:** the owner's remaining playtest tickets and the follow-ups in the milestone, in the order the owner labels them. The balance items are parked in #162.
 - **S5** is closed (owner, 16 Nov): the final dead-code sweep is done, the balance pass is parked, and the owner deploys and playtests by hand.
 
