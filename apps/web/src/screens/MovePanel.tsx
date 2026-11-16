@@ -26,8 +26,21 @@ export interface MovePanelProps {
   readonly timers: readonly Timer[];
   readonly offset: number;
   readonly send: (cmd: ClientCommand, done?: string) => Promise<Reply>;
-  /** The room tapped on the bank board for the round being planned, not yet locked in. */
-  readonly pick: { readonly room: RoomId | null };
+  /**
+   * The room tapped on the bank board for the round being planned, not yet locked in, and the move's draft. Both live
+   * on the game screen, so closing the phone sheet to tap a room on the bank keeps the coins and power picked.
+   */
+  readonly pick: { readonly room: RoomId | null; readonly draft: MoveDraft; readonly setDraft: (patch: Partial<MoveDraft>) => void };
+}
+
+/** The move being planned, before it is locked in. */
+export interface MoveDraft {
+  /** Coins asked for (the grab is capped at the room's limit). */
+  readonly wanted: number;
+  readonly pocket: number;
+  readonly watch: RoomId | null;
+  readonly powerRooms: readonly RoomId[];
+  readonly powerPlayer: PlayerId | null;
 }
 
 /** What a room power points at: rooms (up to `control.pick`) or one other player. Optional: pick nothing to skip it. */
@@ -100,11 +113,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
   const names = useMemo(() => new Map(options.map((o) => [o.id, o.name])), [options]);
   const control = useMemo(() => powerControl(view), [view]);
   const { room } = pick;
-  const [wanted, setWanted] = useState(0);
-  const [pocket, setPocket] = useState(0);
-  const [watch, setWatch] = useState<RoomId | null>(null);
-  const [powerRooms, setPowerRooms] = useState<readonly RoomId[]>([]);
-  const [powerPlayer, setPowerPlayer] = useState<PlayerId | null>(null);
+  const { wanted, pocket, watch, powerRooms, powerPlayer } = pick.draft;
   const [busy, setBusy] = useState(false);
   const countdown = useCountdown(timers, `round:${round}`, offset);
   const picked = options.find((o) => o.id === room) ?? null;
@@ -159,7 +168,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
             {options
               .filter((o) => o.id !== picked.id)
               .map((o) => (
-                <Button key={o.id} variant="toggle" seed={`watch-${o.id}`} pressed={watch === o.id} onClick={() => setWatch(o.id)}>
+                <Button key={o.id} variant="toggle" seed={`watch-${o.id}`} pressed={watch === o.id} onClick={() => pick.setDraft({ watch: o.id })}>
                   {o.name}
                 </Button>
               ))}
@@ -174,8 +183,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
             limit={picked.coins}
             bags={bags}
             onBags={(next) => {
-              setWanted(next.duffel + next.pocket);
-              setPocket(next.pocket);
+              pick.setDraft({ wanted: next.duffel + next.pocket, pocket: next.pocket });
             }}
             bell={<AlarmBell bulbs={preview.bulbs} lit={preview.lit ?? 0} preview={preview.adds} hidden={preview.lit === null} />}
           />
@@ -188,7 +196,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
           </p>
         </>
       )}
-      {control && <PowerPick view={view} control={control} names={names} rooms={powerRooms} player={powerPlayer} onRooms={setPowerRooms} onPlayer={setPowerPlayer} />}
+      {control && <PowerPick view={view} control={control} names={names} rooms={powerRooms} player={powerPlayer} onRooms={(rooms) => pick.setDraft({ powerRooms: rooms })} onPlayer={(player) => pick.setDraft({ powerPlayer: player })} />}
       <div className="move__foot">
         <MarketButton view={view} send={send} />
         <Button variant="primary" seed="lock" icon={<Play />} disabled={!move || busy} onClick={lock} className="move__lock">

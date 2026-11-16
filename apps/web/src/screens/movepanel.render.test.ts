@@ -5,7 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createGame } from "../game/deal.testkit";
-import { MovePanel } from "./MovePanel";
+import { MovePanel, type MoveDraft } from "./MovePanel";
+
+const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null, powerRooms: [], powerPlayer: null };
 
 const config = (n = 5): GameConfig => ({
   seed: "move-panel",
@@ -16,7 +18,7 @@ const config = (n = 5): GameConfig => ({
 });
 const viewAs = (role: RoleId): PlayerView => viewFor(createGame(config(), [role]), "p1");
 const html = (view: PlayerView, room: string | null = null) =>
-  renderToStaticMarkup(createElement(MovePanel, { view, round: 1, timers: [], offset: 0, send: async () => ({ ok: true as const }), pick: { room } }));
+  renderToStaticMarkup(createElement(MovePanel, { view, round: 1, timers: [], offset: 0, send: async () => ({ ok: true as const }), pick: { room, draft: NO_DRAFT, setDraft: () => {} } }));
 
 describe("the move panel", () => {
   it("with no room picked: no room buttons, \"Tap a room on the bank.\" and no coins yet (design §15.6)", () => {
@@ -80,7 +82,7 @@ describe("the move panel", () => {
     expect(out).not.toContain("data-pile");
     expect(out).not.toMatch(/change|update/i);
     const timed = renderToStaticMarkup(
-      createElement(MovePanel, { view: { ...v, me: { ...v.me, move: { room: "rooftop", duffel: 0, pocket: 0 } } }, round: 1, timers: [{ key: "round:1", dueAt: Date.now() + 134_000, pausedAt: null }], offset: 0, send: async () => ({ ok: true as const }), pick: { room: null } }),
+      createElement(MovePanel, { view: { ...v, me: { ...v.me, move: { room: "rooftop", duffel: 0, pocket: 0 } } }, round: 1, timers: [{ key: "round:1", dueAt: Date.now() + 134_000, pausedAt: null }], offset: 0, send: async () => ({ ok: true as const }), pick: { room: null, draft: NO_DRAFT, setDraft: () => {} } }),
     );
     expect(timed).toContain("Grabbed from Rooftop: no coins here.");
     expect(timed).toContain("countdown__bar");

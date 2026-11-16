@@ -61,7 +61,7 @@ import { useCountdown, useCountdownBar, useGame, useNow, type ClientCommand, typ
 import { api, ApiError, sentence, UNREACHABLE, type LobbyView } from "../api";
 import { navigate } from "../router";
 import { useGameChat } from "./GameChat";
-import { MovePanel } from "./MovePanel";
+import { MovePanel, type MoveDraft } from "./MovePanel";
 import { GameHost, HostMenu } from "./GameHost";
 import { GameMenu } from "../components/GameMenu";
 import { GuidePopup, TeachingPopups } from "../components/TeachingPopup";
@@ -197,19 +197,26 @@ interface BoardProps {
   readonly autoMeetings: boolean;
 }
 
-/** The room picked (on the board or in the move panel) for the round being planned, not yet locked in. */
+/** The room tapped on the bank for the round being planned, not yet locked in, and the move's draft (MovePanel). */
 interface Pick {
   readonly room: RoomId | null;
   readonly setRoom: (room: RoomId) => void;
+  readonly draft: MoveDraft;
+  readonly setDraft: (patch: Partial<MoveDraft>) => void;
 }
+
+const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null, powerRooms: [], powerPlayer: null };
 
 function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNotices, host, cardDismissed, onCardDismiss }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null; cardDismissed: string | null; onCardDismiss: (meetingId: string) => void }) {
   const outcome = outcomeOf(view);
   const planning = view.phase.kind === "planning" ? view.phase.round : null;
   const [picked, setPicked] = useState<{ round: number; room: RoomId } | null>(null);
+  const [draft, setDraft] = useState<{ round: number; draft: MoveDraft } | null>(null);
   const pick: Pick = {
     room: (picked && picked.round === planning ? picked.room : null) ?? view.me.move?.room ?? null,
     setRoom: (room) => planning !== null && setPicked({ round: planning, room }),
+    draft: draft && draft.round === planning ? draft.draft : NO_DRAFT,
+    setDraft: (patch) => planning !== null && setDraft((d) => ({ round: planning, draft: { ...(d && d.round === planning ? d.draft : NO_DRAFT), ...patch } })),
   };
   const ctx = useMemo(() => ({ me: view.me.id, name: namesOf(view), slot: slotText }), [view]);
   // design §15.3: your private notes and pins, kept per seat on the server (the recap lives in `Away`).

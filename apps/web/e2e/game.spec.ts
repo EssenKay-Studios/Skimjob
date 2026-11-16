@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { openVote } from "./meetingCards";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closePanel, expectRankingReadable, gameOver, isWide, keepRoundOpen, openLeads, openPanel, showResult, startGame, settle } from "./setupGame";
 import { dragTo, grabAll, pickRoom, pileCoins, tapMove } from "./move";
@@ -61,8 +62,7 @@ test("a host and a guest play a 15-min game against bots to the end @move", asyn
     // Each meeting (M2-7, design §9): "Vote now" opens the vote dialog (#344); the host skips.
     const vote = async () => {
       const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
-      const now = page.getByRole("button", { name: "Vote now" }).first();
-      if (await now.isVisible().catch(() => false)) await click(now);
+      if ((await page.getByRole("button", { name: "Vote now" }).count()) > 0) await openVote(page, 5000).catch(() => {});
       if (!(await dialog.isVisible().catch(() => false))) return;
       await click(dialog.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }));
       await click(dialog.getByRole("button", { name: "Cast vote" }));

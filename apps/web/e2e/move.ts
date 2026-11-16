@@ -30,7 +30,8 @@ async function onBank(page: Page, room: Locator, timeout: number): Promise<void>
     await sheet.locator(".bsheet__close").click({ timeout });
     await expect(sheet).toHaveCount(0, { timeout });
   }
-  await room.click({ timeout });
+  // By keyboard (Enter on the focused room): the bank's art moves, so a pointer click can wait for it to be still.
+  await room.press("Enter", { timeout });
   const tab = page.getByRole("navigation", { name: "Game panels" }).getByRole("button", { name: /^This round\b/ });
   if (await tab.isVisible()) {
     await tab.click({ timeout });
