@@ -176,7 +176,7 @@ describe("create a game (design §15 setup)", () => {
     expect(game.settings).toEqual(DEFAULT_SETTINGS);
     expect(game.inviteCode).toMatch(/^[a-z2-9]{10}$/);
     expect(game.youAreHost).toBe(true);
-    expect(game.seats).toEqual([{ seat: 0, nickname: "Karthik", bot: null, host: true, you: true, playerId: null, standIn: null }]);
+    expect(game.seats).toEqual([{ seat: 0, nickname: "Karthik", bot: false, host: true, you: true, playerId: null, standIn: false }]);
   });
 
   it("takes the host's settings: session length, vote visibility, role list, events, DM notices (design §16)", async () => {
@@ -186,8 +186,17 @@ describe("create a game (design §15 setup)", () => {
       roleList: "hidden",
       eventsEnabled: false,
       dmNotices: false,
+      talkingBots: false,
     };
     expect((await host(settings)).game.settings).toEqual(settings);
+  });
+
+  // design §15.1: Talking bots is on by default and older games get that default.
+  it("Talking bots is on by default, must be true or false, and older stored settings get the default", async () => {
+    const { storedSettings } = await import("./settings");
+    expect((await host()).game.settings.talkingBots).toBe(true);
+    expect(storedSettings({ sessionLength: "1h" }).talkingBots).toBe(true);
+    expect((await call("POST", "/games", (await host()).who, { settings: { talkingBots: "yes" } })).status).toBe(400);
   });
 
   it.each([
@@ -200,6 +209,7 @@ describe("create a game (design §15 setup)", () => {
     [{ deal: "random" }],
     [{ uniqueRoles: false }],
     [{ dmNotices: "no" }],
+    [{ talkingBots: 1 }],
     [{ seed: "mine" }],
     ["settings"],
   ])("refuses settings %j", async (settings) => {
@@ -416,7 +426,7 @@ describe("host settings in the lobby", () => {
   // design §16: every session length plays the host's role list, events and vote setting.
   it("every length takes the role list, events and votes", async () => {
     const { gameConfig } = await import("./lobby");
-    const seats = [{ seat_no: 0, nickname: "A", bot_personality: null }, { seat_no: 1, nickname: "B", bot_personality: null }];
+    const seats = [{ seat_no: 0, nickname: "A", is_bot: false }, { seat_no: 1, nickname: "B", is_bot: false }];
     const host = { ...DEFAULT_SETTINGS, roleList: "hidden", voteVisibility: "open" } as const;
     for (const sessionLength of ["1h", "15m"] as const) {
       expect(gameConfig({ ...host, sessionLength }, seats, "s")).toEqual({
@@ -433,9 +443,8 @@ describe("host settings in the lobby", () => {
     }
   });
 
-  it("lists bot personalities and the seat limits", async () => {
+  it("lists the seat limits", async () => {
     const { game } = await host();
-    expect(game.personalities!.map((p) => p.id)).toContain("opportunist");
     expect([game.minSeats, game.maxSeats]).toEqual([3, 12]);
   });
 
@@ -449,16 +458,16 @@ describe("host settings in the lobby", () => {
 });
 
 describe("bots fill seats", () => {
-  it("only the host adds or removes bots; bots are marked with their personality and a Bot name", async () => {
+  it("only the host adds or removes bots; bots are marked as bots, with a Bot name", async () => {
     const { who, game } = await host();
     const ana = (await join(game.inviteCode, "Ana")).session;
-    expect((await call("POST", `/games/${game.id}/bots`, ana, { personality: "greedy" })).status).toBe(403);
-    const one = await call("POST", `/games/${game.id}/bots`, who, { personality: "greedy" });
+    expect((await call("POST", `/games/${game.id}/bots`, ana)).status).toBe(403);
+    const one = await call("POST", `/games/${game.id}/bots`, who);
     expect(one.status).toBe(201);
     const two = await call("POST", `/games/${game.id}/bots`, who, {});
     expect(two.body.seats!.slice(2).map((s) => [s.seat, s.nickname, s.bot])).toEqual([
-      [2, "RiyaB", "greedy"],
-      [3, "MaxB", "opportunist"],
+      [2, "RiyaB", true],
+      [3, "MaxB", true],
     ]);
     expect((await call("DELETE", `/games/${game.id}/bots/2`, ana)).status).toBe(403);
     expect((await call("DELETE", `/games/${game.id}/bots/1`, who)).status).toBe(404); // Ana is no bot
@@ -467,9 +476,38 @@ describe("bots fill seats", () => {
     expect((await call("POST", `/games/${game.id}/bots`, who, {})).body.seats!.at(2)).toMatchObject({ seat: 2, nickname: "RiyaB" }); // the freed seat is reused
   });
 
-  it.each([["evil"], ["__proto__"], [7]])("refuses personality %j", async (personality) => {
+  // design §15.1: a bot's personality and voice are hidden, in the lobby and in a started game.
+  it("no lobby or game response names a bot's personality or voice", async () => {
+    const { PERSONALITIES } = await import("@skimjob/bots");
+    const { VOICES } = await import("@skimjob/content");
     const { who, game } = await host();
-    expect((await call("POST", `/games/${game.id}/bots`, who, { personality })).status).toBe(400);
+    const ana = (await join(game.inviteCode, "Ana")).session;
+    const bots = [(await call("POST", `/games/${game.id}/bots`, who, { personality: "greedy" })).body];
+    await call("POST", `/games/${game.id}/bots`, who);
+    const names = [...Object.keys(PERSONALITIES), ...Object.values(PERSONALITIES).map((p) => p.name), ...VOICES.flatMap((v) => [v.id, v.name])];
+    const clean = (body: unknown) => {
+      const text = JSON.stringify(body).toLowerCase();
+      for (const n of names) expect(text, n).not.toContain(`"${n.toLowerCase()}"`);
+      expect(text).not.toContain("personalit");
+      expect(text).not.toContain("voice");
+    };
+    clean(bots[0]);
+    clean((await call("GET", `/games/${game.id}`, ana)).body);
+    expect((await call("POST", `/games/${game.id}/start`, who)).status).toBe(200);
+    clean((await call("GET", `/games/${game.id}`, ana)).body);
+  });
+
+  it("starting draws every bot's personality from the seed and seat; Learn keeps its fixed bots", async () => {
+    const { who, game } = await host();
+    await join(game.inviteCode, "Ana");
+    await call("POST", `/games/${game.id}/bots`, who);
+    await call("POST", `/games/${game.id}/bots`, who);
+    expect((await db.query("select bot_personality from seats where game_id = $1 order by seat_no", [game.id])).map((r) => r.bot_personality)).toEqual([null, null, null, null]);
+    expect((await call("POST", `/games/${game.id}/start`, who)).status).toBe(200);
+    const { drawBotIdentity } = await import("@skimjob/bots");
+    const [row] = await db.query<{ config: { seed: string } }>("select config from games where id = $1", [game.id]);
+    const drawn = await db.query<{ seat_no: number; bot_personality: string | null }>("select seat_no, bot_personality from seats where game_id = $1 order by seat_no", [game.id]);
+    expect(drawn.map((r) => r.bot_personality)).toEqual([null, null, drawBotIdentity(row!.config.seed, 2).personality, drawBotIdentity(row!.config.seed, 3).personality]);
   });
 
   it("bots count towards the 12 seats", async () => {
@@ -525,11 +563,13 @@ describe("start", () => {
     expect(res.body.youAreHost).toBe(true);
     expect(res.body.settings).toMatchObject({ sessionLength: "15m" });
     expect(res.body.seats!.map((s) => [s.nickname, s.bot, s.playerId])).toEqual([
-      ["Mara", null, "p1"],
-      ["RiyaB", "opportunist", "p2"],
-      ["MaxB", "opportunist", "p3"],
-      ["NicoB", "opportunist", "p4"],
+      ["Mara", false, "p1"],
+      ["RiyaB", true, "p2"],
+      ["MaxB", true, "p3"],
+      ["NicoB", true, "p4"],
     ]);
+    // Learn keeps its fixed bots so the scripted lessons stay predictable.
+    expect((await db.query("select bot_personality from seats where game_id = $1 and is_bot", [res.body.id])).map((r) => r.bot_personality)).toEqual(["opportunist", "opportunist", "opportunist"]);
     expect(JSON.stringify(res.body)).not.toMatch(/seed|config/);
     const state = (await store.load(res.body.id!))!;
     expect(state.phase.kind).toBe("planning");

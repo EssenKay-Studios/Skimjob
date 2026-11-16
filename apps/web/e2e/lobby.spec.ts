@@ -39,17 +39,20 @@ test("host creates, copies the invite, guest joins, host adds bots, start lands 
   await expect(guest.getByText("Waiting for Mara to start the job")).toBeVisible();
   await expect(host.locator(".seat__name", { hasText: "Lucky Lou" })).toBeVisible(); // the host's poll sees the guest
 
-  await host.getByRole("button", { name: "Greedy" }).click();
   await host.getByRole("button", { name: "Add bot" }).click();
   await host.getByRole("button", { name: "Add bot" }).click();
   await expect(host.locator(".seat--bot")).toHaveCount(2);
-  await expect(host.locator(".seat--bot").first()).toContainText("Greedy");
+  // The bot's personality and voice are hidden: its chip says nothing but Host/You on others.
+  await expect(host.locator(".seat--bot").first()).not.toContainText(/Honest|Opportunist|Greedy|Cautious|Random/);
   await host.getByRole("button", { name: "Remove MaxB" }).click();
   await expect(host.locator(".seat--bot")).toHaveCount(1);
 
   // Host settings, incl. DM notices and the vote setting; the guest sees them read-only.
   await host.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" }).click();
   await host.getByRole("group", { name: "Votes" }).getByRole("button", { name: "Open" }).click();
+  await expect(host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+  await host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "Off" }).click();
+  await expect(host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
   await expect(host.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
   await expect(guest.getByRole("group", { name: "Votes" })).toContainText("Open");
   await expect(guest.getByRole("group", { name: "Votes" }).getByRole("button")).toHaveCount(0);
@@ -125,7 +128,7 @@ test.describe("lobby and invite at every width", () => {
         const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
         await post("/api/auth/guest", { nickname: "Mara Vox the Magnificent" });
         const g = await post("/api/games", {});
-        for (const personality of ["greedy", "honest", "cautious"]) await post(`/api/games/${g.id}/bots`, { personality });
+        for (let i = 0; i < 3; i++) await post(`/api/games/${g.id}/bots`, {});
         return { id: g.id as string, code: g.inviteCode as string };
       });
       const guest = await (await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true })).newPage();

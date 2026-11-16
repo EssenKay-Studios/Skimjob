@@ -53,7 +53,7 @@ async function startGame(people: number, bots = 0) {
     const view = (await call("GET", `/games/${game.id}`, who)).body as unknown as LobbyView;
     humans.push({ who, player: view.seats.find((s) => s.you)!.playerId! });
   }
-  const botIds = (started.body as unknown as LobbyView).seats.filter((s) => s.bot !== null).map((s) => s.playerId!);
+  const botIds = (started.body as unknown as LobbyView).seats.filter((s) => s.bot).map((s) => s.playerId!);
   return { id: game.id, humans, bots: botIds };
 }
 const notes = async (id: string, who: string) => (await call("GET", `/games/${id}/notes`, who)).body as unknown as SeatNotes;

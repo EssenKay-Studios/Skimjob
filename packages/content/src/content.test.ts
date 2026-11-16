@@ -18,6 +18,7 @@ import {
   ROLE_DEAL,
   RULESETS,
   LEARN_SEATS,
+  VOICES,
 } from "./index";
 
 describe("job data is consistent", () => {
@@ -211,5 +212,17 @@ describe("rulesets select content — design §14, §19.2 seam 3", () => {
     expect(learn.perks).toEqual([]);
     expect(learn.events).toEqual([]);
     expect(learn.guide.length).toBeGreaterThan(0);
+  });
+});
+
+describe("bot voices", () => {
+  it("are about eight distinct sheets, each with phrases and examples", () => {
+    expect(VOICES.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(VOICES.map((v) => v.id)).size).toBe(VOICES.length);
+    for (const v of VOICES) {
+      expect(v.name && v.style).toBeTruthy();
+      expect(v.phrases.length).toBeGreaterThan(0);
+      expect(v.examples.length).toBeGreaterThanOrEqual(3);
+    }
   });
 });

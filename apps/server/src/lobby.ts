@@ -5,7 +5,7 @@
 // Lobby changes for one game run one at a time (store.withGameLock).
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { PERSONALITIES, type PersonalityId } from "@skimjob/bots";
+import { drawBotIdentity, type PersonalityId } from "@skimjob/bots";
 import { LEARN_SEATS, MAX_PLAYERS, MIN_PLAYERS, type RulesetId } from "@skimjob/content";
 import { validateConfig, type GameConfig } from "@skimjob/engine";
 import { createGuestUser, type Sessions, type User } from "./auth";
@@ -17,7 +17,8 @@ import { BOT_NAMES, checkNickname, DEFAULT_SETTINGS, isSettingKey, isBotName, bo
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no 0/o, 1/l/i
 const CODE_LENGTH = 10;
-export const DEFAULT_BOT: PersonalityId = "opportunist";
+/** Learn the game keeps one fixed bot personality so its scripted lessons stay predictable. */
+const DEFAULT_BOT: PersonalityId = "opportunist";
 
 /** An invite code: 10 characters from an unambiguous alphabet (~49 bits). */
 export function inviteCode(): string {
@@ -53,19 +54,17 @@ export interface LobbyView {
   /** Seats needed to start, and the most a game can have (bots included). */
   readonly minSeats: number;
   readonly maxSeats: number;
-  /** Bot personalities the host can pick from (`POST /games/:id/bots`). */
-  readonly personalities: readonly { readonly id: PersonalityId; readonly name: string }[];
   readonly seats: readonly {
     readonly seat: number;
     readonly nickname: string;
-    /** The bot's personality; null for a person. */
-    readonly bot: PersonalityId | null;
+    /** Whether a bot holds the seat. Its personality and voice are never sent. */
+    readonly bot: boolean;
     readonly host: boolean;
     readonly you: boolean;
     /** Engine player id, once the game has started. */
     readonly playerId: string | null;
-    /** The bot playing this person's seat for now (host controls, M2-13); null if none. */
-    readonly standIn: PersonalityId | null;
+    /** A bot is playing this person's seat for now (host controls, M2-13). */
+    readonly standIn: boolean;
   }[];
 }
 
@@ -81,6 +80,7 @@ interface SeatRow {
   player_id: string | null;
   user_id: string | null;
   nickname: string;
+  is_bot: boolean;
   bot_personality: PersonalityId | null;
   stand_in: PersonalityId | null;
 }
@@ -97,7 +97,7 @@ const gameByCode = async (db: Queryable, raw: string) => {
   return (await db.query<GameRow>("select id, status, host_user_id, invite_code, settings from games where invite_code = $1", [code]))[0];
 };
 const seatsOf = (db: Queryable, id: string) =>
-  db.query<SeatRow>("select seat_no, player_id, user_id, nickname, bot_personality, stand_in from seats where game_id = $1 order by seat_no", [id]);
+  db.query<SeatRow>("select seat_no, player_id, user_id, nickname, is_bot, bot_personality, stand_in from seats where game_id = $1 order by seat_no", [id]);
 /** The lowest seat number nobody holds: a leaver's seat (and avatar colour) is freed, nobody else's moves. */
 const nextSeat = (seats: readonly SeatRow[]) => {
   const taken = new Set(seats.map((s) => s.seat_no));
@@ -105,8 +105,6 @@ const nextSeat = (seats: readonly SeatRow[]) => {
   while (taken.has(n)) n++;
   return n;
 };
-
-const PERSONALITY_LIST = (Object.keys(PERSONALITIES) as PersonalityId[]).map((id) => ({ id, name: PERSONALITIES[id].name }));
 
 function view(game: GameRow, seats: readonly SeatRow[], user: User): LobbyView {
   return {
@@ -119,15 +117,14 @@ function view(game: GameRow, seats: readonly SeatRow[], user: User): LobbyView {
     autoMeetings: (TIMINGS[game.settings.sessionLength] ?? TIMINGS[DEFAULT_SETTINGS.sessionLength]).autoMeetings,
     minSeats: MIN_PLAYERS,
     maxSeats: MAX_PLAYERS,
-    personalities: PERSONALITY_LIST,
     seats: seats.map((s) => ({
       seat: s.seat_no,
       nickname: s.nickname,
-      bot: s.bot_personality,
+      bot: s.is_bot,
       host: s.user_id === game.host_user_id,
       you: s.user_id === user.id,
       playerId: s.player_id,
-      standIn: s.stand_in,
+      standIn: s.stand_in !== null,
     })),
   };
 }
@@ -208,7 +205,9 @@ export function lobbyRoutes(
     if (errors.length > 0) throw new Error(`lobby made a bad config: ${errors.join("; ")}`);
     await store.start(game.id, config, async (tx) => {
       for (const seat of seats) {
-        await tx.query("update seats set player_id = $3 where game_id = $1 and seat_no = $2", [game.id, seat.seat_no, playerIdFor(seat.seat_no)]);
+        // A bot's personality (and voice) is drawn from the seed and its seat now; Learn's fixed bots keep theirs.
+        const personality = seat.is_bot ? (seat.bot_personality ?? drawBotIdentity(seed, seat.seat_no).personality) : null;
+        await tx.query("update seats set player_id = $3, bot_personality = $4 where game_id = $1 and seat_no = $2", [game.id, seat.seat_no, playerIdFor(seat.seat_no), personality]);
       }
     });
   };
@@ -227,7 +226,7 @@ export function lobbyRoutes(
     const { id, user } = await openLobby(req, { ...DEFAULT_SETTINGS, sessionLength: "15m" });
     await store.withGameLock(id, async () => {
       for (let seat = 1; seat < LEARN_SEATS; seat++) {
-        await db.query("insert into seats (game_id, seat_no, nickname, bot_personality) values ($1, $2, $3, $4)", [id, seat, botName(BOT_NAMES[seat - 1]!), DEFAULT_BOT]);
+        await db.query("insert into seats (game_id, seat_no, nickname, is_bot, bot_personality) values ($1, $2, $3, true, $4)", [id, seat, botName(BOT_NAMES[seat - 1]!), DEFAULT_BOT]);
       }
       await startLobby(req, (await gameById(db, id))!, await seatsOf(db, id), "learn");
     });
@@ -340,19 +339,10 @@ export function lobbyRoutes(
 
   app.post<{ Params: { id: string } }>("/games/:id/bots", (req, reply) =>
     asHost(req, async (game, seats, user) => {
-      const personality = body(req).personality ?? DEFAULT_BOT;
-      if (typeof personality !== "string" || !Object.hasOwn(PERSONALITIES, personality)) {
-        refuse(400, `personality must be one of ${Object.keys(PERSONALITIES).join(", ")}`);
-      }
       if (seats.length >= MAX_PLAYERS) refuse(409, `the game is full (${MAX_PLAYERS} seats)`);
       const taken = new Set(seats.map((x) => nicknameKey(x.nickname)));
       const name = [...BOT_NAMES, String(nextSeat(seats))].map(botName).find((n) => !taken.has(nicknameKey(n)))!;
-      await db.query("insert into seats (game_id, seat_no, nickname, bot_personality) values ($1, $2, $3, $4)", [
-        game.id,
-        nextSeat(seats),
-        name,
-        personality,
-      ]);
+      await db.query("insert into seats (game_id, seat_no, nickname, is_bot) values ($1, $2, $3, true)", [game.id, nextSeat(seats), name]);
       reply.code(201);
       return view(game, await seatsOf(db, game.id), user);
     }),
@@ -360,7 +350,7 @@ export function lobbyRoutes(
 
   app.delete<{ Params: { id: string; seat: string } }>("/games/:id/bots/:seat", (req) =>
     asHost(req, async (game, seats, user) => {
-      const seat = seats.find((x) => String(x.seat_no) === req.params.seat && x.bot_personality !== null) ?? refuse(404, "no bot in that seat");
+      const seat = seats.find((x) => String(x.seat_no) === req.params.seat && x.is_bot) ?? refuse(404, "no bot in that seat");
       await db.query("delete from seats where game_id = $1 and seat_no = $2", [game.id, seat.seat_no]);
       return view(game, await seatsOf(db, game.id), user);
     }),
@@ -389,10 +379,10 @@ export function lobbyRoutes(
 }
 
 /** The engine config for a lobby: seats in seat order, bank job, the host's role list, events and vote setting. design §16 */
-export function gameConfig(settings: LobbySettings, seats: readonly Pick<SeatRow, "seat_no" | "nickname" | "bot_personality">[], seed: string): GameConfig {
+export function gameConfig(settings: LobbySettings, seats: readonly Pick<SeatRow, "seat_no" | "nickname" | "is_bot">[], seed: string): GameConfig {
   return {
     seed,
-    players: seats.map((x) => ({ id: playerIdFor(x.seat_no), name: x.nickname, isBot: x.bot_personality !== null })),
+    players: seats.map((x) => ({ id: playerIdFor(x.seat_no), name: x.nickname, isBot: x.is_bot })),
     job: "bank",
     roleList: settings.roleList,
     eventsEnabled: settings.eventsEnabled,

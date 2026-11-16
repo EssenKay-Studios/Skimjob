@@ -51,7 +51,7 @@ async function startGame(people: number, bots = 0, settings: Partial<LobbySettin
     const res = await app.inject({ method: "GET", url: `/games/${game.id}`, cookies: { [SESSION_COOKIE]: who } });
     humans.push({ who, player: (res.json() as LobbyView).seats.find((s) => s.you)!.playerId! });
   }
-  const botIds = started.seats.filter((s) => s.bot !== null).map((s) => s.playerId!);
+  const botIds = started.seats.filter((s) => s.bot).map((s) => s.playerId!);
   return { id: game.id, humans, botIds };
 }
 

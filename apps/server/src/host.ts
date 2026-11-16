@@ -7,7 +7,7 @@
 //   round's planning (and its early end), result window or vote window.
 // - `POST /games/:id/end`: the host ends the game early (design §16): no winner,
 //   no reveal. Idempotent.
-// - `POST /games/:id/seats/:seat/stand-in` `{ personality? }`: a bot plays a
+// - `POST /games/:id/seats/:seat/stand-in`: a bot plays a
 //   person's seat, offered once they missed `REPLACE_AFTER_MISSED_ROUNDS`
 //   rounds in a row. `DELETE` the same hands the seat back (the host, or the
 //   seat's own player). The engine never knows: the seat stays theirs.
@@ -16,7 +16,7 @@
 // reads as not found (404). Each runs in the game's lock (live.hostAction), and
 // the change reaches every socket as a fresh `control` and `timers`.
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { PERSONALITIES, type PersonalityId } from "@skimjob/bots";
+import { drawBotIdentity } from "@skimjob/bots";
 import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
 import { isOver, type GameState } from "@skimjob/engine";
 import type { Sessions, User } from "./auth";
@@ -25,9 +25,6 @@ import type { Db } from "./db";
 import type { Live } from "./live";
 import { HttpError } from "./lobby";
 import type { Scheduler } from "./scheduler";
-
-/** The personality a stand-in bot plays with unless the host picks one. */
-const DEFAULT_STAND_IN: PersonalityId = "opportunist";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -126,10 +123,8 @@ export function hostRoutes(app: FastifyInstance, db: Db, s: Sessions, live: Live
       if (seat.stand_in !== null) refuse(409, "a bot is already playing that seat");
       const missed = state.players[seat.player_id!]?.consecutiveMissedMoves ?? 0;
       if (missed < REPLACE_AFTER_MISSED_ROUNDS) refuse(409, `a bot can take over after ${REPLACE_AFTER_MISSED_ROUNDS} missed rounds in a row`);
-      const personality = (req.body as { personality?: unknown } | null)?.personality ?? DEFAULT_STAND_IN;
-      if (typeof personality !== "string" || !Object.hasOwn(PERSONALITIES, personality)) {
-        refuse(400, `personality must be one of ${Object.keys(PERSONALITIES).join(", ")}`);
-      }
+      // Drawn from the seed, the seat and the round it takes over: random to players, stable for replays.
+      const { personality } = drawBotIdentity(state.config.seed, seat.seat_no, state.round);
       // A fresh bot: it acts on the view as it is now (no `bot_seen` from an earlier stand-in).
       await db.query("update seats set stand_in = $3, bot_seen = null where game_id = $1 and seat_no = $2", [req.params.id, seat.seat_no, personality]);
       return { ok: true };

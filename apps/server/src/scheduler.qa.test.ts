@@ -44,7 +44,7 @@ async function boot() {
     start: (gameId, config, inTx) =>
       inner.start(gameId, { ...config, seed: forcedSeed }, inTx),
   };
-  app = buildServer({ db: sdb, clock, store });
+  app = buildServer({ db: sdb, clock, store, gameSeed: () => forcedSeed });
   await app.ready();
 }
 /** A new fake clock at T0 and a server built on it. */

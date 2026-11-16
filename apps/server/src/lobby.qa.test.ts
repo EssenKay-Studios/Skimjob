@@ -319,9 +319,6 @@ describe("QA: host-only routes and other games", () => {
     for (const seat of ["0", "1", "-1", "01", "1.0", "abc", "99999999999999999999"]) {
       expect((await call("DELETE", `/games/${game.id}/bots/${seat}`, who)).status).toBe(404);
     }
-    for (const personality of ["__proto__", "constructor", "toString", "", 7]) {
-      expect((await call("POST", `/games/${game.id}/bots`, who, { personality })).status).toBe(400);
-    }
     expect((await call("GET", `/games/${game.id}`, who)).body.seats).toHaveLength(2);
   });
 

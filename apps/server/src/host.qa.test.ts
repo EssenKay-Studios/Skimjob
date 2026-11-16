@@ -3,7 +3,7 @@
 // remaining times across a pause (fake clock), a restart while paused,
 // stand-in bots, lobby vs in-game kick, session expiry, independent game ticks.
 import { createHash } from "node:crypto";
-import { createBot, PERSONALITIES } from "@skimjob/bots";
+import { createBot, drawBotIdentity, PERSONALITIES } from "@skimjob/bots";
 import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
 import { handleCommand, viewFor, type GameState } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
@@ -190,7 +190,7 @@ describe("every control refuses anyone but the host (design §15)", () => {
     await req("POST", `/games/${game.id}/bots`, host, { personality: "greedy" });
     await req("POST", `/games/${game.id}/bots`, host, { personality: "greedy" });
     await req("POST", `/games/${game.id}/start`, host);
-    const bot = (await req("GET", `/games/${game.id}`, host)).body.seats.find((x) => x.bot !== null)!;
+    const bot = (await req("GET", `/games/${game.id}`, host)).body.seats.find((x) => x.bot)!;
     expect((await req("POST", `/games/${game.id}/seats/${bot.seat}/stand-in`, host)).status).toBe(404);
     expect((await req("DELETE", `/games/${game.id}/seats/${bot.seat}/stand-in`, host)).status).toBe(404);
   });
@@ -315,12 +315,12 @@ describe("replace with a bot, then hand back (design §15)", () => {
     const fromHost = hc.raw.length;
     const fromThird = tc.raw.length;
 
-    expect((await req("POST", `/games/${id}/seats/${guest.seat}/stand-in`, host.who, { personality: "greedy" })).status).toBe(200);
-    // Deterministic: the move is what that personality picks from the seat's own view (seeded from the hidden game seed and the view).
+    expect((await req("POST", `/games/${id}/seats/${guest.seat}/stand-in`, host.who)).status).toBe(200);
+    // Deterministic: the move is what the personality drawn from the seed, seat and round picks from the seat's own view (seeded from the hidden game seed and the view).
     const view = viewFor(before, guest.player);
     const sha = (t: string) => createHash("sha256").update(t).digest("hex");
     const hash = sha(JSON.stringify(botTrigger(view)));
-    const agent = createBot({ player: guest.player, personality: PERSONALITIES.greedy, seed: sha(`bot\0${before.config.seed}\0${guest.player}\0${hash}`), crewSeed: sha(`crew\0${before.config.seed}`) });
+    const agent = createBot({ player: guest.player, personality: PERSONALITIES[drawBotIdentity(before.config.seed, guest.seat, before.round).personality], seed: sha(`bot\0${before.config.seed}\0${guest.player}\0${hash}`), crewSeed: sha(`crew\0${before.config.seed}`) });
     let expected = before;
     for (const command of agent.act(view)) {
       const r = handleCommand(expected, { ...command, player: guest.player });
@@ -349,7 +349,7 @@ describe("replace with a bot, then hand back (design §15)", () => {
     expect(JSON.stringify(viewFor(after, guest.player))).toContain(`"kind":"private","player":"${guest.player}"`);
     // A third player's lobby view says only that a bot plays the seat.
     const lobbySeat = (await req("GET", `/games/${id}`, third.who)).body.seats.find((x) => x.seat === guest.seat)!;
-    expect(lobbySeat.standIn).toBe("greedy");
+    expect(lobbySeat.standIn).toBe(true);
     expect(JSON.stringify(lobbySeat)).not.toContain(`"${guestRole}"`);
 
     // The player is back: commands refused while the bot plays, then their view and seat are theirs again.
@@ -381,7 +381,7 @@ describe("kick in the lobby vs in the game (design §15)", () => {
     const guest = (await req("POST", `/invites/${game.inviteCode}/join`, null, { nickname: "Guest" })).session!;
     await req("POST", `/games/${game.id}/bots`, host, { personality: "greedy" });
     const seats = (await req("GET", `/games/${game.id}`, host)).body.seats;
-    const bot = seats.find((x) => x.bot !== null)!;
+    const bot = seats.find((x) => x.bot)!;
     const person = seats.find((x) => x.nickname === "Guest")!;
     expect((await req("DELETE", `/games/${game.id}/seats/999`, host)).status).toBe(404);
     expect((await req("DELETE", `/games/${game.id}/seats/${bot.seat}`, guest)).status).toBe(403);

@@ -47,7 +47,7 @@ async function startGame(people: number) {
     const view = (await call("GET", `/games/${game.id}`, who)).body as unknown as LobbyView;
     humans.push({ who, player: view.seats.find((s) => s.you)!.playerId! });
   }
-  const bots = started.seats.filter((s) => s.bot !== null).map((s) => s.playerId!);
+  const bots = started.seats.filter((s) => s.bot).map((s) => s.playerId!);
   return { id: game.id, humans, bots, lobbyCode: game.inviteCode };
 }
 
