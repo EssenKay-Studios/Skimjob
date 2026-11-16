@@ -71,6 +71,14 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   // A raid in round 1 calls a briefing: its result card goes first, and the step waits for it.
   await showsAfterCards(page, stepDialog(page, "snapshot"), 90_000);
   await gotIt(page, "snapshot");
+
+  // Round 2: the first bot's scripted line is in the crew chat, and a reload keeps it.
+  const line = RULESETS.learn!.botLines[0]!.text;
+  await openPanel(page, "Chat");
+  await expect(page.getByText(line)).toBeVisible();
+  await page.reload();
+  await openPanel(page, "Chat");
+  await expect(page.getByText(line)).toBeVisible();
 });
 
 test("the guide pop-up fits every launch width with a 44 px Got it @learn", async ({ page }, info) => {

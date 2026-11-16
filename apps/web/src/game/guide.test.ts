@@ -2,8 +2,8 @@
 // the game's ruleset (§19.2 seam 3), shown once each, only while planning.
 import { ALIBI_WINDOW_MS, RULESETS } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
-import { describe, expect, it } from "vitest";
-import { dueStep, guideKey, guideOf } from "./guide";
+import { describe, expect, it, vi } from "vitest";
+import { dueBotLines, botLinesKey, dueStep, guideKey, guideOf, scriptedMessage, loadStamps, stampDueLines } from "./guide";
 
 type Ev = Record<string, unknown> & { type: string };
 const view = (o: { ruleset?: string; round?: number; phase?: string; lockedIn?: boolean; events?: Ev[] } = {}): PlayerView =>
@@ -90,5 +90,64 @@ describe("guide text — design §14, §10", () => {
   it("never mentions a plan board, pledges or a Stamped alibi (owner, 13 Nov)", () => {
     const all = learn.map((s) => `${s.title} ${s.lines.join(" ")}`).join(" ");
     expect(all).not.toMatch(/plan board|pledge|stamp/i);
+  });
+});
+
+describe("scripted bot chat lines — design §14", () => {
+  const crew = (o: Parameters<typeof view>[0] = {}): PlayerView => ({
+    ...view(o),
+    players: [
+      { id: "b1", name: "RiyaB", isBot: true },
+      { id: "b2", name: "Sam", isBot: true },
+      { id: "b3", name: "Kit", isBot: true },
+    ],
+  }) as unknown as PlayerView;
+
+  it("says nothing in round 1, then a line per moment, in order", () => {
+    expect(dueBotLines(crew())).toEqual([]);
+    expect(dueBotLines(crew({ round: 2 })).map((l) => l.id)).toEqual(["hello"]);
+    expect(dueBotLines(crew({ round: 3 })).map((l) => l.id)).toEqual(["hello", "dm"]);
+    expect(dueBotLines(crew({ round: 4, events: [{ type: "meetingClosed" }] })).map((l) => l.id)).toEqual(["hello", "dm", "vote"]);
+  });
+
+  it("is silent in a game whose ruleset has none", () => {
+    expect(dueBotLines(crew({ ruleset: "simplified", round: 5 }))).toEqual([]);
+  });
+
+  it("posts each line as an unverified crew message from its bot seat", () => {
+    const v = crew({ round: 2 });
+    const line = dueBotLines(v)[0]!;
+    expect(scriptedMessage(line, "2026-01-01T00:00:00.000Z")).toEqual({
+      id: "script:hello", from: "b1", to: null, at: "2026-01-01T00:00:00.000Z", text: line.text, verified: false,
+    });
+  });
+
+  it("keeps a line's first-show stamp, so a reload keeps its order and read state", () => {
+    const first = stampDueLines(crew({ round: 2 }), {}, "t1");
+    expect(first).toEqual({ hello: "t1" });
+    expect(stampDueLines(crew({ round: 3 }), first, "t2")).toEqual({ hello: "t1", dm: "t2" });
+    expect(stampDueLines(crew({ round: 3 }), { hello: "t1", dm: "t2" }, "t9")).toEqual({ hello: "t1", dm: "t2" });
+  });
+
+  it("drops malformed stored stamps", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null });
+    const load = (raw: string) => {
+      store.set("k", raw);
+      return loadStamps("k");
+    };
+    expect(load('{"hello":"t1","dm":5}')).toEqual({ hello: "t1" });
+    expect(load("[1,2]")).toEqual({});
+    expect(load('"x"')).toEqual({});
+    expect(load("null")).toEqual({});
+    expect(load("{bad")).toEqual({});
+    store.clear();
+    expect(loadStamps("k")).toEqual({});
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps stamps per game and player", () => {
+    expect(botLinesKey("g1", "p1")).not.toBe(botLinesKey("g2", "p1"));
+    expect(botLinesKey("g1", "p1")).not.toBe(botLinesKey("g1", "p2"));
   });
 });
