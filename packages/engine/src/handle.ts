@@ -136,12 +136,23 @@ export const COMMAND_TYPES: readonly string[] = Object.keys(HANDLERS);
 
 /** Apply one command. Never throws for bad input; a rejection leaves state as it was. */
 export function handleCommand(state: GameState, command: unknown): CommandResult {
-  if (!isObject(command) || typeof command.type !== "string") return { ok: false, reason: "command must be an object with a type" };
-  if (isOver(state.phase)) return { ok: false, reason: "the game is over" };
-  if (state.phase.kind === "setup") return { ok: false, reason: "the game has not started" };
-  const handler = Object.hasOwn(HANDLERS, command.type) ? HANDLERS[command.type] : undefined;
-  if (!handler) return { ok: false, reason: `command ${command.type} is not supported` };
-  const out = withRng(state.rng, (draw) => handler(state, command, draw));
+  const out = run(state, command);
   if (typeof out === "string") return { ok: false, reason: out };
   return { ok: true, state: out.reduce(applyEvent, state), events: out };
+}
+
+/** Why `handleCommand` would refuse `command`, or null if it would accept it (nothing is folded). */
+export function refusal(state: GameState, command: unknown): string | null {
+  const out = run(state, command);
+  return typeof out === "string" ? out : null;
+}
+
+/** A command's events, or why it is refused. */
+function run(state: GameState, command: unknown): HandlerResult {
+  if (!isObject(command) || typeof command.type !== "string") return "command must be an object with a type";
+  if (isOver(state.phase)) return "the game is over";
+  if (state.phase.kind === "setup") return "the game has not started";
+  const handler = Object.hasOwn(HANDLERS, command.type) ? HANDLERS[command.type] : undefined;
+  if (!handler) return `command ${command.type} is not supported`;
+  return withRng(state.rng, (draw) => handler(state, command, draw));
 }
