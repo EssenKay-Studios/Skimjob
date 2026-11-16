@@ -88,6 +88,7 @@ describe("what a bot may post (design §15.2)", () => {
     expect(cleanSay("see https://example.com", view, false)).toBeNull();
     expect(cleanSay("check skimjob.io", view, false)).toBeNull();
     expect(cleanSay("Fine, I'm a bot. Happy?", view, false)).toBeNull();
+    expect(cleanSay("I’m a bot, sorry", view, false)).toBeNull(); // typographic apostrophe
     expect(cleanSay("As an AI I can't say", view, false)).toBeNull();
     expect(cleanSay("\u0007", view, false)).toBeNull();
   });
@@ -96,6 +97,8 @@ describe("what a bot may post (design §15.2)", () => {
     expect(cleanSay("I'm in the lobby, honest.", view, false)).toBe("I'm in the lobby, honest.");
     expect(cleanSay("I'm in the Vault this round.", view, false)).toBeNull();
     expect(cleanSay("I'm going to the office", view, false)).toBeNull();
+    expect(cleanSay("I’m in the vault", view, false)).toBeNull(); // typographic apostrophe
+    expect(cleanSay("I’ll be in the vault", view, false)).toBeNull();
     expect(cleanSay("I'm in the Vault this round.", view, true)).toBe("I'm in the Vault this round.");
     // Talking about someone else's room is no claim about its own move.
     expect(cleanSay("p2 went to the vault", view, false)).toBe("p2 went to the vault");

@@ -96,8 +96,8 @@ export function talkPromptFor(input: { view: PlayerView; personality: Personalit
 }
 
 const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|gg|ly|me|app|dev|xyz|ai)\b/i;
-const SELF_BOT = /\b(?:i'?m|i am|as)\s+(?:an?\s+|just\s+an?\s+)?(?:bot|ai|a\.i\.|llm|chatbot|language model)\b/i;
-const ROOM_CLAIM = new RegExp(`\\bI(?:'m| am| was| will be|'ll be)?(?: going| heading| headed| went| stayed)?\\s+(?:in|to|at)\\s+(?:the\\s+)?(${ROOM_NAMES.join("|")})\\b`, "gi");
+const SELF_BOT = /\b(?:i['’]?m|i am|as)\s+(?:an?\s+|just\s+an?\s+)?(?:bot|ai|a\.i\.|llm|chatbot|language model)\b/i;
+const ROOM_CLAIM = new RegExp(`\\bI(?:['’]m| am| was| will be|['’]ll be)?(?: going| heading| headed| went| stayed)?\\s+(?:in|to|at)\\s+(?:the\\s+)?(${ROOM_NAMES.join("|")})\\b`, "gi");
 const PAST = /\b(?:was|went|stayed)\b/i;
 const roomOf = (name: string) => Object.values(BANK_JOB.rooms).find((r) => r.id === name.toLowerCase() || r.name.toLowerCase() === name.toLowerCase())?.id;
 
