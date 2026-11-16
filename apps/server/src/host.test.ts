@@ -325,6 +325,9 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect(s.moves[guest.player]).toBeDefined();
     expect(hc.control().idle).toEqual([seats[2]!.player]);
     expect((await req("GET", `/games/${id}`, host.who)).body.seats.find((x) => x.seat === guest.seat)!.standIn).toBe(true);
+    // The round it took over is kept, so its voice can be drawn again when it talks (#349, migration 019).
+    const standInRound = async () => (await db.query<{ r: number | null }>("select stand_in_round as r from seats where game_id = $1 and seat_no = $2", [id, guest.seat]))[0]!.r;
+    expect(await standInRound()).toBe(s.round);
     // The guest is back: their own commands wait until they take the seat back.
     const gc = await Client.open(id, guest.who);
     expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ rejected: true });
@@ -332,6 +335,7 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect((await req("DELETE", standIn, guest.who)).status).toBe(200);
     expect((await req("DELETE", standIn, guest.who)).status).toBe(409);
     await gc.barrier();
+    expect(await standInRound()).toBeNull();
     expect(gc.control().standIns).toEqual([]);
     // The seat is theirs again; the bot's move for this round is final (design §3.2).
     expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });

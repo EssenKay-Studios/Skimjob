@@ -50,7 +50,7 @@ export interface ServerDeps {
   readonly gameSeed?: () => string;
   /** Let the start request name the game's seed (`{ seed }`), so an E2E spec replays one game. Never in production (startup.ts). */
   readonly seedFromRequest?: boolean;
-  /** The LLM layer, when it is on with a decision model (main.ts): bots in games with Talking bots on decide with it (#348). */
+  /** The LLM layer, when it is on with a decision model (main.ts): bots in games with Talking bots on decide (#348) and chat (#349) with it. */
   readonly llm?: ((gameId: string, role: LlmRole) => LlmProvider) | undefined;
 }
 
@@ -89,6 +89,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     onChange: scheduler.reconcile,
     timers: scheduler.timers,
     brain: deps.llm && ((gameId) => deps.llm!(gameId, "decision")),
+    talk: deps.llm && ((gameId) => deps.llm!(gameId, "talk")),
   });
   app.decorate("live", live);
   app.decorate("scheduler", scheduler);
