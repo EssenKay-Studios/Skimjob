@@ -11,17 +11,18 @@ import { eventsNote, numberRows, roleInfo, roleListInfo, rolesOf } from "../game
 import { Button } from "./Button";
 import { InfoTip, MoreInGame } from "./InfoTip";
 import { DialogSheet } from "./MeetingKit";
+import { SketchFrame } from "./SketchFrame";
 import "./rulebook.css";
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="rulebook__sec" aria-labelledby={`rb-${id}`}>
+    <SketchFrame as="section" seed={`rb-${id}`} radius={16} shadow={0.35} className="rulebook__sec" aria-labelledby={`rb-${id}`}>
       <header>
         <h3 id={`rb-${id}`}>{title}</h3>
         {note && <p className="meta">{note}</p>}
       </header>
       {children}
-    </section>
+    </SketchFrame>
   );
 }
 
