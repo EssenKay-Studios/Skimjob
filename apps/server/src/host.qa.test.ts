@@ -430,7 +430,7 @@ describe("games tick independently (M2-13 resilience)", () => {
     const [hang, fail, ok] = (await Promise.all(["hangqaaa", "failqaaa", "okqaaaaa"].map((code) => store.create({ hostUserId: user, inviteCode: code, settings: {} })))) as [string, string, string];
     const at = new Date(clock.now() - 1000).toISOString();
     const round = (n: number) => JSON.stringify({ type: "advance", deadline: { kind: "round", round: n } });
-    for (const g of [hang, fail, ok]) await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', $2, $3::json)", [g, at, round(1)]);
+    for (const g of [hang, fail, ok]) await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', $2, $3::json, 1000)", [g, at, round(1)]);
     let release!: () => void;
     const hung = new Promise<void>((r) => (release = r));
     const calls: string[] = [];
@@ -451,7 +451,7 @@ describe("games tick independently (M2-13 resilience)", () => {
     await vi.waitFor(() => expect(calls.filter((g) => g === ok)).toHaveLength(1), quick);
     expect(calls.filter((g) => g === fail)).toHaveLength(1);
     // Next tick, at once: the hung game is skipped, the failed one waits its backoff, the fine one has nothing due.
-    await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:2', $2, $3::json)", [ok, at, round(2)]);
+    await db.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:2', $2, $3::json, 1000)", [ok, at, round(2)]);
     expect(await sched.tick()).toBe(1);
     expect(calls.filter((g) => g === hang)).toHaveLength(1);
     expect(calls.filter((g) => g === fail)).toHaveLength(1);

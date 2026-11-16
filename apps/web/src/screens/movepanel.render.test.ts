@@ -82,7 +82,7 @@ describe("the move panel", () => {
     expect(out).not.toContain("data-pile");
     expect(out).not.toMatch(/change|update/i);
     const timed = renderToStaticMarkup(
-      createElement(MovePanel, { view: { ...v, me: { ...v.me, move: { room: "rooftop", duffel: 0, pocket: 0 } } }, round: 1, timers: [{ key: "round:1", dueAt: Date.now() + 134_000, pausedAt: null }], offset: 0, send: async () => ({ ok: true as const }), pick: { room: null, draft: NO_DRAFT, setDraft: () => {} } }),
+      createElement(MovePanel, { view: { ...v, me: { ...v.me, move: { room: "rooftop", duffel: 0, pocket: 0 } } }, round: 1, timers: [{ key: "round:1", dueAt: Date.now() + 134_000, lengthMs: 200_000, pausedAt: null }], offset: 0, send: async () => ({ ok: true as const }), pick: { room: null, draft: NO_DRAFT, setDraft: () => {} } }),
     );
     expect(timed).toContain("Grabbed from Rooftop: no coins here.");
     expect(timed).toContain("countdown__bar");

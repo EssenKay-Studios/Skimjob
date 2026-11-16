@@ -63,7 +63,7 @@ describe("timers on the live channel", () => {
     const b = await open(app, id, guest);
     const first = b.views().at(-1)!;
     expect(first.now).toBe(T0);
-    expect(first.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs, pausedAt: null }]);
+    expect(first.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs, lengthMs: TIMINGS["15m"].roundMs, pausedAt: null }]);
 
     // A's lock-in is public (owner decision, 2 Nov); a change after it is hidden: B gets nothing new,
     // not even a fresh `now`. design §5.1
@@ -80,12 +80,12 @@ describe("timers on the live channel", () => {
     clock.advance(TIMINGS["15m"].roundMs);
     await app.scheduler.tick();
     await vi.waitFor(() => expect(b.view().phase.kind).toBe("alibi"), quick);
-    expect(b.views().at(-1)!.timers).toEqual([{ key: "alibi:1", dueAt: clock.now() + TIMINGS["15m"].alibiMs, pausedAt: null }]);
+    expect(b.views().at(-1)!.timers).toEqual([{ key: "alibi:1", dueAt: clock.now() + TIMINGS["15m"].alibiMs, lengthMs: TIMINGS["15m"].alibiMs, pausedAt: null }]);
     clock.advance(TIMINGS["15m"].alibiMs);
     await app.scheduler.tick();
     await vi.waitFor(() => expect(b.view().phase.kind).toBe("result"), quick);
     const result = b.views().at(-1)!;
-    expect(result.timers).toEqual([{ key: "result:1", dueAt: clock.now() + TIMINGS["15m"].resultMs, pausedAt: null }]);
+    expect(result.timers).toEqual([{ key: "result:1", dueAt: clock.now() + TIMINGS["15m"].resultMs, lengthMs: TIMINGS["15m"].resultMs, pausedAt: null }]);
     expect(result.now).toBe(clock.now());
     a.ws.close();
     b.ws.close();
@@ -102,22 +102,22 @@ describe("timers on the live channel", () => {
     clock.advance(t.alibiMs); // design §10
     await app.scheduler.tick();
     await vi.waitFor(() => expect(a.view().phase.kind).toBe("result"), quick);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: "result:1", dueAt: clock.now() + t.resultMs, pausedAt: null }]);
+    expect(a.views().at(-1)!.timers).toEqual([{ key: "result:1", dueAt: clock.now() + t.resultMs, lengthMs: t.resultMs, pausedAt: null }]);
     await a.send({ type: "callEmergency" });
     await a.send({}); // a barrier through the game's lock: the reply goes out before the view
     const meetingId = a.view().pendingEmergency!.meetingId;
-    expect(a.views().at(-1)!.timers).toEqual([{ key: `openMeeting:${meetingId}`, dueAt: clock.now() + t.emergencyNoticeMs, pausedAt: null }]);
+    expect(a.views().at(-1)!.timers).toEqual([{ key: `openMeeting:${meetingId}`, dueAt: clock.now() + t.emergencyNoticeMs, lengthMs: t.emergencyNoticeMs, pausedAt: null }]);
     clock.advance(t.emergencyNoticeMs);
     await app.scheduler.tick();
     await vi.waitFor(() => expect(a.view().phase.kind).toBe("meeting"), quick);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: `closeMeeting:${meetingId}`, dueAt: clock.now() + t.meetingMs, pausedAt: null }]);
+    expect(a.views().at(-1)!.timers).toEqual([{ key: `closeMeeting:${meetingId}`, dueAt: clock.now() + t.meetingMs, lengthMs: t.meetingMs, pausedAt: null }]);
     await app.close();
   });
 
   it("TIME_SCALE shortens every preset's deadlines", async () => {
     const { app, id, host } = await setup(0.1);
     const a = await open(app, id, host);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs / 10, pausedAt: null }]);
+    expect(a.views().at(-1)!.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs / 10, lengthMs: TIMINGS["15m"].roundMs / 10, pausedAt: null }]);
     await app.close();
   });
 });

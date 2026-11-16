@@ -102,7 +102,7 @@ describe("migration 016: bot seats (design §15.1)", () => {
       const [g] = await old.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE16') returning id", [user]);
       await old.query("insert into seats (game_id, seat_no, user_id, nickname) values ($1, 0, $2, 'Host')", [g!.id, user]);
       await old.query("insert into seats (game_id, seat_no, nickname, bot_personality) values ($1, 1, 'RiyaB', 'greedy')", [g!.id]);
-      expect(await migrate(old)).toEqual(["015_llm_costs.sql", "016_bot_seats.sql"]);
+      expect(await migrate(old)).toEqual(["015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql"]);
       expect(await old.query("select seat_no, is_bot, bot_personality from seats where game_id = $1 order by seat_no", [g!.id])).toEqual([
         { seat_no: 0, is_bot: false, bot_personality: null },
         { seat_no: 1, is_bot: true, bot_personality: "greedy" },

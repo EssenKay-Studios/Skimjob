@@ -23,7 +23,6 @@ import { CrookAvatar } from "../art/Crook";
 import { AlibiPopup } from "../components/AlibiPopup";
 import { CardKey, SnapshotCard } from "../components/SnapshotCard";
 import { myMarks, snapshotOf, snapshotRounds } from "../game/snapshot";
-import { ALIBI_WINDOW_MS } from "@skimjob/content";
 import { EndingNote, Reveal } from "../components/Reveal";
 import { RulebookSheet } from "../components/Rulebook";
 import { AwayRecap } from "../components/AwayRecap";
@@ -554,12 +553,12 @@ function Actions({ view, timers, offset, send, autoMeetings, pick, vote }: Board
 /** design §10: the alibi pop-up while the round's window is open and you haven't answered (also on arriving late). */
 function AlibiAsk({ view, timers, offset, send }: { view: PlayerView; timers: readonly Timer[]; offset: number; send: BoardProps["send"] }) {
   const round = alibiDue(view);
-  const left = useCountdown(timers, round === null ? null : `alibi:${round}`, offset);
+  const left = useCountdownBar(timers, round === null ? null : `alibi:${round}`, offset);
   return (
     <AlibiPopup
       round={round}
       rooms={roomOptions(view)}
-      left={left && { text: left.text, share: Math.min(1, left.ms / ALIBI_WINDOW_MS) }}
+      left={left}
       onPost={async (r, room) => void (await send({ type: "postAlibi", round: r, room }, "Alibi posted."))}
     />
   );

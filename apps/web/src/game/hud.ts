@@ -19,6 +19,8 @@ export interface Timer {
   readonly key: string;
   /** Epoch ms on the server's clock. */
   readonly dueAt: number;
+  /** The window's full length in ms: the countdown bar's 100%. */
+  readonly lengthMs: number;
   /** Set while the host has paused the game. */
   readonly pausedAt: number | null;
 }
@@ -178,6 +180,17 @@ export function timerFor(timers: readonly Timer[], key: string | null): Timer | 
 
 /** Time left on `timer` at server time `now`; a paused timer keeps what it had when it stopped. */
 export const remainingMs = (timer: Timer, now: number): number => Math.max(0, timer.dueAt - (timer.pausedAt ?? now));
+
+/**
+ * The countdown bar's fill: time left on the shown timer over the window's full length (design §15.6).
+ * A round's early end measures against the round's own length, so the grace seconds show as a sliver.
+ */
+export function barShare(timers: readonly Timer[], key: string | null, now: number): number | null {
+  const shown = timerFor(timers, key);
+  if (!shown) return null;
+  const length = (timers.find((t) => t.key === key) ?? shown).lengthMs;
+  return Math.min(1, remainingMs(shown, now) / length);
+}
 
 /** "0:42", "12:05", "4h 12m", "2d 3h". Rounded up, so it never shows 0:00 early. */
 export function formatCountdown(ms: number): string {
