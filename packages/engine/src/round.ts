@@ -5,7 +5,7 @@
 //
 // Both are pure: they read state and return events (or a rejection reason).
 // `handleCommand` (handle.ts) folds the events.
-import type { RoomId } from "@skimjob/content";
+import type { JobDef, RoomId } from "@skimjob/content";
 import type { AbilityUse, GameEvent, GameState, Move, PlayerId, PlayerState } from "./types";
 import { PUBLIC, privateTo } from "./types";
 import { ringsOf, roomDef } from "./job";
@@ -21,6 +21,9 @@ import { boughtIn, roundSales } from "./perks";
 import { coolBells, factVisibility, isTaped, raidedRooms, ringBells } from "./bells";
 import { honestyOf, splitDuffel } from "./shares";
 import { afterResult } from "./meeting";
+
+/** The job as it plays this round: the card can change a room's coins (Shift change). design §13 */
+export const roundJobOf = (state: GameState): JobDef => roundJob(jobFor(state.config), state.card, eventsFor(state.config));
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 
@@ -46,7 +49,7 @@ export function checkMove(state: GameState, player: PlayerState, raw: unknown): 
   // design §3.2 step 1, §5.3: nobody can pick a taped-off room.
   if (isTaped(state, room)) return `the ${roomDef(jobFor(state.config), room).name} is taped off`;
   // design §13: Shift change raises a room's coins this round.
-  const def = roomDef(roundJob(jobFor(state.config), state.card, eventsFor(state.config)), room);
+  const def = roomDef(roundJobOf(state), room);
   if (!isCount(duffel) || !isCount(pocket)) return "duffel and pocket must be whole numbers, 0 or more";
   // design §3.2 step 2: grab 1 coin up to the room's limit (0 in Security and on the Rooftop).
   const grab = duffel + pocket;
@@ -122,7 +125,7 @@ function grabbed(order: readonly PlayerId[], asked: (id: PlayerId) => number, ba
  * meeting) and opens the alibi window (§10); what follows waits for it (`closeAlibi`).
  */
 export function resolveRound(state: GameState, round: number, draw: Draw): GameEvent[] {
-  const job = roundJob(jobFor(state.config), state.card, eventsFor(state.config));
+  const job = roundJobOf(state);
   const powerFor = (id: PlayerId) => powerOf(state.config, player(id).role);
   const order = state.playerOrder;
   // design §12, §18: planning has closed, so the round's "someone bought" notices come out together.
