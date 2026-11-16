@@ -1,8 +1,16 @@
 /* The "This game" rulebook (design §15.6): columns that follow the width it
    has, hand-lettered section headings with a clay squiggle. Theme tokens only. */
 .dialog__sheet:has(.rulebook) {
-  width: min(1100px, 100%);
+  width: min(1240px, 100%);
   rotate: 0deg; /* a long sheet swings its corners past the screen edge */
+}
+.dialog__sheet:has(.rulebook) {
+  padding-inline: 0;
+}
+@media (min-width: 900px) {
+  .dialog__sheet:has(.rulebook) {
+    padding-inline: 22px;
+  }
 }
 .rulebook__sheet {
   display: grid;
@@ -38,7 +46,7 @@
   gap: 8px;
   min-width: 0;
   margin: 0 5px 18px 0; /* room for the frame's hatched shadow */
-  padding: 14px 16px;
+  padding: 12px 8px;
   break-inside: avoid;
 }
 .rulebook__sec > header {

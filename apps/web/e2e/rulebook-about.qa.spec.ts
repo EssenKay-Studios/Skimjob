@@ -33,6 +33,7 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
   await expect(about).toContainText("How the crew loses:");
   for (const width of [360, 390, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
+    await sheet.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
     await about.scrollIntoViewIfNeeded();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
@@ -46,6 +47,9 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
     const secs = sheet.locator(".rulebook__sec");
     expect(await secs.count()).toBeGreaterThanOrEqual(5);
     expect(await sheet.locator(".rulebook__sec > svg.sk-art").count()).toBe(await secs.count());
+    // Line length stays as long as before the boxes (main: 308 / 338 / 340 / 305 / 338 px).
+    const lineMin = { 360: 308, 390: 338, 768: 340, 1024: 305, 1280: 338 }[width]!;
+    expect((await about.locator("p").first().boundingBox())!.width, `about paragraph width at ${width}px`).toBeGreaterThanOrEqual(lineMin);
     const boxes = await secs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, b: r.bottom, w: r.width })));
     if (width <= 768) {
       expect(new Set(boxes.map((b) => Math.round(b.x / 40))).size, `one column at ${width}px`).toBe(1);
@@ -54,8 +58,8 @@ test("the rulebook opens with The game and fits at 360-1280 px @roles", async ({
       const cols = new Map<number, number>();
       for (const b of boxes) cols.set(Math.round(b.x / 40), Math.max(cols.get(Math.round(b.x / 40)) ?? 0, b.b));
       const ends = [...cols.values()];
-      const tallest = Math.max(...boxes.map((b) => b.b - b.y));
-      expect(Math.max(...ends) - Math.min(...ends), `column bottoms at ${width}px`).toBeLessThanOrEqual(tallest);
+      const shortest = Math.min(...boxes.map((b) => b.b - b.y));
+      expect(Math.max(...ends) - Math.min(...ends), `column bottoms at ${width}px`).toBeLessThanOrEqual(shortest * 2);
       for (const b of boxes) {
         const above = boxes.filter((o) => Math.round(o.x / 40) === Math.round(b.x / 40) && o.b <= b.y + 1).map((o) => o.b);
         if (above.length) expect(b.y - Math.max(...above), `gap above a section at ${width}px`).toBeLessThanOrEqual(30);
