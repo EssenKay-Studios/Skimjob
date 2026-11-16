@@ -111,7 +111,7 @@ async function playRound1(page: Page, opts: { tips: boolean }) {
   await openPanel(page, "This round");
   await pickRoom(page, "Vault");
   await grabAll(page);
-  await page.getByRole("button", { name: "Lock it in" }).click();
+  await page.locator(".move__lock").click();
   return game;
 }
 const resolved = (page: Page) => expect(page.locator(".hud__kicker")).toContainText(/Round ([2-9]|1[0-2]) of 12/, { timeout: 120_000 });

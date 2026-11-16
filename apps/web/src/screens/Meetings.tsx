@@ -313,9 +313,8 @@ function VoteSheet({ view, timers, offset, send, onDone }: Props & { onDone: () 
   const cast = async () => {
     if (!pick) return;
     setBusy(true);
-    const r = await send({ type: "castVote", vote: pick }, "Vote cast.");
+    await send({ type: "castVote", vote: pick }, "Vote cast.");
     setBusy(false);
-    if (r.ok) onDone();
   };
   return (
     <div className="vote">

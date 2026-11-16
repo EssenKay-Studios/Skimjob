@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openVote } from "./meetingCards";
 import { startGame, settle } from "./setupGame";
 
 // QA (PR #218, S4.8): the meeting screens in a real bot game, 6 and 12 seats, a 24-character host name, Open and Secret.
@@ -60,8 +61,7 @@ for (const bots of [5, 11])
           await page.getByRole("button", { name: "Sure? Tap again to call it" }).click();
         }
       });
-      const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
-      await expect(dialog).toBeVisible({ timeout: 30_000 });
+      const dialog = await openVote(page, 30_000); // nothing opens by itself (#344)
       await paused(page, game.id, async () => {
         await expect(dialog).toContainText("Emergency pool:");
         await widths(page, `${mode}-${bots + 1}-vote`);

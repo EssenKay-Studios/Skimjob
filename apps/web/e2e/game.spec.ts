@@ -51,20 +51,22 @@ test("a host and a guest play a 15-min game against bots to the end @move", asyn
   let votes = 0;
   while (!(await gameOver(page).isVisible())) {
     // Every interaction below waits generously for its click and counts only what the UI confirms ("Vote cast",
-    // "Locked in: Office", "Alibi posted."), never the click itself. A click that fails under load (the
+    // "Grabbed from Office", "Alibi posted."), never the click itself. A click that fails under load (the
     // sheet still animating, the round gone) is retried on the next pass. The three steps run side by side:
     // one that stalls on a vanished button (a 5 s click timeout) must not eat the result or vote window.
     // Issue #127: 1 s clicks that were counted, or followed by "Back to the board", left votes/alibis at 0.
     const landed = (l: Locator) => l.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
     const click = (l: Locator) => l.click({ timeout: 5000 }).catch(() => {});
 
-    // Each meeting (M2-7, design §9): the vote dialog opens by itself; the host skips.
+    // Each meeting (M2-7, design §9): "Vote now" opens the vote dialog (#344); the host skips.
     const vote = async () => {
       const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
+      const now = page.getByRole("button", { name: "Vote now" }).first();
+      if (await now.isVisible().catch(() => false)) await click(now);
       if (!(await dialog.isVisible().catch(() => false))) return;
       await click(dialog.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }));
       await click(dialog.getByRole("button", { name: "Cast vote" }));
-      if (await landed(dialog.getByRole("button", { name: "Vote cast" }))) {
+      if (await landed(dialog.getByText("Your vote: skip. It's final."))) {
         votes++;
         await click(dialog.getByRole("button", { name: "Back to the board" }));
       }
@@ -72,11 +74,11 @@ test("a host and a guest play a 15-min game against bots to the end @move", asyn
     const move = async () => {
       // Below 1024 px the move panel is a sheet, and the page's own timer (the alibi poster) wants it open too: keep it open.
       await keepRoundOpen(page);
-      if (!(await page.getByRole("button", { name: "Lock it in" }).isVisible().catch(() => false))) return;
+      if (!(await page.locator(".move__lock").isVisible().catch(() => false))) return;
       await pickRoom(page, "Office", 5000).catch(() => {});
       await grabAll(page, 5000).catch(() => {});
-      await click(page.getByRole("button", { name: "Lock it in" }));
-      if (await landed(page.getByText(/Locked in: Office/))) moves++;
+      await click(page.locator(".move__lock"));
+      if (await landed(page.getByText(/^Grabbed from Office:/))) moves++;
     };
     await Promise.all([vote(), move()]);
     await page.waitForTimeout(150); // sleep: paces the vote/move race loop
@@ -148,7 +150,17 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await openPanel(page, "This round");
   await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible();
   await expect(page.getByText("Miss the deadline and you go to the Lobby, handing everything in.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Lock it in" })).toBeDisabled();
+  await expect(page.locator(".move__lock")).toBeDisabled();
+  // design §15.6: no room buttons and no room row; rooms are picked on the bank.
+  await expect(page.getByText("Tap a room on the bank.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Rooms", exact: true })).toHaveCount(0);
+
+  // Security needs a room to watch before it can lock in. design §6.1
+  await pickRoom(page, "Security");
+  await expect(page.locator(".move__lock")).toHaveText("Grab from Security");
+  await expect(page.locator(".move__lock")).toBeDisabled();
+  await page.getByRole("group", { name: "Room to watch" }).getByRole("button", { name: "Vault" }).click();
+  await expect(page.locator(".move__lock")).toBeEnabled();
 
   // The Vault's 3 coins start in the Grab row: tap one to pick it up, tap the Pocket to drop it; a drag sends another (design §3.2).
   await pickRoom(page, "Vault");
@@ -156,9 +168,9 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await expect(pileCoins(page, "room")).toHaveCount(3);
   await expect(pileCoins(page, "duffel")).toHaveCount(0);
   await expect(pileCoins(page, "pocket")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Lock it in" })).toBeDisabled();
+  await expect(page.locator(".move__lock")).toBeDisabled();
   await tapMove(page, "room", "duffel");
-  await expect(page.getByRole("button", { name: "Lock it in" })).toBeEnabled();
+  await expect(page.locator(".move__lock")).toBeEnabled();
   await grabAll(page);
   await expect(pileCoins(page, "duffel")).toHaveCount(3);
   await tapMove(page, "duffel", "pocket");
@@ -176,9 +188,13 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await expect(pileCoins(page, "duffel")).toHaveCount(2);
   await tapMove(page, "duffel", "pocket");
   await expect(pileCoins(page, "pocket")).toHaveCount(2);
-  await page.getByRole("button", { name: "Lock it in" }).click();
-  await expect(page.getByRole("button", { name: "Locked in" })).toBeDisabled();
-  await expect(page.getByText("Locked in: Vault, pocket 2.")).toBeVisible();
+  await expect(page.locator(".move__lock")).toHaveText("Grab from Vault");
+  await page.locator(".move__lock").click();
+  // design §3.2: final once locked in: what you grabbed and the round's countdown, no button and no room to pick.
+  await expect(page.getByText("Grabbed from Vault: 1 to the duffel, 2 in your pocket.")).toBeVisible();
+  await expect(page.locator(".move__lock")).toHaveCount(0);
+  await expect(page.locator(".move .countdown")).toContainText("round ends in");
+  await expect(page.getByRole("group", { name: "The bank: pick a room" })).toHaveCount(0);
   await openPanel(page, "Crew");
   await expect(page.locator(".crew-seat.is-you .crook-avatar--ready")).toBeVisible(); // your own "locked in" mark (everyone's is public)
   // Lock-ins are public (owner decision, 2 Nov): the bots have locked in, the idle guest hasn't; never a room or split.
@@ -187,13 +203,7 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await expect(page.locator(".crew-seat:not(.is-you)").filter({ hasText: /[a-z]B\b/ }).first()).toContainText("bot");
   await shot(page, "mid-round");
 
-  // Security needs a room to watch before it can lock in. design §6.1
   await openPanel(page, "This round");
-  await pickRoom(page, "Security");
-  await expect(page.getByRole("button", { name: "Update move" })).toBeDisabled();
-  await page.getByRole("group", { name: "Room to watch" }).getByRole("button", { name: "Vault" }).click();
-  await page.getByRole("button", { name: "Update move" }).click();
-  await expect(page.getByText("Locked in: Security, all to the duffel.")).toBeVisible();
 
   // Drop the socket: the screen says it is reconnecting, opens a new one, and the move is still there.
   expect(await gameSockets()).toBe(1);
@@ -201,7 +211,7 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await expect(page.getByText("Reconnecting…")).toBeVisible();
   await expect(page.getByText("Reconnecting…")).toBeHidden({ timeout: 10_000 });
   expect(await gameSockets()).toBe(2);
-  await expect(page.getByText("Locked in: Security, all to the duffel.")).toBeVisible();
+  await expect(page.getByText("Grabbed from Vault: 1 to the duffel, 2 in your pocket.")).toBeVisible();
   await idle.close();
 });
 
@@ -222,10 +232,10 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   // The honesty meter reads full before any coin is taken (design §7.5).
   await expect(page.getByRole("meter", { name: "Honesty" })).toHaveAttribute("aria-valuenow", "100");
 
-  // The board drives the move panel, and the panel drives the board.
+  // The board drives the move panel: the only place to pick a room (#344).
   await board.locator(".bank-room[data-room=vault]").click();
   await openPanel(page, "This round");
-  await expect(page.locator(".move__room-name")).toHaveText("Vault");
+  await expect(page.locator("#move-h")).toHaveText("Round 1 · Vault");
   await closePanel(page);
   await expect(board.locator(".bank-room[data-room=vault]")).toHaveAttribute("aria-pressed", "true");
   await expect(board.getByText(/heading for the Vault/)).toBeVisible();
@@ -236,8 +246,10 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   // Only you stand in the bank while planning: nobody else's pick is drawn.
   await expect(board.locator(".bank-room .crook-fig")).toHaveCount(1);
   await grabAll(page);
-  await page.getByRole("button", { name: "Lock it in" }).click();
-  await expect(page.getByText("Locked in: Office")).toBeVisible();
+  await page.locator(".move__lock").click();
+  await expect(page.getByText(/^Grabbed from Office:/)).toBeVisible();
+  await closePanel(page);
+  await expect(board.getByText("Round 1: you're locked in to the Office.")).toBeVisible();
 
   // Claim a role from the role card in Crew (#327), any time (owner, 2 Nov): once between meetings.
   await openPanel(page, "Crew");

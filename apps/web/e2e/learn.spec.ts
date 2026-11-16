@@ -56,7 +56,7 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   await expect(page.getByRole("button", { name: "Black market" })).toHaveCount(0);
   await pickRoom(page, "Lobby");
   await grabAll(page);
-  await page.getByRole("button", { name: "Lock it in" }).click();
+  await page.locator(".move__lock").click();
 
   // Locked in: the guide explains the alibi pop-up before it comes.
   await expect(stepDialog(page, "alibi")).toContainText("Miss it and the crew sees the room you were really in");

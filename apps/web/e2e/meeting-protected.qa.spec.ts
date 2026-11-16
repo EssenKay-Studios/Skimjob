@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { clearMeeting } from "./meetingCards";
+import { clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 
 // QA (PR #226, the lost vote): seed meeting-4's round 1 ends in a raid whose police briefing shakes a bot down, so that
@@ -51,7 +51,7 @@ test("a briefing's protected bot: on the sealed picker, off the live one, and th
   });
 
   // The notice runs, the vote opens; then held again while every check and vote lands.
-  const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
+  const dialog = await openVote(page); // nothing opens by itself (#344)
   await expect(dialog).toContainText("Emergency meeting · called by you", { timeout: 20_000 });
   await held(async () => {
     const note = dialog.locator(".briefing__protected");
@@ -62,13 +62,11 @@ test("a briefing's protected bot: on the sealed picker, off the live one, and th
     await expect(live).toHaveCount(3); // two bots and Skip
     for (const t of await live.allInnerTexts()) expect(t.trim().endsWith(shielded), `live picker offers ${t}`).toBe(false);
     await shot("live-picker");
-    // Every bot the live picker offers takes the vote (the lost vote was a refused one): cast one, then change to the other.
-    for (const i of [0, 1]) {
-      const name = (await live.nth(i).innerText()).trim().replace(/^\S\s*/, "");
-      await live.nth(i).click();
-      await dialog.getByRole("button", { name: i === 0 ? "Cast vote" : "Change vote" }).click();
-      await expect(dialog.locator(".vote__status")).toContainText(`Your vote: shake down ${name}`);
-    }
+    // A bot the live picker offers takes the vote (the lost vote was a refused one); the vote is final (design §9.5).
+    const name = (await live.nth(1).innerText()).trim().replace(/^\S\s*/, "");
+    await live.nth(1).click();
+    await dialog.getByRole("button", { name: "Cast vote" }).click();
+    await expect(dialog.locator(".vote__status")).toContainText(`Your vote: shake down ${name}. It's final.`);
     await shot("live-voted");
   });
   expect(errors).toEqual([]);

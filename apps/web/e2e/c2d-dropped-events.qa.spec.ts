@@ -31,13 +31,16 @@ test("a 15-min game with events on, played to the end: kept cards flip, no dropp
   while (!(await gameOver(page).isVisible())) {
     await keepRoundOpen(page);
     const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
+    // Nothing opens by itself (#344): "Vote now" opens the vote.
+    const now = page.getByRole("button", { name: "Vote now" }).first();
+    if (await now.isVisible().catch(() => false)) await now.click({ timeout: 1000 }).catch(() => {});
     if (await dialog.isVisible().catch(() => false)) {
       seen.push(await text(page));
       await dialog.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }).click({ timeout: 1000 }).catch(() => {});
       await dialog.getByRole("button", { name: "Cast vote" }).click({ timeout: 1000 }).catch(() => {});
       await dialog.getByRole("button", { name: "Back to the board" }).click({ timeout: 1000 }).catch(() => {});
     }
-    const lock = page.getByRole("button", { name: "Lock it in" });
+    const lock = page.locator(".move__lock");
     if (await lock.isVisible().catch(() => false)) {
       seen.push(await text(page));
       await pickRoom(page, "Office", 1000).catch(() => {});

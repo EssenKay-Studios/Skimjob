@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { clearMeeting } from "./meetingCards";
+import { clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 
 // M2-7 acceptance (docs/m2-plan.md): one full meeting and vote in the browser,
@@ -49,7 +49,7 @@ async function paused(page: Page, gameId: string, steps: () => Promise<void>) {
 }
 
 for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
-  test(`an emergency meeting: call it, vote, change the vote, see the result (${mode}) @meeting`, async ({ page }, info) => {
+  test(`an emergency meeting: call it, vote (final), see the result (${mode}) @meeting`, async ({ page }, info) => {
     // Not about widths (game.responsive.spec.ts covers them): Hidden at both, the other modes on desktop only.
     test.skip(mode !== "hiddenThenRevealed" && info.project.name !== "desktop", "one viewport is enough");
     test.setTimeout(90_000);
@@ -83,9 +83,11 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
       await expect(alert).toContainText("Emergency meeting in");
     });
 
-    // The vote window opens by itself as a dialog.
+    // Nothing opens by itself (#344): "Vote now" opens the vote window.
     const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
-    await expect(dialog).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Vote now" }).first()).toBeAttached({ timeout: 20_000 });
+    await expect(dialog).toBeHidden();
+    await openVote(page);
     await expect(dialog).toContainText(mine ? "Emergency meeting · called by you" : /Emergency meeting · called by \w+B\b/);
     // The briefing: why it is on, and the pool the call just spent (design §9.1, §9.3).
     await expect(dialog).toContainText("Called from the crew's emergency pool.");
@@ -95,14 +97,12 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
       // Three others and Skip, never yourself, and never a protected player (§9.7): a regular meeting before this one may have shaken one down.
       const shielded = ((await dialog.locator(".briefing__protected").textContent({ timeout: 1_000 }).catch(() => null)) ?? "").split("list: ")[1]?.replace(/\.$/, "").split(", ") ?? [];
       await expect(pick.getByRole("button")).toHaveCount(4 - shielded.filter((n) => n !== "You").length);
-      await pick.getByRole("button").first().click();
-      await dialog.getByRole("button", { name: "Cast vote" }).click();
-      await expect(dialog.locator(".vote__status")).toContainText(/Your vote: shake down \w+B\b/);
-      // design §11.2: change it until the window closes.
       await pick.getByRole("button", { name: "Skip" }).click();
-      await dialog.getByRole("button", { name: "Change vote" }).click();
-      await expect(dialog.locator(".vote__status")).toContainText("Your vote: skip.");
-      await expect(dialog.getByRole("button", { name: "Vote cast" })).toBeDisabled();
+      await dialog.getByRole("button", { name: "Cast vote" }).click();
+      // design §9.5: the vote is final: no picker and no button to change it.
+      await expect(dialog.locator(".vote__status")).toContainText("Your vote: skip. It's final.");
+      await expect(pick).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: /Cast vote|Change/ })).toHaveCount(0);
 
       // Each mode shows only what it allows (design §11.2).
       if (mode === "open") {
@@ -114,13 +114,11 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
       }
       await shot(page, `${mode}-vote`);
 
-      // Back to the board and in again.
+      // Back to the board: "Vote now" has become the countdown, "Voted: skip" on phones (design §15.6).
       await dialog.getByRole("button", { name: "Back to the board" }).click();
       await expect(dialog).toBeHidden();
-      await page.getByRole("button", { name: "Change your vote" }).click();
-      await expect(dialog).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: "Vote now" })).toHaveCount(0);
+      await expect(page.getByText("votes close in").first()).toBeVisible();
     });
 
     // The window closes: the result card with the tally (after the Bail window, if a bot holds one).
@@ -172,7 +170,7 @@ test("a player a shakedown passed against is left off the next vote's list (desi
   await clearMeeting(page);
   await expect(page.getByRole("button", { name: "Call an emergency meeting" })).toBeEnabled({ timeout: 30_000 });
   await paused(page, game.id, () => callEmergency(page));
-  const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
+  const dialog = await openVote(page);
   await expect(dialog).toContainText("Emergency meeting · called by you", { timeout: 20_000 });
   const pick = dialog.getByRole("group", { name: "Your vote" });
   // The protected bot is named on the briefing and left off the list: two others and Skip.
@@ -217,6 +215,10 @@ test("propose a meeting time, a second player backs it, and leave a sealed vote 
   await panel.getByRole("group", { name: "Sealed vote" }).getByRole("button", { name: "Skip" }).click();
   await panel.getByRole("button", { name: "Seal vote" }).click();
   await expect(panel.getByText("Sealed: skip")).toBeVisible();
+  // design §9.5: a sealed vote is final: no picker and no way to seal again.
+  await expect(panel.getByText("Your sealed vote is final")).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Sealed vote" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Seal/ })).toHaveCount(0);
   await expect(await openLead(page, "Crew")).toContainText("Seen by you You sealed a vote to skip.");
   await guestCtx.close();
   await away.close();
