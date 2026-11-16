@@ -94,8 +94,26 @@
 .hud__stat > .meta .infotip {
   margin-block: -14px;
 }
-.hud__card {
-  margin-top: 6px;
+/* The round's event: a strip along the bottom of the top bar, under every stat, on every layout (#339). */
+.hud__event {
+  grid-column: 1 / -1;
+  padding-top: 8px;
+  border-top: 1.3px dashed var(--rule);
+}
+.hud__event .infotip__btn--label {
+  border: 1.4px solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--gold);
+  box-shadow: var(--shadow-card);
+}
+.hud__event-icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+.hud__event-icon svg {
+  width: 100%;
+  height: 100%;
 }
 /* Wanted: the stars and its label. */
 .hud__wanted {

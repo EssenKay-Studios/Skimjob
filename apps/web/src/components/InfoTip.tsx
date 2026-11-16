@@ -3,9 +3,11 @@
 // the caller. A 44 px button; a tap pins the tip, a mouse hover or keyboard
 // focus previews it, Esc, the close button, a tap elsewhere or the "i" leaving the
 // screen closes it; a scroll or resize only moves it along. The tip is a native
-// popover, so it sits above sheets and is never clipped.
+// popover, so it sits above sheets and is never clipped. With `children`, the
+// button shows them before the "i" and they name it, with "What it means" after
+// for screen readers (the top bar's event strip, §15.6).
 import { infoText, type InfoRef } from "@skimjob/content";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { Close } from "./icons";
 import { SketchFrame } from "./SketchFrame";
 import "./infotip.css";
@@ -23,7 +25,7 @@ let pinnedTip: string | undefined;
 /** Opens the "This game" rulebook; the tips under it end with a "More in This game" link. None: no link (outside a game, or inside the rulebook itself). */
 export const MoreInGame = createContext<(() => void) | null>(null);
 
-export function InfoTip({ info }: { readonly info: InfoRef }) {
+export function InfoTip({ info, children }: { readonly info: InfoRef; readonly children?: ReactNode }) {
   const entry = infoText(info);
   const more = useContext(MoreInGame);
   const id = useId();
@@ -144,8 +146,8 @@ export function InfoTip({ info }: { readonly info: InfoRef }) {
       <button
         ref={button}
         type="button"
-        className="infotip__btn"
-        aria-label={`About ${entry.name}`}
+        className={children ? "infotip__btn infotip__btn--label" : "infotip__btn"}
+        aria-label={children ? undefined : `About ${entry.name}`}
         aria-expanded={open}
         aria-controls={id}
         aria-describedby={`${id}-text`}
@@ -163,6 +165,8 @@ export function InfoTip({ info }: { readonly info: InfoRef }) {
           setOpen(true);
         }}
       >
+        {children}
+        {children && <span className="visually-hidden">. What it means</span>}
         <span className="infotip__i" aria-hidden="true">
           i
         </span>

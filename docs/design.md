@@ -495,6 +495,7 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 
 - **One look everywhere:** the hand-drawn notebook style of `docs/ui-style.md`, from the shared kit and `theme.css` tokens only.
 - **One screen, no long scroll:** the bank board in the middle (coins, bells, tape, Wanted, the bank pile), a "This round" panel (your move and its preview, the event card), and the ledger, chat and rules in tabs or drawers; bottom sheets on phones, three columns on laptops. Checked at 360, 390, 768, 1024 and 1280 px.
+- **The event in the top bar:** in a round with an event card (§13), a strip along the bottom of the top bar, under every stat, reads "Event: {name}" (a Lockdown adds its closed room); a tap opens the event's line (§20.4) in the shared `InfoTip` pop-up. In a round without one, there is no strip.
 - **The move as a picture:** tap coins, drag each into the duffel or the pocket; the bell previews the rings.
 - **Info on everything:** one shared `InfoTip` (tap, hover or focus; ≥ 44 px target) on every icon, room, bell, perk, role and meter, with its line from content (§20).
 - **"This game" rulebook:** opens with **The game** (what it is about and how you win or lose, §1, §6, §8; content `aboutFor`), then only this game's roles (per the role list), rooms, events and 3 shop items, plus a **Terms** glossary (§20.5), one tap from anywhere.

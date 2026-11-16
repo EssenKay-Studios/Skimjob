@@ -136,23 +136,33 @@ test("a crook never hides the CLOSED card of a taped room @board", async ({ page
   expect(order.lastIndexOf(true)).toBe(order.length - 1);
 });
 
-test("the top bar: your stash first, the safe full with no total, the stats on one baseline (#240, #236) @board", async ({ page }, info) => {
+test("the top bar: your stash first, the safe full with no total, the stats on one baseline, the event in a strip below (#240, #236, #339) @board", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "one run is enough");
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
-  // design §13: this round's event card (Lockdown, the vault closed) on every view the real server sends, so the
-  // baseline below is checked in a round with a card line, which must not lift Wanted (#240 review).
+  // design §13: a Lockdown on every view the real server sends: first last round's, then this round's, so the
+  // baseline below is checked in a round with an event, whose strip must not lift Wanted (#240 review).
+  let card: (round: number) => unknown = (round) => ({ round: round - 1, id: "lockdown", room: "vault" });
   await page.routeWebSocket(/\/api\/games\/.*\/ws$/, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((m) => {
       if (typeof m !== "string" || !m.startsWith('{"view"')) return ws.send(m);
       const msg = JSON.parse(m) as { view: { round: number; card: unknown } };
-      msg.view.card = { round: msg.view.round, id: "lockdown", room: "vault" };
+      msg.view.card = card(msg.view.round);
       ws.send(JSON.stringify(msg));
     });
   });
+  // design §15.6 (#339): no strip in a round without an event of its own.
   await page.goto(`/game/${game.id}`);
-  await expect(page.locator(".hud").getByText("Card: Lockdown (Vault closed)")).toBeVisible();
+  await page.locator(".hud__stash").waitFor();
+  await expect(page.locator(".hud__event")).toHaveCount(0);
+  // The strip along the bottom reads "Event: …", a Lockdown with its closed room (the longest room name, so it must
+  // wrap on a phone rather than run off it), and no old "Card:" line is left.
+  card = (round) => ({ round, id: "lockdown", room: "managersOffice" });
+  await page.reload();
+  const event = page.locator(".hud__event").getByRole("button", { name: /^Event: Lockdown · Manager's office closed ?\. What it means$/ });
+  await expect(event).toBeVisible();
+  await expect(page.locator(".hud").getByText(/^Card:/)).toHaveCount(0);
   // design §7: your own stash only, the first stat, before Share.
   await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__stash/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
   await expect(page.getByRole("img", { name: "Your stash: 0 coins" })).toBeVisible();
@@ -173,7 +183,16 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       expect(fit.left, `${width}px left padding`).toBeGreaterThanOrEqual(14);
       expect(fit.right, `${width}px right padding`).toBeGreaterThanOrEqual(14);
       expect(fit.overflow, `${width}px overflow`).toBe(false);
-      // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the card line).
+      // The event strip runs under every stat, inside the top bar, and its button keeps a 44 px target.
+      const strip = await page.evaluate(() => {
+        const stats = [...document.querySelectorAll(".hud .hud__stat")].map((e) => e.getBoundingClientRect().bottom);
+        const box = document.querySelector(".hud__event .infotip__btn")!.getBoundingClientRect();
+        return { below: box.top - Math.max(...stats), height: box.height, spill: box.right - document.querySelector(".hud")!.getBoundingClientRect().right };
+      });
+      expect(strip.below, `${width}px: the event strip under the stats`).toBeGreaterThanOrEqual(0);
+      expect(strip.height, `${width}px: the event's target`).toBeGreaterThanOrEqual(44);
+      expect(strip.spill, `${width}px: the event strip inside the top bar`).toBeLessThanOrEqual(0);
+      // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the event strip).
       const rows = await page.evaluate(() =>
         [
           [".hud__stash > .meta", ".hud__share > .meta", ".hud__bank > .meta"],
@@ -185,6 +204,15 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       if (width < 1024) expect(rows[1]![0]!, `${width}px: Honesty and Wanted under the bags`).toBeGreaterThan(rows[0]![0]!);
     }).toPass({ timeout: 5_000 });
   }
+  // A click opens the event's line from content (design §20.4) in the shared InfoTip pop-up; Esc closes it.
+  await event.click();
+  const tip = page.getByRole("note", { name: "Lockdown" });
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("One room is closed this round.");
+  await expect(tip.getByRole("button", { name: "More in This game" })).toBeVisible();
+  await expect(event).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
 });
 
 test("the taped room reads CLOSED with its rounds, a siren spins and its bell is off @board", async ({ page }, info) => {

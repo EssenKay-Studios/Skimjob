@@ -36,6 +36,14 @@ export function InfoTipSection() {
           </li>
         ))}
       </ul>
+      {/* With a label the whole tag is the button: the top bar's event strip (§15.6), here at its longest, in a phone's width. */}
+      <div className="g-row g-infotips__label">
+        <InfoTip info={{ kind: "event", id: "lockdown" }}>
+          <span>
+            <b>Event:</b> Lockdown · Manager's office closed
+          </span>
+        </InfoTip>
+      </div>
       <div className="g-row g-infotips__edge">
         <Button variant="secondary" seed="g-infotip-sheet" onClick={() => setOpen(true)}>
           Open a sheet with a tip

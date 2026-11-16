@@ -296,6 +296,9 @@ hr.dashed {
   gap: 2px;
   margin: 0;
 }
+.g-infotips__label {
+  max-width: 260px;
+}
 .g-infotips__edge {
   justify-content: space-between;
 }
