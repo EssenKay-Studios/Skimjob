@@ -20,11 +20,11 @@
 }
 
 /* ---------- HUD ---------- */
-/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted, centred in the box (#344).
-   Within the stats every one ends in a label line of the same size, so bottom-aligned they share one baseline (#236). */
+/* Laptops: one row, the phase then Stash, Share, Bank, Honesty and Wanted. The stats are one block, centred in the
+   box (#344); inside it every stat ends in a label line of the same size, so bottom-aligned they share one baseline (#236). */
 .hud {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 14px 34px;
   align-items: center;
   padding: 10px 4px 12px;
@@ -70,6 +70,11 @@
   font-weight: 650;
 }
 /* The three money drawings, set further apart than the other stats. */
+.hud__stats {
+  display: flex;
+  align-items: end;
+  gap: 34px;
+}
 .hud__bags {
   display: flex;
   align-items: end;
@@ -369,6 +374,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 0;
+}
+/* The stats block steps aside: the bags and the risk row are rows of the HUD's own grid. */
+.shell--narrow .hud__stats {
+  display: contents;
 }
 .shell--narrow .hud__bags {
   display: grid;
