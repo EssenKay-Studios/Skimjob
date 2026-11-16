@@ -53,9 +53,11 @@ import {
   type Timer,
 } from "../game/hud";
 import { endingText } from "../game/reveal";
-import { bailPromptOf, openMeetingOf, slotText } from "../game/meeting";
-import { DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard } from "./Meetings";
-import { useCountdown, useGame, useNow, type ClientCommand, type Connection, type GameChannel, type Reply } from "../game/useGame";
+import { openMeetingOf, slotText } from "../game/meeting";
+import { nextStep, type NextStep } from "../game/nextStep";
+import { CountdownBar } from "../components/Countdown";
+import { DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard, type VoteDialog } from "./Meetings";
+import { useCountdown, useCountdownBar, useGame, useNow, type ClientCommand, type Connection, type GameChannel, type Reply } from "../game/useGame";
 import { api, ApiError, sentence, UNREACHABLE, type LobbyView } from "../api";
 import { navigate } from "../router";
 import { useGameChat } from "./GameChat";
@@ -221,16 +223,9 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   const [rules, setRules] = useState(false);
   const chat = useGameChat({ gameId, view, channel, dmNotices });
   const [open, setOpen] = useState<string | null>(null);
-  // The vote window lives in the "This round" panel: below 1024 px a meeting opening brings that sheet up (and with it the vote dialog).
-  const meetingId = openMeetingOf(view)?.meetingId ?? null;
-  useEffect(() => {
-    if (meetingId) setOpen("round");
-  }, [meetingId]);
-  // design §9.6, §17.4: the Bail choice is in the same panel; it comes up when the window opens for the holder.
-  const bailId = bailPromptOf(view)?.meetingId ?? null;
-  useEffect(() => {
-    if (bailId) setOpen("round");
-  }, [bailId]);
+  // design §15.6: nothing opens by itself; the vote dialog opens from a "Vote now" button (the meeting it was opened for).
+  const [voteFor, setVoteFor] = useState<string | null>(null);
+  const vote = { open: voteFor !== null && voteFor === openMeetingOf(view)?.meetingId, show: () => setVoteFor(openMeetingOf(view)?.meetingId ?? null), hide: () => setVoteFor(null) };
   // design §11.1: a move power is used in your move, so the role card's "Use power" brings up This round at the move panel (on phones that sheet replaces Crew).
   const [toMove, setToMove] = useState(0);
   useEffect(() => {
@@ -245,7 +240,7 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       node: (
         <div className="round">
           {host && <GameHost gameId={gameId} game={host} view={view} control={channel.control} />}
-          {outcome ? <GameOver view={view} /> : <Actions view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} pick={pick} />}
+          {outcome ? <GameOver view={view} /> : <Actions view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} pick={pick} vote={vote} />}
           {view.reveal && <Reveal summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} marks={myMarks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs} />}
         </div>
       ),
@@ -280,16 +275,18 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       </div>
       <GameShell
         status={<Hud view={view} timers={timers} offset={offset} hostPaused={channel.control.pausedAt !== null} />}
-        board={<BankBoard view={view} pick={planning !== null ? pick : null} />}
+        board={<BankBoard view={view} pick={planning !== null && !view.me.move ? pick : null} />}
         dock={
           outcome ? undefined : (
-            <>
-              <span className="hand shell__dock-room">{planning !== null ? (pick.room ? roomName(pick.room) : "No room picked") : phaseInfo(view).title}</span>
-              <span className="shell__fill" />
-              <Button variant="primary" seed="dock-round" onClick={() => setOpen("round")}>
-                {planning !== null ? (view.me.move ? "Change move" : "Pick your room") : "This round"}
-              </Button>
-            </>
+            <Dock
+              step={nextStep(view, pick.room)}
+              timers={timers}
+              offset={offset}
+              onAct={(opens) => {
+                setOpen("round");
+                if (opens === "vote") vote.show();
+              }}
+            />
           )
         }
         panels={panels}
@@ -302,6 +299,26 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       <ResultDialog view={view} pins={pins} dismissed={cardDismissed} onDismiss={onCardDismiss} />
       <RulebookSheet open={rules} onClose={() => setRules(false)} view={view} />
     </MoreInGame.Provider>
+  );
+}
+
+/** The bottom bar on phones and tablets: the step's label, then its action button or, once done, its countdown. design §15.6 */
+function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonly Timer[]; offset: number; onAct: (opens: "round" | "vote") => void }) {
+  const left = useCountdownBar(timers, step.action ? null : (step.timer?.key ?? null), offset);
+  return (
+    <>
+      <span className="hand shell__dock-label">{step.label}</span>
+      {step.action ? (
+        <>
+          <span className="shell__fill" />
+          <Button variant="primary" seed="dock-round" onClick={() => onAct(step.action!.opens)}>
+            {step.action.text}
+          </Button>
+        </>
+      ) : left ? (
+        <CountdownBar left={left} label={step.timer!.label} className="shell__dock-countdown" />
+      ) : null}
+    </>
   );
 }
 
@@ -428,7 +445,9 @@ function BankBoard({ view, pick }: { view: PlayerView; pick: Pick | null }) {
     scene.round === 0
       ? "The job hasn't started."
       : scene.mode === "pick"
-        ? scene.selected
+        ? view.me.move
+          ? `Round ${scene.round}: you're locked in to the ${names[view.me.move.room] ?? roomName(view.me.move.room)}.`
+          : scene.selected
           ? `Round ${scene.round}: you're heading for the ${names[scene.selected] ?? roomName(scene.selected)}. Tap another room to change.`
           : `Round ${scene.round}: tap a room to pick it.`
         : `Round ${scene.round} as you saw it. Dashed figures are alibi claims, true or not.`;
@@ -504,14 +523,15 @@ function Seats({ view, presence, offset }: { view: PlayerView; presence: Presenc
   );
 }
 
-function Actions({ view, timers, offset, send, autoMeetings, pick }: BoardProps & { pick: Pick }) {
+function Actions({ view, timers, offset, send, autoMeetings, pick, vote }: BoardProps & { pick: Pick; vote: VoteDialog }) {
   const p = view.phase;
   const voting = p.kind === "meeting" || p.kind === "shakedownPending";
   return (
     <>
-      {p.kind === "meeting" && <MeetingNow view={view} timers={timers} offset={offset} send={send} />}
+      {p.kind === "meeting" && <MeetingNow view={view} timers={timers} offset={offset} send={send} vote={vote} />}
       {p.kind === "shakedownPending" && <DecidingPanel view={view} timers={timers} offset={offset} send={send} />}
-      <LatestCard view={view} send={send} />
+      {/* design §10.2: the latest round's card is in This round only while the crew votes or decides a shakedown. */}
+      {voting && <LatestCard view={view} send={send} />}
       {p.kind === "planning" ? (
         <MovePanel key={p.round} view={view} round={p.round} timers={timers} offset={offset} send={send} pick={pick} />
       ) : voting ? null : (

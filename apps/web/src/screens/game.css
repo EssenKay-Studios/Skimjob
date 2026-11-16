@@ -198,17 +198,10 @@
   font-size: 19px;
 }
 
-.move__room {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-.move__room-name {
+.move__empty,
+.move__done {
   font-size: 18px;
-}
-.move__fill {
-  flex: 1;
+  line-height: 1.4;
 }
 .move__short,
 .move__warn {
@@ -259,6 +252,9 @@
   gap: 10px 16px;
 }
 .move__status {
+  flex: 1 1 220px;
+}
+.move__foot > .countdown {
   flex: 1 1 220px;
 }
 

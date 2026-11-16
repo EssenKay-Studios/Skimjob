@@ -136,7 +136,7 @@ export function emergencyOf(view: PlayerView): EmergencyState {
 export function bailPromptOf(view: PlayerView): { readonly meetingId: string; readonly use: boolean; readonly answered: boolean } | null {
   const d = decidingOf(view);
   if (!d || d.target !== view.me.id || !view.me.roleState.bail) return null;
-  // The latest choice counts; no answer means don't use.
+  // The one answer is final; no answer means don't use.
   let use = false;
   let answered = false;
   for (const { event: e } of view.caseFile)

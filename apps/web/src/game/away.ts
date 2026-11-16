@@ -94,7 +94,7 @@ export function nextUp(view: PlayerView): string | null {
   const p = view.phase;
   switch (p.kind) {
     case "planning":
-      return view.me.move ? `Now: round ${p.round}, you're locked in (you can still change it).` : `Now: round ${p.round}. Pick your room before the deadline.`;
+      return view.me.move ? `Now: round ${p.round}, you're locked in.` : `Now: round ${p.round}. Pick your room before the deadline.`;
     case "meeting":
       return view.me.vote || view.me.sealedVote ? "Now: the meeting is open; your vote is in." : "Now: the meeting is open. Cast your vote.";
     case "shakedownPending":

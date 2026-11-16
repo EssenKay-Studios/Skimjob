@@ -1,7 +1,8 @@
-// The move panel: pick a room, grab coins, drag each coin into the duffel or
-// your pocket, with previews (the bell bulbs your grab lights, what the duffel
-// adds to the share, "the bank may run short"), and use your role's power.
-// design §3.2, §5.2, §11.1; mockup 1b
+// The move panel: for the room tapped on the bank, grab coins, drag each coin
+// into the duffel or your pocket, with previews (the bell bulbs your grab lights,
+// what the duffel adds to the share, "the bank may run short"), and use your
+// role's power. A move is final once locked in: then the panel shows what you
+// grabbed and the round's countdown. design §3.2, §5.2, §11.1, §15.6; mockup 1b
 import { useMemo, useState } from "react";
 import { ROLE_TEXT } from "@skimjob/content";
 import type { Move, PlayerId, PlayerView, RoomId } from "@skimjob/engine";
@@ -13,9 +14,10 @@ import { InfoTip } from "../components/InfoTip";
 import { Play } from "../components/icons";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
-import { useCountdown, type ClientCommand, type Reply } from "../game/useGame";
+import { CountdownBar } from "../components/Countdown";
+import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
 import { defaultRoom, justMissed, namesOf, roomOptions, type Timer } from "../game/hud";
-import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, powerControl, sameMove, shareEach, type PowerControl } from "../game/move";
+import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, powerControl, shareEach, type PowerControl } from "../game/move";
 import { roomName } from "../game/describeEvent";
 
 export interface MovePanelProps {
@@ -24,8 +26,8 @@ export interface MovePanelProps {
   readonly timers: readonly Timer[];
   readonly offset: number;
   readonly send: (cmd: ClientCommand, done?: string) => Promise<Reply>;
-  /** The room picked (here or on the bank board) for the round being planned, not yet locked in. */
-  readonly pick: { readonly room: RoomId | null; readonly setRoom: (room: RoomId) => void };
+  /** The room tapped on the bank board for the round being planned, not yet locked in. */
+  readonly pick: { readonly room: RoomId | null };
 }
 
 /** What a room power points at: rooms (up to `control.pick`) or one other player. Optional: pick nothing to skip it. */
@@ -65,21 +67,44 @@ function PowerPick({ view, control, names, rooms, player, onRooms, onPlayer }: {
   );
 }
 
-export function MovePanel({ view, round, timers, offset, send, pick }: MovePanelProps) {
+export function MovePanel(props: MovePanelProps) {
+  const mine = props.view.me.move;
+  return mine ? <LockedMove {...props} move={mine} /> : <PlanMove {...props} />;
+}
+
+/** design §3.2: locked in, final: what you grabbed and the round's countdown, in place of the lock button. */
+function LockedMove({ view, round, timers, offset, send, move }: MovePanelProps & { move: Move }) {
+  const left = useCountdownBar(timers, `round:${round}`, offset);
+  const room = roomName(move.room);
+  const coins = move.duffel + move.pocket;
+  return (
+    <SketchFrame as="section" seed="game-move" radius={18} shadow={0.5} className="panel move" aria-labelledby="move-h">
+      <div className="panel__head">
+        <h2 id="move-h" className="panel__title">
+          <Underline seed={`move-${round}`}>{`Round ${round} · ${room}`}</Underline>
+        </h2>
+      </div>
+      <p className="hand move__done" role="status">
+        {coins > 0 ? `Grabbed from ${room}: ${move.duffel} to the duffel, ${move.pocket} in your pocket.` : `Grabbed from ${room}: no coins here.`}
+      </p>
+      <div className="move__foot">
+        <MarketButton view={view} send={send} />
+        {left && <CountdownBar left={left} label="round ends in" />}
+      </div>
+    </SketchFrame>
+  );
+}
+
+function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
   const options = useMemo(() => roomOptions(view), [view]);
   const names = useMemo(() => new Map(options.map((o) => [o.id, o.name])), [options]);
   const control = useMemo(() => powerControl(view), [view]);
-  const mine = view.me.move;
-  const { room, setRoom } = pick;
-  const [wanted, setWanted] = useState(mine ? mine.duffel + mine.pocket : 0);
-  const [pocket, setPocket] = useState(mine?.pocket ?? 0);
-  const [watch, setWatch] = useState<RoomId | null>(mine?.watch ?? null);
-  const [powerRooms, setPowerRooms] = useState<readonly RoomId[]>(() => {
-    const a = mine?.ability;
-    return a?.kind === "lookout" ? [...a.rooms] : a && "room" in a ? [a.room] : [];
-  });
-  const [powerPlayer, setPowerPlayer] = useState<PlayerId | null>(mine?.ability?.kind === "absolve" ? mine.ability.target : null);
-  const [changing, setChanging] = useState(false);
+  const { room } = pick;
+  const [wanted, setWanted] = useState(0);
+  const [pocket, setPocket] = useState(0);
+  const [watch, setWatch] = useState<RoomId | null>(null);
+  const [powerRooms, setPowerRooms] = useState<readonly RoomId[]>([]);
+  const [powerPlayer, setPowerPlayer] = useState<PlayerId | null>(null);
   const [busy, setBusy] = useState(false);
   const countdown = useCountdown(timers, `round:${round}`, offset);
   const picked = options.find((o) => o.id === room) ?? null;
@@ -89,14 +114,13 @@ export function MovePanel({ view, round, timers, offset, send, pick }: MovePanel
   const ability = abilityOf(control, powerRooms, powerPlayer);
   // design §3.2: a coin room needs at least 1 coin in a bag to lock in.
   const move: Move | null = picked && picked.closed === null && (picked.coins === 0 || grab > 0) && (!picked.watcher || watch) ? { room: picked.id, duffel: bags.duffel, pocket: bags.pocket, ...(picked.watcher && watch ? { watch } : {}), ...(ability ? { ability } : {}) } : null;
-  const changed = !mine || !sameMove(mine, move);
   const preview = picked && picked.coins > 0 ? bellPreview(view, picked, grab) : null;
 
   const lock = async () => {
     if (!move) return;
     setBusy(true);
     // design §3.2: the grab is the coins in the two bags.
-    await send({ type: "submitMove", move }, mine ? "Move updated." : "Locked in.");
+    await send({ type: "submitMove", move }, "Locked in.");
     setBusy(false);
   };
 
@@ -104,7 +128,7 @@ export function MovePanel({ view, round, timers, offset, send, pick }: MovePanel
     <SketchFrame as="section" seed="game-move" radius={18} shadow={0.5} className="panel move" aria-labelledby="move-h">
       <div className="panel__head">
         <h2 id="move-h" className="panel__title">
-          <Underline seed={`move-${round}`}>Round {round} · Pick your room</Underline>
+          <Underline seed={`move-${round}`}>{`Round ${round} · ${picked ? picked.name : "Pick your room"}`}</Underline>
         </h2>
         {countdown && <span className="meta">locks in {countdown.text}</span>}
       </div>
@@ -121,40 +145,8 @@ export function MovePanel({ view, round, timers, offset, send, pick }: MovePanel
           The bank may run short this round: grabs can be cut ({view.bank} coins left).
         </p>
       )}
-      {picked && !changing ? (
-        <div className="move__room">
-          <h3 className="move__room-name">{picked.name}</h3>
-          <InfoTip info={{ kind: "room", id: picked.id }} />
-          {picked.notes.filter((n) => n !== "watch one room").map((n) => (
-            <span key={n} className="meta">
-              {n}
-            </span>
-          ))}
-          <span className="move__fill" />
-          <Button variant="ghost" seed="room-change" onClick={() => setChanging(true)}>
-            Change
-          </Button>
-        </div>
-      ) : (
-        <div className="move__chips" role="group" aria-label="Rooms">
-          {options.map((o) => (
-            <Button
-              key={o.id}
-              variant="toggle"
-              seed={`room-${o.id}`}
-              data-room={o.name}
-              pressed={room === o.id}
-              disabled={o.closed !== null}
-              onClick={() => {
-                setRoom(o.id);
-                setChanging(false);
-              }}
-            >
-              {o.name}
-            </Button>
-          ))}
-        </div>
-      )}
+      {/* design §3.2, §15.6: rooms are picked on the bank only. */}
+      {!picked && <p className="hand move__empty">Tap a room on the bank.</p>}
       {options.filter((o) => o.closed !== null).map((o) => (
         <p key={o.id} className="meta">
           {o.name}: {o.closed}
@@ -199,13 +191,11 @@ export function MovePanel({ view, round, timers, offset, send, pick }: MovePanel
       {control && <PowerPick view={view} control={control} names={names} rooms={powerRooms} player={powerPlayer} onRooms={setPowerRooms} onPlayer={setPowerPlayer} />}
       <div className="move__foot">
         <MarketButton view={view} send={send} />
-        <Button variant="primary" seed="lock" icon={<Play />} disabled={!move || busy || !changed} onClick={lock} className="move__lock">
-          {mine && !changed ? "Locked in" : mine ? "Update move" : "Lock it in"}
+        <Button variant="primary" seed="lock" icon={<Play />} disabled={!move || busy} onClick={lock} className="move__lock">
+          {picked ? `Grab from ${picked.name}` : "Pick a room"}
         </Button>
         <p className="meta move__status" aria-live="polite">
-          {mine
-            ? `Locked in: ${roomName(mine.room)}${mine.pocket > 0 ? `, pocket ${mine.pocket}` : ", all to the duffel"}. You can change it until the deadline.`
-            : `Miss the deadline and you go to the ${roomName(defaultRoom(view))}, handing everything in.`}
+          {`Your move is final once you lock it in. Miss the deadline and you go to the ${roomName(defaultRoom(view))}, handing everything in.`}
         </p>
       </div>
     </SketchFrame>

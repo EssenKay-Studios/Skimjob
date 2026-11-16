@@ -27,27 +27,6 @@
 .alibi__foot > .btn {
   flex: 1;
 }
-.alibi__time {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-}
-.alibi__bar {
-  flex: 1;
-  height: 9px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-chip);
-  background: var(--paper2);
-  overflow: hidden;
-}
-.alibi__bar i {
-  display: block;
-  width: var(--left);
-  height: 100%;
-  background: var(--hatch), var(--clay);
-  transition: width 0.5s linear;
-}
 .alibi__rooms {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
@@ -106,7 +85,6 @@
   line-height: 1.3;
 }
 @media (prefers-reduced-motion: reduce) {
-  .alibi__bar i,
   .alibi__tile {
     transition: none;
   }

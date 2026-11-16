@@ -44,7 +44,7 @@ function picker(out: string, label: string): (Id | "skip")[] {
     return text.trim() === "Skip" ? "skip" : IDS.find((p) => text.endsWith(NAMES[p]))!;
   });
 }
-const live = (s: GameState, me: Id) => renderToStaticMarkup(createElement(MeetingNow, props(s, me)));
+const live = (s: GameState, me: Id) => renderToStaticMarkup(createElement(MeetingNow, { ...props(s, me), vote: { open: true, show: () => {}, hide: () => {} } }));
 const panel = (s: GameState, me: Id) => renderToStaticMarkup(createElement(MeetingsPanel, { ...props(s, me), autoMeetings: true }));
 
 /** Round 1 raids the Vault; its briefing shakes p2 down (p1 and p3 vote p2, p2 skips): p2 is protected in the result window. */

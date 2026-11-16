@@ -144,9 +144,9 @@ describe("QA #218: the Bail prompt is the target's alone, and only before the st
     expect(bailPromptOf(viewFor(resolve(s, "emergency-1"), "p2"))).toBeNull();
     expect(bailPromptOf(viewFor(resolve(run(s, { type: "chooseBail", player: "p2", use: true }), "emergency-1"), "p2"))).toBeNull();
   });
-  it("latest answer counts: use, then keep", () => {
-    const s = run(pending(), { type: "chooseBail", player: "p2", use: true }, { type: "chooseBail", player: "p2", use: false });
-    expect(bailPromptOf(viewFor(s, "p2"))).toEqual({ meetingId: "emergency-1", use: false, answered: true });
+  it("the one answer is final: use (design §9.6)", () => {
+    const s = run(pending(), { type: "chooseBail", player: "p2", use: true });
+    expect(bailPromptOf(viewFor(s, "p2"))).toEqual({ meetingId: "emergency-1", use: true, answered: true });
   });
 });
 

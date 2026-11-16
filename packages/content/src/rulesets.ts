@@ -77,7 +77,7 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     title: "Your move",
     lines: [
       "Pick a room and how many coins to grab. The Lobby is silent; every other coin rings that room's bell.",
-      "A full bell brings a police raid. Drag each coin to the duffel or your pocket, then lock in.",
+      "A full bell brings a police raid. Drag each coin to the duffel or your pocket, then lock in: your move is final.",
     ],
   },
   {
@@ -95,7 +95,7 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     round: 2,
     title: "The snapshot card",
     lines: [
-      "Last round, as told: every room, its bell, and who says they were there. It's in This round, and every round's card is in the case board.",
+      "Last round, as told: every room, its bell, and who says they were there. Every round's card is in the case board; while the crew votes on a shakedown, the latest is in This round too.",
       "A dashed ring is what someone says. A solid ring is a fact: no alibi, so that's where they really were. Missing coins are on the duffel line.",
     ],
   },

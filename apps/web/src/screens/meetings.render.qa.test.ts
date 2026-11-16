@@ -41,7 +41,7 @@ const html = (s: GameState, me: string) => {
   const v = viewFor(s, me);
   return [
     renderToStaticMarkup(createElement(ResultDialog, { view: v, pins, dismissed: null, onDismiss: () => {} })),
-    v.phase.kind === "meeting" ? renderToStaticMarkup(createElement(MeetingNow, props(v))) : "",
+    v.phase.kind === "meeting" ? renderToStaticMarkup(createElement(MeetingNow, { ...props(v), vote: { open: true, show: () => {}, hide: () => {} } })) : "",
     v.phase.kind === "shakedownPending" ? renderToStaticMarkup(createElement(DecidingPanel, props(v))) : "",
     v.phase.kind !== "meeting" && v.phase.kind !== "shakedownPending" ? renderToStaticMarkup(createElement(MeetingsPanel, { ...props(v), autoMeetings: true })) : "",
   ].join("");
