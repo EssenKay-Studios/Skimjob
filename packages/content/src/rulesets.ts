@@ -145,8 +145,8 @@ const LEARN_GUIDE: readonly GuideStep[] = [
 /** What the Learn the game bots say in the crew chat: free, the same every game (design §14). */
 const LEARN_BOT_LINES: readonly BotLine[] = [
   { id: "hello", bot: 0, round: 2, text: "Round 1 done. I said where I was, so check the Leads in your case board and see if it adds up." },
-  { id: "dm", bot: 1, round: 3, text: "Tap a name in Chat to DM them. Only the two of you see it, so ask who you doubt." },
-  { id: "vote", bot: 2, after: "meetingClosed", text: "Fair vote. Say who you trust here in the crew chat before the next one." },
+  { id: "dm", bot: 1, round: 3, text: "In a game with friends, the DM button lets two of you talk privately. The crew only sees that you are talking." },
+  { id: "vote", bot: 2, after: "meetingClosed", text: "Fair vote. Next time, with friends, say who you trust in the crew chat before the vote." },
 ];
 
 export const RULESETS: Readonly<Record<RulesetId, RulesetDef>> = {

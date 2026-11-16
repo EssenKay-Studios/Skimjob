@@ -3,7 +3,7 @@
 import { ALIBI_WINDOW_MS, RULESETS } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
-import { dueBotLines, dueStep, guideKey, guideOf, scriptedMessage } from "./guide";
+import { dueBotLines, botLinesKey, dueStep, guideKey, guideOf, scriptedMessage, stampDueLines } from "./guide";
 
 type Ev = Record<string, unknown> & { type: string };
 const view = (o: { ruleset?: string; round?: number; phase?: string; lockedIn?: boolean; events?: Ev[] } = {}): PlayerView =>
@@ -120,5 +120,17 @@ describe("scripted bot chat lines — design §14", () => {
     expect(scriptedMessage(v, line, "2026-01-01T00:00:00.000Z")).toEqual({
       id: "script:hello", from: "b1", to: null, at: "2026-01-01T00:00:00.000Z", text: line.text, verified: false,
     });
+  });
+
+  it("keeps a line's first-show stamp, so a reload keeps its order and read state", () => {
+    const first = stampDueLines(crew({ round: 2 }), {}, "t1");
+    expect(first).toEqual({ hello: "t1" });
+    expect(stampDueLines(crew({ round: 3 }), first, "t2")).toEqual({ hello: "t1", dm: "t2" });
+    expect(stampDueLines(crew({ round: 3 }), { hello: "t1", dm: "t2" }, "t9")).toEqual({ hello: "t1", dm: "t2" });
+  });
+
+  it("keeps stamps per game and player", () => {
+    expect(botLinesKey("g1", "p1")).not.toBe(botLinesKey("g2", "p1"));
+    expect(botLinesKey("g1", "p1")).not.toBe(botLinesKey("g1", "p2"));
   });
 });

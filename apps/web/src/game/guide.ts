@@ -36,6 +36,34 @@ export function dueBotLines(view: PlayerView): readonly BotLine[] {
   return rulesetOfView(view).botLines.filter((l) => bots[l.bot] !== undefined && isNow(view, l));
 }
 
+/** Where a player's first-show stamps of one game's bot lines are kept, so a reload keeps their order and read state. */
+export const botLinesKey = (gameId: string, player: string) => `skimjob.botlines.${gameId}.${player}`;
+
+export function loadStamps(key: string): Record<string, string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+export function saveStamps(key: string, stamps: Readonly<Record<string, string>>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(stamps));
+  } catch {
+    // Storage blocked: the lines are stamped afresh next visit, which is harmless.
+  }
+}
+
+/** `stamps` (line id → time) plus a stamp `now` for every due line that has none yet. */
+export function stampDueLines(view: PlayerView, stamps: Readonly<Record<string, string>>, now: string): Record<string, string> {
+  const out = { ...stamps };
+  for (const l of dueBotLines(view)) out[l.id] ??= now;
+  return out;
+}
+
 /** A scripted line as a crew chat message from its bot, stamped `at`. */
 export function scriptedMessage(view: PlayerView, line: BotLine, at: string): ChatMessage {
   const bot = seatsOf(view).filter((s) => s.isBot)[line.bot];

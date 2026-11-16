@@ -6,7 +6,7 @@ import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat";
 import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type ChatMessage, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
 import { describeEvent } from "../game/describeEvent";
-import { dueBotLines, scriptedMessage } from "../game/guide";
+import { botLinesKey, dueBotLines, loadStamps, saveStamps, scriptedMessage, stampDueLines } from "../game/guide";
 import { namesOf, seatsOf } from "../game/hud";
 import type { GameChannel } from "../game/useGame";
 
@@ -80,16 +80,17 @@ function useLiveEvents(view: PlayerView, offset: number): readonly FeedEvent[] {
   return events;
 }
 
-/** The scripted bot lines due so far (design §14), each stamped once on the server's clock when it first shows. No LLM call. */
-function useScriptedLines(view: PlayerView, offset: number): readonly ChatMessage[] {
-  const [lines, setLines] = useState<readonly ChatMessage[]>([]);
+/** The scripted bot lines due so far (design §14), each stamped once on the server's clock when it first shows and kept in this browser so a reload doesn't reorder or re-badge them. No LLM call. */
+function useScriptedLines(gameId: string, view: PlayerView, offset: number): readonly ChatMessage[] {
+  const key = botLinesKey(gameId, view.me.id);
+  const [stamps, setStamps] = useState<Readonly<Record<string, string>>>(() => loadStamps(key));
   useEffect(() => {
-    const fresh = dueBotLines(view).filter((l) => !lines.some((m) => m.id === `script:${l.id}`));
-    if (fresh.length === 0) return;
-    const at = new Date(Date.now() + offset).toISOString();
-    setLines((xs) => [...xs, ...fresh.map((l) => scriptedMessage(view, l, at))]);
-  }, [view, offset, lines]);
-  return lines;
+    const next = stampDueLines(view, stamps, new Date(Date.now() + offset).toISOString());
+    if (Object.keys(next).length === Object.keys(stamps).length) return;
+    saveStamps(key, next);
+    setStamps(next);
+  }, [view, offset, stamps, key]);
+  return dueBotLines(view).map((l) => scriptedMessage(view, l, stamps[l.id] ?? new Date(Date.now() + offset).toISOString()));
 }
 
 /**
@@ -118,7 +119,7 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
   const onDraft = useCallback((thread: ThreadId, text: string) => setDrafts((d) => ({ ...d, [thread]: text })), []);
   const [thread, onThread, opened, scroll] = useChatPlace();
   const events = useLiveEvents(view, channel.offset);
-  const scripted = useScriptedLines(view, channel.offset);
+  const scripted = useScriptedLines(gameId, view, channel.offset);
   const chat = useMemo(() => ({ ...channel.chat, messages: [...channel.chat.messages, ...scripted].sort((a, b) => a.at.localeCompare(b.at)) }), [channel.chat, scripted]);
   const me = view.me.id;
   const people = useMemo<ChatPerson[]>(() => seatsOf(view).map((s) => ({ id: s.id, name: s.name, isBot: s.isBot })), [view]);
