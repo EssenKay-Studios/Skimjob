@@ -16,6 +16,19 @@
   color: var(--ink);
   cursor: pointer;
 }
+/* With a label (InfoTip's children): the label and the "i" together are the button. */
+.infotip__btn--label {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 0 8px 0 9px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: left;
+}
 .infotip__i {
   display: grid;
   place-items: center;

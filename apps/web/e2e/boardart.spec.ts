@@ -136,12 +136,12 @@ test("a crook never hides the CLOSED card of a taped room @board", async ({ page
   expect(order.lastIndexOf(true)).toBe(order.length - 1);
 });
 
-test("the top bar: your stash first, the safe full with no total, the stats on one baseline (#240, #236) @board", async ({ page }, info) => {
+test("the top bar: your stash first, the safe full with no total, the stats on one baseline, the event in a strip below (#240, #236, #339) @board", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "one run is enough");
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
   // design §13: this round's event card (Lockdown, the vault closed) on every view the real server sends, so the
-  // baseline below is checked in a round with a card line, which must not lift Wanted (#240 review).
+  // baseline below is checked in a round with an event, whose strip must not lift Wanted (#240 review).
   await page.routeWebSocket(/\/api\/games\/.*\/ws$/, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((m) => {
@@ -152,7 +152,10 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
     });
   });
   await page.goto(`/game/${game.id}`);
-  await expect(page.locator(".hud").getByText("Card: Lockdown (Vault closed)")).toBeVisible();
+  // design §15.6 (#339): the event is a strip along the bottom, "Event: …", a Lockdown with its closed room.
+  const event = page.locator(".hud__event").getByRole("button", { name: "Event: Lockdown · Vault closed" });
+  await expect(event).toBeVisible();
+  await expect(page.locator(".hud").getByText(/^Card:/)).toHaveCount(0);
   // design §7: your own stash only, the first stat, before Share.
   await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__stash/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
   await expect(page.getByRole("img", { name: "Your stash: 0 coins" })).toBeVisible();
@@ -173,7 +176,15 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       expect(fit.left, `${width}px left padding`).toBeGreaterThanOrEqual(14);
       expect(fit.right, `${width}px right padding`).toBeGreaterThanOrEqual(14);
       expect(fit.overflow, `${width}px overflow`).toBe(false);
-      // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the card line).
+      // The event strip runs under every stat, and its button keeps a 44 px target.
+      const strip = await page.evaluate(() => {
+        const stats = [...document.querySelectorAll(".hud .hud__stat")].map((e) => e.getBoundingClientRect().bottom);
+        const box = document.querySelector(".hud__event .infotip__btn")!.getBoundingClientRect();
+        return { below: box.top - Math.max(...stats), height: box.height };
+      });
+      expect(strip.below, `${width}px: the event strip under the stats`).toBeGreaterThanOrEqual(0);
+      expect(strip.height, `${width}px: the event's target`).toBeGreaterThanOrEqual(44);
+      // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the event strip).
       const rows = await page.evaluate(() =>
         [
           [".hud__stash > .meta", ".hud__share > .meta", ".hud__bank > .meta"],
@@ -185,6 +196,14 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       if (width < 1024) expect(rows[1]![0]!, `${width}px: Honesty and Wanted under the bags`).toBeGreaterThan(rows[0]![0]!);
     }).toPass({ timeout: 5_000 });
   }
+  // A tap opens the event's line from content (design §20.4) in the shared InfoTip pop-up; Esc closes it.
+  await event.click();
+  const tip = page.getByRole("note", { name: "Lockdown" });
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("One room is closed this round.");
+  await expect(event).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
 });
 
 test("the taped room reads CLOSED with its rounds, a siren spins and its bell is off @board", async ({ page }, info) => {

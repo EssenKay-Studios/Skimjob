@@ -14,7 +14,7 @@ import { WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { bagCoins, MoneyBag, safeCoins } from "../components/MoneyBag";
 import { GameShell, type ShellPanel } from "../components/GameShell";
-import { Bubble, Clock, Evidence, Star } from "../components/icons";
+import { Bubble, Clock, EventCard, Evidence, Star } from "../components/icons";
 import { InfoTip, MoreInGame } from "../components/InfoTip";
 import { MEETING_TITLE } from "../game/meeting";
 import { BankCutaway } from "../art/BankCutaway";
@@ -344,8 +344,6 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
             </span>
           </p>
         )}
-        {/* design §13: this round's event card, public. Under the timer, so it never moves a stat off the baseline. */}
-        {view.card && view.card.round === view.round && <p className="meta hud__card">Card: {cardLabel(view)}</p>}
         {emergency && emergencyIn && (
           <p className="hud__alert">
             Emergency meeting in <b className="num">{emergencyIn.text}</b>
@@ -395,6 +393,19 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
           </span>
         </div>
       </div>
+      {/* design §13, §15.6: this round's event, public, in a strip along the bottom; a tap opens its line (§20.4). */}
+      {view.card && view.card.round === view.round && (
+        <div className="hud__event">
+          <InfoTip info={{ kind: "event", id: view.card.id }}>
+            <span className="hud__event-icon" aria-hidden="true">
+              <EventCard />
+            </span>
+            <span>
+              <b>Event:</b> {eventLabel(view)}
+            </span>
+          </InfoTip>
+        </div>
+      )}
     </section>
   );
 }
@@ -402,7 +413,8 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
 /** Wanted stars that make a bust. design §5.5 */
 const bustOf = (view: PlayerView) => jobOf(view).alarm.bustStars;
 
-const cardLabel = (view: PlayerView) => `${cardName(view.card!.id)}${view.card!.room ? ` (${roomName(view.card!.room)} closed)` : ""}`;
+/** The event strip's text: the card's name, and a Lockdown's closed room. */
+const eventLabel = (view: PlayerView) => `${cardName(view.card!.id)}${view.card!.room ? ` · ${roomName(view.card!.room)} closed` : ""}`;
 
 /**
  * The main board: the bank cut away (M2-9 art). While planning, tap a room to
