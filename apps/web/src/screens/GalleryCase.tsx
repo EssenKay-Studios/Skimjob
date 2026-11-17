@@ -88,7 +88,7 @@ export function CaseSections() {
       </Section>
       <Section id="coins-by-round" title="Coins by round" note="Issue 378 · §15.4 green reached the duffel, red never did; the honesty bar and the bank">
         <CoinsByRound coins={FIXTURE.coins} bank={FIXTURE.bank} honesty={HONESTY} latest={4} />
-        <CoinsByRound coins={Array.from({ length: 12 }, (_, i) => ({ round: i + 1, taken: 4 + (i % 5) * 2, reached: 4 + (i % 3) }))} bank={{ start: 120, now: 6 }} honesty={{ reached: 60, taken: 100, line: 2 / 3 }} latest={12} />
+        <CoinsByRound coins={Array.from({ length: 12 }, (_, i) => ({ round: i + 1, taken: 4 + (i % 5) * 2, reached: Math.min(4 + (i % 5) * 2, 3 + (i % 4) * 2) }))} bank={{ start: 120, now: 6 }} honesty={{ reached: 60, taken: 100, line: 2 / 3 }} latest={12} />
       </Section>
       <Section id="lead-kinds" title="Lead kinds" note="§15.4 per kind: the strong --lead-* swatch (hatched), the row's dot, and the name">
         <ul className="g-lead-kinds">

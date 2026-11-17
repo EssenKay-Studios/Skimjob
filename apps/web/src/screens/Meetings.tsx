@@ -452,6 +452,9 @@ export function resultCardOf(view: PlayerView, dismissed: string | null): Meetin
   return o && o.fresh && !o.deciding && dismissed !== o.meetingId ? o : null;
 }
 
+/** Who the result's Pin puts it on (design §15.4): the shaken-down player, or nobody yet when that is you or nobody was shaken down. */
+export const resultPinOn = (o: MeetingOutcome, me: PlayerId): PlayerId | null => (o.result.kind === "shakedown" && o.result.target !== me ? o.result.target : null);
+
 export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: PlayerView; pins: PinsChannel; dismissed: string | null; onDismiss: (meetingId: string) => void }) {
   const o = resultCardOf(view, dismissed);
   const who = useWho(view);
@@ -514,7 +517,7 @@ export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: Playe
         )}
         {target && (s || o.cancelled) && view.protected.includes(target) && <ProtectedBanner seed="res-protected">until the next regular meeting</ProtectedBanner>}
         <div className="result__foot">
-          <Button variant="secondary" seed="results-pin" icon={<Pin on={pinned} />} aria-pressed={pinned} disabled={!pins.ready} onClick={() => pins.set(leadId, pinned ? undefined : target)}>
+          <Button variant="secondary" seed="results-pin" icon={<Pin on={pinned} />} aria-pressed={pinned} disabled={!pins.ready} onClick={() => pins.set(leadId, pinned ? undefined : resultPinOn(o, view.me.id))}>
             {pinned ? "Pinned" : "Pin"}
           </Button>
           <Button variant="primary" seed="results-ok" id="results-ok" onClick={close}>

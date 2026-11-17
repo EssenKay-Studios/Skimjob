@@ -4,6 +4,7 @@
 // honesty bar with the ⅔ line, "Honesty so far 30 of 36 (83%)", and the bank.
 import { honesty as honestyOf, type CoinRound } from "@skimjob/engine";
 import { lineText } from "@skimjob/content";
+import { useLayoutEffect, useRef } from "react";
 import { InfoTip } from "./InfoTip";
 import "./honesty-meter.css";
 import "./coinsbyround.css";
@@ -20,6 +21,12 @@ export function CoinsByRound({ coins, bank, honesty, latest }: CoinsByRoundProps
   const most = Math.max(1, ...coins.map((c) => c.taken));
   const share = honestyOf(honesty);
   const pct = Math.round(share * 100);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Many rounds on a phone scroll sideways, as the grid does: the latest round in view.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [coins.length]);
   return (
     <div className="cbr" role="group" aria-label="Coins by round">
       <h3 className="cb__h">
@@ -30,7 +37,9 @@ export function CoinsByRound({ coins, bank, honesty, latest }: CoinsByRoundProps
         </span>
       </h3>
       <div className="cbr__box">
-        <ol className="cbr__bars">
+        <div ref={scroller} className="cbr__scroll">
+        {/* At least 46 px a bar and 6 px gaps; fewer rounds share the width. */}
+        <ol className="cbr__bars" style={{ minWidth: coins.length * 52 - 6 }}>
           {coins.map((c) => {
             const missing = c.taken - c.reached;
             return (
@@ -58,6 +67,7 @@ export function CoinsByRound({ coins, bank, honesty, latest }: CoinsByRoundProps
             );
           })}
         </ol>
+        </div>
         <p className="cbr__key meta">
           <span>
             <span className="cbr__sw cbr__seg--reached" aria-hidden="true" /> reached the duffel
