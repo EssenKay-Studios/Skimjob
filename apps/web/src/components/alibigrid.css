@@ -26,12 +26,14 @@
   text-decoration: underline var(--gold) 3px;
   text-underline-offset: 4px;
 }
-/* The players stay in view while the rounds scroll sideways. */
+/* The players stay in view while the rounds scroll sideways; the outline covers the
+   border-spacing gap beside them, and they sit above the cells' ⚠ and mark badges. */
 .ag__who,
 .ag__table thead td:first-child {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 2;
+  outline: 6px solid var(--manilla);
   width: 32px;
   background: var(--manilla);
 }
@@ -75,7 +77,9 @@
 .ag__room {
   max-width: 100%;
   font: 600 12.5px/1.15 var(--font-ui);
-  overflow-wrap: anywhere;
+  /* Whole words per line; a word too long for a narrow cell ends in an ellipsis. */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ag__take {
   font: 400 11px/1.15 var(--font-ui);

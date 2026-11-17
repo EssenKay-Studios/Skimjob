@@ -249,9 +249,8 @@
   min-width: 0;
 }
 .cb__title {
-  min-width: 0;
   font: 400 18px/1.15 var(--font-hand);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .cb__summary {
   font: 400 13.5px/1.3 var(--font-ui);
