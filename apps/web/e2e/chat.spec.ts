@@ -63,7 +63,7 @@ test("crew chat reaches everyone; a DM reaches only its two players @chat", asyn
   // The host DMs Guest 1 by picking them.
   await page.getByRole("button", { name: "DM", exact: true }).click();
   const picker = page.getByRole("group", { name: "Message a player privately" });
-  await expect(picker.getByRole("button")).toHaveCount(2); // the two guests; never the bot
+  await expect(picker.getByRole("button")).toHaveCount(3); // the two guests and the bot: with Talking bots on, bots read DMs (design §15.2)
   await picker.getByRole("button", { name: /Guest 1/ }).click();
   await expect(page.locator(".chat__note")).toContainText("Only you and Guest 1");
   await say(page, "Psst: Vault in round 2, keep it quiet");

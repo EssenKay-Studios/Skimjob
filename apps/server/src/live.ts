@@ -220,6 +220,8 @@ interface BotSeat {
   readonly seatNo: number;
   /** The round a stand-in took over (null: a bot from the start, or a stand-in from before migration 019). */
   readonly standInRound: number | null;
+  /** A bot seat, not a person's seat a bot is standing in for: only these DM people (7/10, #351). */
+  readonly bot: boolean;
 }
 
 interface Conn {
@@ -357,15 +359,15 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const known = bots.get(gameId);
     if (known) return known;
     // A bot seat, or a human seat a bot is standing in for (M2-13).
-    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null }>(
-      `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen from seats
+    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null; bot: boolean }>(
+      `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen, bot_personality is not null as bot from seats
        where game_id = $1 and (bot_personality is not null or stand_in is not null) and player_id is not null order by seat_no`,
       [gameId],
     );
     const seen = new Map<PlayerId, string>();
     for (const r of rows) if (r.bot_seen) seen.set(r.player_id, r.bot_seen);
     botSeen.set(gameId, seen);
-    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality, seatNo: r.seat_no, standInRound: r.stand_in_round }));
+    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality, seatNo: r.seat_no, standInRound: r.stand_in_round, bot: r.bot }));
     bots.set(gameId, seats);
     return seats;
   };
@@ -429,6 +431,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const brainFor = async (gameId: string) => (await llmsFor(gameId)).decision;
   /** Learn the game's bots say only their scripted lines (design §14): no talk calls there. */
   const talkFor = async (gameId: string, state: GameState) => (state.config.ruleset === "learn" ? null : (await llmsFor(gameId)).talk);
+  /** People may DM bots with Talking bots on while the game runs, except in Learn the game (7/10, #351; design §15.2). */
+  const botsRead = async (gameId: string, state: GameState) => !isOver(state.phase) && state.config.ruleset !== "learn" && (await talkingOn(gameId));
 
   /**
    * Bot-to-bot DMs (Talking bots 8/10, #352; design §15.2, §19.3): while
@@ -510,7 +514,9 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       const notes = await notesOf(gameId, seat.player);
       const heard = await chat.heard(gameId, seat.player);
       const { messages } = await chat.history(gameId, seat.player);
-      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, chat: messages, lastCall }, budget);
+      // A stand-in's seat is a person's: their DMs aren't the bot's to read.
+      const dms = seat.bot ? await chat.dms(gameId, seat.player) : [];
+      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget);
       return out && { ...out, read: notes?.text ?? "" };
     })()
       .then((out) =>
@@ -663,38 +669,40 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const id = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice;
     return VOICES.find((v) => v.id === id)!;
   };
-  /** Posts a bot's crew message (the rate limit and text rules apply as to anyone); the caller holds the lock. */
-  const postAs = async (gameId: string, state: GameState, player: PlayerId, text: string) => {
-    const r = await chat.post(gameId, state, player, { to: null, text });
+  /** Posts a bot's crew message or DM to a person (the rate limit and text rules apply as to anyone); the caller holds the lock. */
+  const postAs = async (gameId: string, state: GameState, player: PlayerId, text: string, to: PlayerId | null) => {
+    const r = await chat.post(gameId, state, player, { to, text }, false);
     if (!r.ok) return app.log.warn({ gameId, player, reason: r.reason }, "bot chat refused"), null;
-    deliver(gameId, r.value.message, null);
+    deliver(gameId, r.value.message, r.value.notice);
     return r.value.message;
   };
   /**
    * One talk call for a bot, outside the lock: it reads only its own view,
    * notes and the chat it can see, then (in the lock) adds a line to its notes
-   * and posts what it chose to say, if anything. design §15.2, §19.3
+   * and posts what it chose to say, if anything: in the crew chat or a DM to a
+   * person. `dm`: it answers that person's DM thread. design §15.2, §19.3
    */
-  const speak = async (gameId: string, seat: BotSeat) => {
+  const speak = async (gameId: string, seat: BotSeat, dm: PlayerId | null) => {
     const state = await store.load(gameId);
     if (!state || isOver(state.phase)) return;
     const llm = await talkFor(gameId, state);
     if (!llm) return;
     const personality = PERSONALITIES[seat.personality];
     const view = viewFor(state, seat.player);
-    const out = await talk(llm, { view, personality, voice: voiceOf(state, seat), notes: await notesOf(gameId, seat.player), chat: (await chat.history(gameId, seat.player)).messages });
+    const mode = dm === null ? { dm, canDm: seat.bot } : { dm };
+    const out = await talk(llm, { view, personality, voice: voiceOf(state, seat), notes: await notesOf(gameId, seat.player), chat: (await chat.history(gameId, seat.player)).messages, mode });
     if (!out) return;
     const posted = await store.withGameLock(gameId, async () => {
       const now = await store.load(gameId);
       if (!now || isOver(now.phase)) return null;
       await saveNotes(gameId, seat.player, withLine(await notesOf(gameId, seat.player), out.line, view, personality));
-      return out.say ? postAs(gameId, now, seat.player, out.say) : null;
+      return out.say ? postAs(gameId, now, seat.player, out.say, out.to) : null;
     });
     if (posted) await hearChat(gameId, posted, true);
   };
-  /** Wakes a bot to talk: one call at a time per bot; anything new meanwhile gets one more call after it. */
-  const wake = (gameId: string, seat: BotSeat) => {
-    const key = `${gameId}\0${seat.player}`;
+  /** Wakes a bot to talk (in the crew chat, or in `dm`'s thread): one call at a time per bot and thread; anything new meanwhile gets one more call after it. */
+  const wake = (gameId: string, seat: BotSeat, dm: PlayerId | null = null) => {
+    const key = `${gameId}\0${seat.player}\0${dm ?? ""}`;
     const busy = talkJobs.get(key);
     if (busy) {
       busy.again = true;
@@ -706,7 +714,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       (async () => {
         while (entry.again) {
           entry.again = false;
-          await speak(gameId, seat);
+          await speak(gameId, seat, dm);
         }
       })()
         .catch((err: unknown) => app.log.error({ err, gameId, player: seat.player }, "bot talk failed"))
@@ -714,21 +722,27 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     );
   };
   /**
-   * A crew message was posted: every other bot is woken, and every other bot
-   * holding off its move decides again (#350), unless a human's
-   * message is off topic (design §15.2): the first in a row gets one canned
-   * line in a bot's voice (no LLM call), the next ones silence until they
-   * talk about the game again. Bots' own messages skip the gate.
+   * A message was posted: a crew message wakes every other bot, a person's DM
+   * to a bot wakes that bot in its thread; other DMs wake nobody. Each bot
+   * woken that is holding off its move decides again (#350). A human's
+   * message that is off topic (design §15.2) instead gets one canned line in a
+   * bot's voice (no LLM call) if it is the first in a row (in their DM, from
+   * the bot they wrote to), the next ones silence until they talk about the
+   * game again; the run counts crew messages and DMs together. Bots' own
+   * messages skip the gate.
    */
   const hearChat = async (gameId: string, message: ChatMessage, byBot: boolean): Promise<void> => {
-    if (message.to !== null) return;
+    if (byBot && message.to !== null) return;
     const state = await store.load(gameId);
     if (!state || isOver(state.phase)) return;
     const llm = await talkFor(gameId, state);
+    const seats = await botsFor(gameId);
+    const others = message.to === null ? seats.filter((b) => b.player !== message.from) : seats.filter((b) => b.bot && b.player === message.to);
+    const heard = (player: PlayerId) => others.some((b) => b.player === player);
     // No talk model (no gate either): bots holding off their move still read what was said.
-    if (!llm) return decideAgain(gameId, (player) => player !== message.from);
-    const others = (await botsFor(gameId)).filter((b) => b.player !== message.from);
+    if (!llm) return decideAgain(gameId, heard);
     if (others.length === 0) return;
+    const dm = message.to === null ? null : message.from;
     if (!byBot) {
       const key = `${gameId}\0${message.from}`;
       const names = state.config.players.flatMap((p) => [p.id, p.name]);
@@ -739,15 +753,15 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         if (run === 1 && deflector) {
           await store.withGameLock(gameId, async () => {
             const now = await store.load(gameId);
-            if (now && !isOver(now.phase)) await postAs(gameId, now, deflector.player, voiceOf(now, deflector).offTopic);
+            if (now && !isOver(now.phase)) await postAs(gameId, now, deflector.player, voiceOf(now, deflector).offTopic, dm);
           });
         }
         return;
       }
       offTopicRun.delete(key);
     }
-    for (const seat of others) wake(gameId, seat);
-    await decideAgain(gameId, (player) => player !== message.from);
+    for (const seat of others) wake(gameId, seat, dm);
+    await decideAgain(gameId, heard);
   };
   /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
   const decideAgain = async (gameId: string, which: (player: PlayerId) => boolean) => {
@@ -994,7 +1008,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 const state = await store.load(gameId);
                 if (!state) return reply({ rejected: true, reason: "game not found", ...id });
                 // The sender is the socket's seat, never the client's say. design §17.2
-                const r = await chat.post(gameId, state, conn.player, req.value);
+                const r = await chat.post(gameId, state, conn.player, req.value, await botsRead(gameId, state));
                 if (!r.ok) return reply({ rejected: true, reason: r.reason, ...id });
                 reply({ ok: true, ...id });
                 deliver(gameId, r.value.message, r.value.notice);

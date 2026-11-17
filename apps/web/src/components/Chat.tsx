@@ -151,6 +151,8 @@ export interface ChatPanelProps {
   readonly events?: readonly FeedEvent[];
   /** Whether others are told that a DM happened (the host's setting). */
   readonly dmNotices?: boolean;
+  /** Whether bots read DMs (Talking bots on, not in Learn the game): then they can be DM'd too. design §15.2 */
+  readonly botsRead?: boolean;
   /** Unsent drafts per thread. Held by the caller, so one survives the panel closing (the phone sheet) and a tab switch. */
   readonly drafts: ChatDrafts;
   readonly onDraft: (thread: ThreadId, text: string) => void;
@@ -166,7 +168,7 @@ export interface ChatPanelProps {
 export type ChatDrafts = Readonly<Partial<Record<ThreadId, string>>>;
 
 export function ChatPanel(props: ChatPanelProps) {
-  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, drafts, onDraft, thread, opened, onThread, scroll, className } = props;
+  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, botsRead = false, drafts, onDraft, thread, opened, onThread, scroll, className } = props;
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const ctx = useMemo(
     () => ({
@@ -180,7 +182,7 @@ export function ChatPanel(props: ChatPanelProps) {
   const [picker, setPicker] = useState<"none" | "dm" | "evidence">("none");
   const partners = dmPartners(chat, me, opened);
   const partner = partnerOf(thread);
-  const humans = people.filter((p) => p.id !== me && !p.isBot);
+  const dmable = people.filter((p) => p.id !== me && (botsRead || !p.isBot));
   const items = useMemo(() => feedFor(chat, thread, me, events), [chat, thread, me, events]);
   const pageVisible = usePageVisible();
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -278,12 +280,12 @@ export function ChatPanel(props: ChatPanelProps) {
 
       {picker === "dm" && (
         <div className="chat__picker" role="group" aria-label="Message a player privately">
-          {humans.length === 0 ? (
+          {dmable.length === 0 ? (
             <p className="meta">Nobody to DM: everyone else here is a bot, and bots don't read messages.</p>
           ) : (
-            humans.map((p) => (
+            dmable.map((p) => (
               <Button key={p.id} variant="secondary" seed={`dm-${p.id}`} className="chat__person" onClick={() => startDm(p.id)}>
-                <Avatar name={p.name} seat={seatOf(p.id)} size={26} title={p.name} />
+                <Avatar name={p.name} seat={seatOf(p.id)} size={26} bot={p.isBot} title={p.name} />
                 <span className="chat__ellipsis">{p.name}</span>
               </Button>
             ))

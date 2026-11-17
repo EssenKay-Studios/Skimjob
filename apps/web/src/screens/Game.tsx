@@ -227,7 +227,7 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   const people = otherSeats(view);
   // Every tip ends with "More in This game", which opens the rulebook; so does the Rules button.
   const [rules, setRules] = useState(false);
-  const chat = useGameChat({ gameId, view, channel, dmNotices });
+  const chat = useGameChat({ gameId, view, channel, dmNotices, talkingBots: host?.settings.talkingBots === true });
   const [open, setOpen] = useState<string | null>(null);
   // design §15.6: nothing opens by itself; the vote dialog opens from a "Vote now" button (the meeting it was opened for).
   const [voteFor, setVoteFor] = useState<string | null>(null);

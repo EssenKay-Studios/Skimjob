@@ -101,13 +101,13 @@ describe("QA: in a real game, the Auditor's deal is refused but its sighting and
 
   it("chat.post refuses the deal to the crew and in a DM, and sends the sighting and the audit as verified cards", async () => {
     const chat = chatOn();
-    for (const to of [null, "p1"]) expect(await chat.post("g1", s, "p0", { to, evidence: entry("roleDealt").seq })).toEqual({ ok: false, reason: ROLE_REASON });
-    const sighting = await chat.post("g1", s, "p0", { to: null, evidence: entry("roomSighting").seq });
+    for (const to of [null, "p1"]) expect(await chat.post("g1", s, "p0", { to, evidence: entry("roleDealt").seq }, false)).toEqual({ ok: false, reason: ROLE_REASON });
+    const sighting = await chat.post("g1", s, "p0", { to: null, evidence: entry("roomSighting").seq }, false);
     expect(sighting).toMatchObject({ ok: true, value: { message: { from: "p0", verified: true, card: { type: "roomSighting" } } } });
     const audit = entry("abilityResolved", (e) => (e as { ability?: { kind?: string } }).ability?.kind === "audit");
-    expect(await chat.post("g1", s, "p0", { to: "p1", evidence: audit.seq })).toMatchObject({ ok: true, value: { message: { to: "p1", verified: true, card: { type: "abilityResolved" } } } });
+    expect(await chat.post("g1", s, "p0", { to: "p1", evidence: audit.seq }, false)).toMatchObject({ ok: true, value: { message: { to: "p1", verified: true, card: { type: "abilityResolved" } } } });
     // Refused cards don't spend the rate limit: six more go through.
-    for (let i = 0; i < 6; i++) expect((await chat.post("g1", s, "p0", { to: null, text: `t${i}` })).ok).toBe(true);
+    for (let i = 0; i < 6; i++) expect((await chat.post("g1", s, "p0", { to: null, text: `t${i}` }, false)).ok).toBe(true);
   });
 
   it("every seat's deal is refused, for every seat", () => {

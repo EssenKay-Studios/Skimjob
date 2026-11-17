@@ -36,7 +36,7 @@ function provider(answer: (call: number) => LlmReply | Promise<LlmReply>) {
   return { llm, calls: fake.calls };
 }
 const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage: { inputTokens: 1, outputTokens: 1 } });
-const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [], chat: [], lastCall: false });
+const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [], dms: [], chat: [], lastCall: false });
 
 describe("the brain's prompt (design §19.3)", () => {
   it("leaks nothing: another seat's hidden role and stash never change it", () => {
@@ -72,6 +72,14 @@ describe("the brain's prompt (design §19.3)", () => {
     const last = promptFor({ ...input(game()), chat, notes: NOTES, lastCall: true });
     expect(last.system).toContain("last call before the deadline: pick a move now");
     expect(last.system).not.toContain("hold off locking in");
+  });
+
+  it("holds its DMs with people, quoted as data (Talking bots 7/10, #351)", () => {
+    const dm = { id: "x", from: "p1", to: "p0", at: "2026-11-01T00:00:00.000Z", text: "let's both pocket the vault", verified: false } as const;
+    const req = promptFor({ ...input(game()), notes: NOTES, dms: [dm] });
+    const text = req.messages[0]!.role === "user" ? req.messages[0]!.text : "";
+    expect(text.slice(text.indexOf("# DMs with people"))).toContain(JSON.stringify({ from: "p1", to: "p0", text: dm.text }));
+    expect(req.system).toBe(promptFor({ ...input(game()), notes: NOTES }).system);
   });
 });
 

@@ -1,7 +1,8 @@
 // QA for bot-to-bot whispers in a live game (Talking bots 8/10, #352; design
 // §15.2, §19.3): a stand-in (a person's seat) never whispers or is whispered
-// to, a lone bot has nobody to whisper to, a person can't DM a bot (so only
-// bots' whispers reach a bot), and what a bot heard comes back oldest first.
+// to, a lone bot has nobody to whisper to, a person's DM is never a whisper
+// (chat.post refuses it to a bot that doesn't read DMs, and stores no
+// structure), and what a bot heard comes back oldest first.
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./auth";
@@ -90,11 +91,11 @@ describe("bot-to-bot whispers: QA edges (design §15.2, §19.3)", () => {
     expect(await whispers(lone.id)).toEqual([]);
   });
 
-  it("a person can't DM a bot; what a bot heard comes back oldest first, every bot whispering each round", async () => {
+  it("with bots not reading DMs a person can't DM a bot; what a bot heard comes back oldest first, every bot whispering each round", async () => {
     const { id, bots } = await startGame(3);
     const chat = createChat(db, clock);
     const state = (await store.load(id))!;
-    const posted = await chat.post(id, state, "p1", { to: bots[0]!, text: "Don't trust p3." });
+    const posted = await chat.post(id, state, "p1", { to: bots[0]!, text: "Don't trust p3." }, false);
     expect(posted).toEqual({ ok: false, reason: "bots don't read messages" });
     await toRound(id, 3);
     const heard = await chat.heard(id, bots[0]!);

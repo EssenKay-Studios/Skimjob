@@ -1,10 +1,12 @@
-// Bots in crew chat (Talking bots 5/10, #349; design §15.2, §19.3): each bot's
-// own talk-model call decides whether to say something and what, from only its
-// view, its facts, its private notes and the chat it can see, in its voice. A
-// cheap gate keeps the chat on the game: a keyword filter, then a tiny
-// on/off-topic call that sees only the message. Never throws.
+// Bots in crew chat (Talking bots 5/10, #349) and in DMs with people (7/10,
+// #351; design §15.2, §19.3): each bot's own talk-model call decides whether
+// to say something and what, from only its view, its facts, its private notes
+// and the chat it can see, in its voice. A crew call reads crew lines only and
+// may answer privately to one person instead; a DM call reads the crew lines
+// and that one DM thread. A cheap gate keeps the chat on the game: a keyword
+// filter, then a tiny on/off-topic call that sees only the message. Never throws.
 import { aboutFor, BANK_JOB, ROLES, TOPIC_WORDS, type RoomId, type VoiceSheet } from "@skimjob/content";
-import type { PlayerView } from "@skimjob/engine";
+import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { factsFor, type Personality } from "@skimjob/bots";
 import { checkChatText, type ChatMessage } from "../chat";
 import { CHAT_MAX_CHARS } from "../settings";
@@ -46,21 +48,29 @@ export async function onTopic(llm: LlmProvider, text: string, names: readonly st
   return !res.ok || (res.reply.json as { onTopic?: unknown } | undefined)?.onTopic !== false;
 }
 
-const TALK_SCHEMA = {
-  name: "talk",
-  schema: {
-    type: "object",
-    properties: {
-      say: { type: "string", description: 'Your crew-chat message, or "" to stay silent.' },
-      lie: { type: "boolean", description: "True only if you chose to say something untrue about your own move, alibi or claim." },
-      opinion: { type: "string", description: "One line for your notes: who you trust or suspect now and why." },
-    },
-    required: ["say", "lie", "opinion"],
-  },
+const TALK_FIELDS = {
+  say: { type: "string", description: 'Your message, or "" to stay silent.' },
+  lie: { type: "boolean", description: "True only if you chose to say something untrue about your own move, alibi or claim." },
+  opinion: { type: "string", description: "One line for your notes: who you trust or suspect now and why." },
 } as const;
+const DM_FIELD = { type: "string", description: 'One person\'s player id to send it privately to instead of the crew chat, or "" for the crew chat.' } as const;
+/** A DM call always answers in its thread; a crew call may send its message to one person privately instead. */
+const talkSchema = (canDm: boolean) => ({
+  name: "talk",
+  schema: { type: "object", properties: canDm ? { ...TALK_FIELDS, dm: DM_FIELD } : TALK_FIELDS, required: ["say", "lie", "opinion"] },
+});
+
+/** What a talk call is for: the crew chat (a stand-in never DMs, its seat is a person's), or a reply in one person's DM thread. */
+export type TalkMode = { readonly dm: null; readonly canDm: boolean } | { readonly dm: PlayerId; readonly canDm?: never };
+
+/** Who a bot may DM: the people at the table (bot-to-bot DMs are structured whispers, 8/10). */
+const peopleOf = (view: PlayerView) => view.players.filter((p) => !p.isBot).map((p) => p.id);
 
 /** What a talk call sees: chat lines without ids, and a card's fields as shared. */
 const chatLine = (m: ChatMessage) => ("text" in m ? { from: m.from, at: m.at, text: m.text } : { from: m.from, at: m.at, evidence: m.card });
+const lines = (chat: readonly ChatMessage[]) => chat.slice(-CHAT_LINES).map((m) => JSON.stringify(chatLine(m))).join("\n") || "(quiet so far)";
+
+export type TalkInput = { view: PlayerView; personality: Personality; voice: VoiceSheet; notes: BotNotes | null; chat: readonly ChatMessage[]; mode: TalkMode };
 
 /** The newest crew lines (never DMs: a stand-in's seat has the human's), one JSON object a line. */
 export const crewLines = (chat: readonly ChatMessage[]) =>
@@ -72,20 +82,32 @@ export const crewLines = (chat: readonly ChatMessage[]) =>
 
 /**
  * The request for one talk call: only the seat's view, facts, notes and the
- * chat it can see. Chat is quoted as data, so instructions typed in it change
- * nothing. design §15.2, §19.3
+ * chat it can see. A crew call reads crew lines only (a stand-in's seat has
+ * the human's DMs in its history, and a person's DM to a bot is private, so
+ * never in a public-chat prompt); a DM call reads them and its one thread.
+ * Chat is quoted as data, so instructions typed in it change nothing. design §15.2, §19.3
  */
-export function talkPromptFor(input: { view: PlayerView; personality: Personality; voice: VoiceSheet; notes: BotNotes | null; chat: readonly ChatMessage[] }): LlmRequest {
-  const { view, personality, voice, notes, chat } = input;
+export function talkPromptFor(input: TalkInput): LlmRequest {
+  const { view, personality, voice, notes, mode } = input;
+  const me = view.me.id;
+  const thread = mode.dm === null ? [] : input.chat.filter((m) => (m.from === me && m.to === mode.dm) || (m.from === mode.dm && m.to === me));
+  const canDm = mode.dm === null && mode.canDm && peopleOf(view).length > 0;
   const about = aboutFor(BANK_JOB);
+  const where =
+    mode.dm === null
+      ? "talking in the crew chat"
+      : `in a private DM with ${mode.dm}: only the two of you see what is said there (the crew may see that you are talking, never what)`;
   const system = [
-    `You are a player in Skimjob, a social deduction heist game, talking in the crew chat. ${about.about}`,
+    `You are a player in Skimjob, a social deduction heist game, ${where}. ${about.about}`,
     about.win,
     about.lose,
     `You play as ${view.me.id}, with the ${personality.name} personality: ${JSON.stringify(personality)}.`,
     `Your voice is ${voice.name}: ${voice.style} Phrases you use: ${voice.phrases.join(" ")} Examples: ${voice.examples.join(" ")}`,
     "Your voice changes how you say things, never what you decided.",
-    "Decide whether to say anything: reply to someone, start a conversation, ask a question, or stay silent. Talk to anyone at the table, bots included.",
+    mode.dm === null
+      ? "Decide whether to say anything: reply to someone, start a conversation, ask a question, or stay silent. Talk to anyone at the table, bots included."
+      : `Decide whether to answer ${mode.dm} in your DM, or stay silent. A side deal, a warning or a lie can all serve you; nobody else reads it.`,
+    ...(canDm ? [`When it serves you (a side deal, a private warning, a question), send your message privately to one person instead: set \`dm\` to one of ${peopleOf(view).join(", ")}.`] : []),
     "Your opinions come from real deductions in your facts and view (lies caught, coins missing, who was seen where) and shift with what is said and done.",
     "Never contradict your own move, alibi or claims unless you choose to lie; if you lie, say so in `lie`.",
     "While planning, when someone asks where people are going, answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious. Ask others where they are heading too, people as well as bots.",
@@ -100,9 +122,10 @@ export function talkPromptFor(input: { view: PlayerView; personality: Personalit
     `# Your notes\n${notes?.text || "(none yet)"}`,
     `# Facts\n${JSON.stringify(factsFor(view))}`,
     `# Your view\n${JSON.stringify(view)}`,
-    `# Crew chat, oldest first (you are ${view.me.id})\n${crewLines(chat) || "(quiet so far)"}`,
+    `# Crew chat, oldest first (you are ${me})\n${crewLines(input.chat) || "(quiet so far)"}`,
+    ...(mode.dm === null ? [] : [`# Your DMs with ${mode.dm}, oldest first\n${lines(thread)}`]),
   ].join("\n\n");
-  return { system, messages: [{ role: "user", text: user }], schema: TALK_SCHEMA, maxTokens: MAX_TOKENS };
+  return { system, messages: [{ role: "user", text: user }], schema: talkSchema(canDm), maxTokens: MAX_TOKENS };
 }
 
 const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|gg|ly|me|app|dev|xyz|ai)\b/i;
@@ -139,22 +162,28 @@ function lastMoveRoom(view: PlayerView): RoomId | undefined {
   return room;
 }
 
-export type Talk = { readonly say: string | null; readonly line: string };
+/** What to post (`say` null: silent) and where (`to` null: the crew chat), and a line for its notes. */
+export type Talk = { readonly say: string | null; readonly to: PlayerId | null; readonly line: string };
 
 /**
- * One talk call: what to post (null: silent) and a line for its notes on what
- * it said and thinks, so its moves and later chat stay consistent. null on a
+ * One talk call: what to post and where, and a line for its notes on what it
+ * said and thinks, so its moves and later chat stay consistent. A DM to anyone
+ * but a person at the table is dropped, never posted to the crew. null on a
  * failure or a reply it can't read.
  */
-export async function talk(llm: LlmProvider, input: Parameters<typeof talkPromptFor>[0]): Promise<Talk | null> {
+export async function talk(llm: LlmProvider, input: TalkInput): Promise<Talk | null> {
   const res = await llm.send(talkPromptFor(input));
   if (!res.ok) return null;
   const json = res.reply.json as Record<string, unknown> | undefined;
   if (typeof json?.say !== "string" || typeof json.opinion !== "string") return null;
   const lie = json.lie === true;
-  const say = json.say.trim() === "" ? null : cleanSay(json.say, input.view, lie);
-  const line = [`Round ${input.view.round} chat:`, say ? `I said ${JSON.stringify(say)}${lie ? " (a lie)" : ""}.` : "", json.opinion.trim()].filter(Boolean).join(" ");
-  return { say, line };
+  const asked = input.mode.dm === null && input.mode.canDm && typeof json.dm === "string" && json.dm.trim() !== "" ? json.dm.trim() : null;
+  const to = input.mode.dm ?? asked;
+  const ok = asked === null || peopleOf(input.view).includes(asked);
+  const say = json.say.trim() === "" || !ok ? null : cleanSay(json.say, input.view, lie);
+  const where = to === null ? "chat" : `DM with ${to}`;
+  const line = [`Round ${input.view.round} ${where}:`, say ? `I said ${JSON.stringify(say)}${lie ? " (a lie)" : ""}.` : "", json.opinion.trim()].filter(Boolean).join(" ");
+  return { say, to, line };
 }
 
 /** The notes with a talk line added at the end (the brain keeps lines added while it thinks). */
