@@ -1,11 +1,16 @@
 // QA edge cases for bots in crew chat (#349; design §15.2, §19.3): the reply
 // guards at their limits, the keyword gate's word boundaries, and the notes
-// merge when the 2,000-character cap cut the front.
+// merge when the 2,000-character cap cut the front. DMs (#351): where a
+// bot's message goes, and when a `dm` field is offered at all.
 import { createGame, handleCommand, viewFor, type GameState } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { CHAT_MAX_CHARS } from "../settings";
 import { NOTES_MAX, type BotNotes } from "./brain";
-import { cleanSay, keepTalkLines, onTopicByWords } from "./talk";
+import { PERSONALITIES } from "@skimjob/bots";
+import { VOICES } from "@skimjob/content";
+import { fakeReply } from "./fake";
+import { cleanSay, keepTalkLines, onTopicByWords, talk, talkPromptFor, type TalkMode } from "./talk";
+import type { LlmProvider } from "./types";
 
 const game = (players = 4): GameState =>
   createGame({
@@ -90,5 +95,30 @@ describe("typographic apostrophe in the guards (design §15.2, QA re-check)", ()
     expect(cleanSay("I’m in the lobby, promise", v, false)).toBe("I’m in the lobby, promise");
     expect(cleanSay("I’m in the vault", v, true)).toBe("I’m in the vault");
     expect(cleanSay("Don’t trust P2", v, false)).toBe("Don’t trust P2");
+  });
+});
+
+describe("QA: where a bot's message goes (Talking bots 7/10, #351; design §15.2)", () => {
+  /** A provider that answers every talk call with `json`. */
+  const reply = (json: unknown): LlmProvider => ({ send: async () => ({ ok: true, reply: { ...fakeReply(""), json } }) }) as unknown as LlmProvider;
+  const input = (state: GameState, mode: TalkMode) => ({ view: viewFor(state, "p1"), personality: PERSONALITIES.honest, voice: VOICES[0]!, notes: null, chat: [], mode });
+  const crewMode: TalkMode = { dm: null, canDm: true };
+  const props = (state: GameState, mode: TalkMode) => Object.keys((talkPromptFor(input(state, mode)).schema!.schema as { properties: object }).properties);
+
+  it("a DM call always answers in its thread, whatever `dm` the model sets", async () => {
+    expect(await talk(reply({ say: "deal", lie: false, opinion: "o", dm: "p2" }), input(game(), { dm: "p0" }))).toMatchObject({ say: "deal", to: "p0" });
+  });
+
+  it("a crew call can't DM itself; a blank `dm` means the crew chat", async () => {
+    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: "p1" }), input(game(), crewMode))).toMatchObject({ say: null });
+    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: "  " }), input(game(), crewMode))).toMatchObject({ say: "psst", to: null });
+    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: " p0 " }), input(game(), crewMode))).toMatchObject({ say: "psst", to: "p0" });
+  });
+
+  it("with no person at the table there is nobody to DM: no `dm` field is offered", () => {
+    const allBots = createGame({ seed: "talk-qa", players: Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })), job: "bank", eventsEnabled: false, voteVisibility: "hiddenThenRevealed" });
+    expect(props(allBots, crewMode)).not.toContain("dm");
+    expect(props(game(), crewMode)).toContain("dm");
+    expect(talkPromptFor(input(game(), crewMode)).system).toMatch(/set `dm` to one of p0\./);
   });
 });
