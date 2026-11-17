@@ -173,7 +173,7 @@ test("reduced motion: the pin does not animate @caseboard", async ({ browser }) 
 });
 
 for (const viewport of VIEWPORTS) {
-  test(`the player chips are one row of compact avatar + initials chips at ${viewport.width}px, ⚠ top-right, your marks bottom-left @caseboard`, async ({ browser }) => {
+  test(`the player chips are one row of compact avatar + initials chips at ${viewport.width}px, ⚠ top-right, your marks top-left @caseboard`, async ({ browser }) => {
     const { ctx, board } = await open(browser, viewport);
     const strip = board.locator(".cb__players");
     const chips = strip.locator(".cb__player");
@@ -188,12 +188,12 @@ for (const viewport of VIEWPORTS) {
     await expect(chips.nth(2).locator(".cb__badge")).toHaveCount(0);
     await expect(chips.first().locator(".cb__liar")).toHaveText("1");
     await expect(chips.nth(1).locator(".cb__trusted")).toHaveText("1");
-    // design §15.4: the ⚠ count sits on the chip's top-right corner, the marks bottom-left, inside the chip.
+    // design §15.4: the ⚠ count sits on the chip's top-right corner, the marks top-left (clear of the initials), inside the chip.
     const [chip, warn, marks] = await Promise.all([chips.first().boundingBox(), chips.first().locator(".cb__warn").boundingBox(), chips.first().locator(".cb__marks").boundingBox()]);
     expect(warn!.y - chip!.y).toBeLessThanOrEqual(4);
     expect(chip!.x + chip!.width - (warn!.x + warn!.width)).toBeLessThanOrEqual(4);
     expect(marks!.x - chip!.x).toBeLessThanOrEqual(4);
-    expect(chip!.y + chip!.height - (marks!.y + marks!.height)).toBeLessThanOrEqual(4);
+    expect(marks!.y - chip!.y).toBeLessThanOrEqual(4);
     // The strip never scrolls vertically.
     expect(await strip.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
     for (const b of await chips.all()) {
