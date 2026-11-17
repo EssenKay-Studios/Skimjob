@@ -49,6 +49,13 @@ export const MAX_ROLE_COPIES = 2;
  */
 export const ALIBI_WINDOW_MS = 20_000;
 
+/**
+ * Talking bots: the most chat lines one bot posts in a window between two game events (a phase
+ * change starts the next), crew chat and DMs to people together; whispers don't count (owner,
+ * 18 Nov, #383). At the cap the bot makes no talk calls until the next window. A server number. design §16
+ */
+export const BOT_LINES_PER_WINDOW = 5;
+
 /** The host is offered "replace with a bot" for a player who missed this many rounds in a row. design §15 */
 export const REPLACE_AFTER_MISSED_ROUNDS = 2;
 
