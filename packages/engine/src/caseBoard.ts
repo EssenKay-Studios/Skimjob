@@ -1,15 +1,123 @@
-// The case board's adapter (design §15.4): your own view in, the leads, their ⚠
-// and the suspect out. It reads only what `viewFor` gave you, the public ledger
-// and your own case file, never the end-of-game reveal: nothing hidden is
-// revealed, only shown better. Ids are stable between views (a lead is its round
-// and subject; a fact adds its seq in your view), so pins survive new events.
+// The case board (design §15.4): one player's own view in; the leads, their ⚠,
+// the alibi grid, coins by round and the liar score out. The web board draws it
+// and the bots read it (their suspicion and the LLM's case file), so a bot's
+// "most likely liar" is the board's (design §19.3). It reads only what `viewFor`
+// gave the player: the public ledger and their own case file (their trust marks
+// included), never the end-of-game reveal: nothing hidden is revealed, only
+// shown better. Ids are stable between views (a lead is its round and subject;
+// a fact adds its seq in your view), so pins survive new events.
 import type { RoleId, RoomId } from "@skimjob/content";
-import { eventsFor, marksOf, type CaseFileEvent, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
-import { suspectOf, type CaseData, type Fact, type Lead, type LeadKind, type Trust, type Warning } from "./caseBoard";
 import { bellChecks, overClaimed, storyChecks, type CheckContext, type RoomRound, type RoundFacts } from "./caseChecks";
-import { cardName, describeEvent, perkName, roomName, the } from "./describeEvent";
-import { jobOf, namesOf, seatsOf, setupOf } from "./hud";
-import { MEETING_TITLE, slotText } from "./meeting";
+import { cardName, describeEvent, MEETING_TITLE, perkName, roomName, the } from "./describe";
+import { eventsFor, jobFor } from "./overrides";
+import { marksOf } from "./said";
+import type { AlibiMark, CaseFileEvent, GameCreated, GameEvent, LoggedEvent, PlayerId, PlayerView, PublicEvent } from "./types";
+
+/** Where a fact comes from (§15.4 trust levels), and your own trust marks on alibis (§10). */
+export type Trust = "fact" | "seen" | "said" | "mark";
+
+/** The ⚠ kinds (§15.4). */
+export type WarningKind = "seenElsewhere" | "notSeen" | "tooQuiet" | "tooLoud" | "overClaimed";
+
+export interface Fact {
+  /** Unique across the board and stable between views. */
+  readonly id: string;
+  readonly text: string;
+  readonly trust: Trust;
+  /** Your case-file entry it came from (a "you saw" line), which you can share to crew chat (§15.2). */
+  readonly seq?: number;
+}
+
+export interface Warning {
+  readonly kind: WarningKind;
+  /** One short line: what doesn't add up. */
+  readonly text: string;
+  /** The players it points at (none for "too loud"). */
+  readonly names: readonly PlayerId[];
+}
+
+/** What a lead is about (§15.4). "end" is the game's last lead. */
+export type LeadKind = "room" | "meeting" | "market" | "missing" | "wanted" | "round" | "crew" | "end";
+
+export interface Lead {
+  /** Unique and stable: what a pin remembers. */
+  readonly id: string;
+  readonly kind: LeadKind;
+  readonly round: number;
+  readonly title: string;
+  /** The one line under the title, e.g. "rang 1 · seen Ben" or "10 taken · 8 reached the duffel". */
+  readonly summary?: string;
+  /** A bell rang in it (a room, a raid). */
+  readonly bell: boolean;
+  /** Empty: nothing contradicts. */
+  readonly warnings: readonly Warning[];
+  /** Players the lead mentions. */
+  readonly names: readonly PlayerId[];
+  readonly facts: readonly Fact[];
+}
+
+/** One line of a liar score: +1 for a ⚠ or your Liar mark, −1 for your Trusted mark. design §15.4 */
+export interface ScoreReason {
+  readonly round: number;
+  readonly points: 1 | -1;
+  readonly text: string;
+}
+
+export interface LiarScore {
+  readonly player: PlayerId;
+  readonly points: number;
+  /** Newest first. */
+  readonly reasons: readonly ScoreReason[];
+}
+
+/** Your own take in a round (private to you): where, how many coins and where they went, or sat out. design §10.2 */
+export type OwnTake = { readonly room: RoomId; readonly took: number; readonly duffel: number; readonly pocket: number; readonly seized: number } | "satOut";
+
+/** One player in one round, as the card shows them. design §10.2, §15.4 */
+export interface GridCell {
+  readonly round: number;
+  /** Where they say they were ("says"), or where the game put them when they gave no alibi ("fact"); null: unknown. */
+  readonly room: RoomId | null;
+  readonly kind: "says" | "fact" | null;
+  /** You saw them in your own room that round (your own sighting; never in a blacked-out room). */
+  readonly withYou: boolean;
+  /** A ⚠ that round names them. */
+  readonly warned: boolean;
+  /** Your trust mark on their alibi that round. */
+  readonly mark: AlibiMark | null;
+  /** Your own row only: what you took and where it went. */
+  readonly take?: OwnTake;
+}
+
+export interface GridRow {
+  readonly player: PlayerId;
+  /** Rounds 1 to the latest played, in order. */
+  readonly cells: readonly GridCell[];
+}
+
+/** One round's coins: taken from the bank, and how many reached the duffel (the rest never did). design §7.4 */
+export interface CoinRound {
+  readonly round: number;
+  readonly taken: number;
+  readonly reached: number;
+}
+
+export interface CaseData {
+  readonly leads: readonly Lead[];
+  /** Every other player's liar score, most likely liar first (ties: the newest reason, then seat order). */
+  readonly scores: readonly LiarScore[];
+  /** One row per player in seat order, you included. */
+  readonly grid: readonly GridRow[];
+  readonly coins: readonly CoinRound[];
+  /** The bank's coins at the start and now. */
+  readonly bank: { readonly start: number; readonly now: number };
+  /** The round picker: the job's round cap, and the rounds resolved so far (design §10, §15.4). */
+  readonly roundCap: number;
+  readonly played: number;
+}
+
+/** The most likely liar: the top score, if it is above 0. Never you. design §15.4 */
+export const liarOf = (data: Pick<CaseData, "scores">): LiarScore | null => (data.scores[0] && data.scores[0].points > 0 ? data.scores[0] : null);
 
 interface Draft {
   readonly id: string;
@@ -47,12 +155,29 @@ interface MutableRound {
 /** Public or private, by where the event sits (design §15.4 trust levels): said, a game fact, or seen by you. */
 const trustOf = (e: GameEvent): Trust => (e.visibility.kind === "public" ? (e.type === "said" ? "said" : "fact") : "seen");
 
-export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData {
+/** The public setup event (first in every ledger). */
+const setupOf = (view: PlayerView): GameCreated | null => {
+  for (const { event } of view.ledger) if (event.type === "gameCreated") return event;
+  return null;
+};
+
+/** Everyone in seat order, you included, with their names. */
+const seatsOf = (view: PlayerView): readonly { readonly id: PlayerId; readonly name: string }[] =>
+  setupOf(view)?.players ?? [...view.players, { id: view.me.id, name: view.me.id }];
+
+/**
+ * design §15.4: the case board for `view`'s seat. `slot` shows a meeting slot
+ * to people (the engine's slots are opaque labels); bots read it as is.
+ */
+export function caseData(view: PlayerView, slot: (s: string) => string = (x) => x): CaseData {
   const me = view.me.id;
-  const name = namesOf(view);
-  const describe = (e: GameEvent) => describeEvent(e, { me, name, slot: slotText });
+  const seats = seatsOf(view);
+  const names = new Map(seats.map((p) => [p.id, p.name]));
+  const name = (p: PlayerId) => names.get(p) ?? p;
+  const describe = (e: GameEvent) => describeEvent(e, { me, name, slot });
   const who = (p: PlayerId) => (p === me ? "you" : name(p));
-  const job = jobOf(view);
+  const setup = setupOf(view);
+  const job = jobFor({ job: setup?.job ?? "bank", contentOverrides: setup?.contentOverrides ?? null, ...(setup && { ruleset: setup.ruleset }) });
 
   const drafts = new Map<string, Draft>();
   const lead = (kind: LeadKind, id: string, round: number, title: string): Draft => {
@@ -60,8 +185,8 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
     if (!d) drafts.set(id, (d = { id, kind, round, title, summary: [], bell: false, names: new Set(), facts: [], warnings: [] }));
     return d;
   };
-  const fact = (d: Draft, id: string, text: string, trust: Trust, names: readonly PlayerId[] = []) => {
-    d.facts.push({ id: `${d.id}:${id}`, text, trust });
+  const fact = (d: Draft, id: string, text: string, trust: Trust, names: readonly PlayerId[] = [], seq?: number) => {
+    d.facts.push({ id: `${d.id}:${id}`, text, trust, ...(seq !== undefined && { seq }) });
     for (const p of names) if (p !== me) d.names.add(p);
   };
   const roomLead = (round: number, room: RoomId) => lead("room", `r${round}.room.${room}`, round, roomName(room));
@@ -92,6 +217,11 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
   const myPlants = new Map<string, PlayerId>();
   let round = 0;
   let played = 0;
+  let bankStart = view.bank;
+  const coins: CoinRound[] = [];
+  const takes = new Map<number, OwnTake>();
+  /** Per round, who you saw in your own room (never in a blacked-out one: the engine shows nobody there). */
+  const withYou = new Map<number, ReadonlySet<PlayerId>>();
 
   const all: LoggedEvent<PublicEvent | CaseFileEvent>[] = [...view.ledger, ...view.caseFile].sort((a, b) => a.seq - b.seq);
   for (const { seq, event: e } of all) {
@@ -121,20 +251,25 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
       }
       case "coinsGrabbed": {
         roomOf(e.round, e.room).myCoins = e.duffel + e.pocket + e.seized;
+        takes.set(e.round, { room: e.room, took: e.duffel + e.pocket + e.seized, duffel: e.duffel, pocket: e.pocket, seized: e.seized });
         fact(roomLead(e.round, e.room), `${seq}`, text(), trust);
         break;
       }
       case "defaultMoveAssigned":
+        if (e.move === null) takes.set(e.round, "satOut");
+        fact(lead("missing", `r${e.round}.haul`, e.round, "Haul"), `${seq}`, text(), trust);
+        break;
       case "duffelSplit":
         fact(lead("missing", `r${e.round}.haul`, e.round, "Haul"), `${seq}`, text(), trust);
         break;
       case "roundResolved": {
         played = e.round;
         roundOf(e.round).bankEmptied = e.bank === 0;
+        coins.push({ round: e.round, taken: e.taken, reached: e.taken - e.missing });
         const d = lead("missing", `r${e.round}.haul`, e.round, "Haul");
         if (e.missing > 0) {
-          d.title = "Missing";
-          d.summary.push(`${e.missing} ${e.missing === 1 ? "coin" : "coins"} never reached the duffel`);
+          d.title = `${e.missing} ${e.missing === 1 ? "coin" : "coins"} went missing`;
+          d.summary.push(`${e.taken} taken · ${e.taken - e.missing} reached the duffel`);
         } else d.summary.push(`${e.taken} taken · none missing`);
         fact(d, `${seq}`, text(), trust);
         break;
@@ -181,7 +316,8 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
         const rr = roomOf(e.round, e.room);
         rr.watched ||= !rr.dark;
         for (const p of e.others) rr.seen.set(p, "room");
-        fact(roomLead(e.round, e.room), `${seq}`, text(), trust, e.others);
+        if (e.player === me) withYou.set(e.round, new Set(e.others));
+        fact(roomLead(e.round, e.room), `${seq}`, text(), trust, e.others, seq);
         break;
       }
       case "roomWatched": {
@@ -190,7 +326,7 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
           rr.watched = true;
           for (const p of e.seen) if (!rr.seen.has(p)) rr.seen.set(p, "feed");
         }
-        fact(roomLead(e.round, e.room), `${seq}`, text(), trust, e.seen);
+        fact(roomLead(e.round, e.room), `${seq}`, text(), trust, e.seen, seq);
         break;
       }
       case "alibiWindowClosed":
@@ -254,7 +390,7 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
           d.summary.push(`called by ${who(e.by)}`);
           names.push(e.by);
         }
-        if (e.type === "meetingScheduled") d.summary.push(`set for ${slotText(e.slot)}`);
+        if (e.type === "meetingScheduled") d.summary.push(`set for ${slot(e.slot)}`);
         if (e.type === "voteCast") names.push(e.player);
         if (e.type === "meetingClosed") {
           const r = e.result;
@@ -270,10 +406,12 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
         fact(lead("end", "end", round, "The end"), `${seq}`, text(), trust, e.outcome.winners);
         break;
       // Housekeeping (setup, lock-ins, your own move edits, meeting-time proposals) lives on the seats and the panels.
+      case "bankFilled":
+        bankStart = e.coins;
+        break;
       case "gameAborted":
       case "gameCreated":
       case "roomsSet":
-      case "bankFilled":
       case "roleDealt":
       case "roleListShown":
       case "shopDealt":
@@ -297,7 +435,8 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
   }
 
   // design §10: your own trust marks (secret to you), the latest of each, on the lead of the room the alibi named.
-  for (const [key, mark] of marksOf(view.caseFile.map((l) => l.event), me)) {
+  const marks = marksOf(view.caseFile.map((l) => l.event), me);
+  for (const [key, mark] of marks) {
     const [r, target] = [Number(key.slice(0, key.indexOf("/"))), key.slice(key.indexOf("/") + 1)];
     const at = rounds.get(r)?.alibis.get(target) ?? rounds.get(r)?.noAlibi.get(target);
     const where = at === undefined ? `round ${r}` : `${the(at)}, round ${r}`;
@@ -306,7 +445,6 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
   }
 
   // design §15.4: the ⚠ checks, each round as your view shows it.
-  const setup = setupOf(view);
   const ctx: CheckContext = {
     me,
     myRole: view.me.role,
@@ -363,5 +501,97 @@ export function caseData(view: PlayerView, pins: ReadonlySet<string>): CaseData 
     names: [...d.names],
     facts: d.facts,
   }));
-  return { leads, suspect: suspectOf(leads, pins, me, seatsOf(view).map((s) => s.id)), roundCap: job.roundCap, played };
+
+  // design §15.4 Who says where: every seat, every round played, as the card shows them.
+  const order = seats.map((p) => p.id);
+  const warned = new Set(leads.flatMap((l) => l.warnings.flatMap((w) => w.names.map((p) => `${l.round}/${p}`))));
+  const grid: GridRow[] = order.map((player) => ({
+    player,
+    cells: Array.from({ length: played }, (_, i): GridCell => {
+      const r = i + 1;
+      const x = rounds.get(r);
+      const said = x?.alibis.get(player);
+      const real = x?.noAlibi.get(player);
+      const take = player === me ? takes.get(r) : undefined;
+      return {
+        round: r,
+        room: said ?? real ?? null,
+        kind: said !== undefined ? "says" : real !== undefined ? "fact" : null,
+        withYou: withYou.get(r)?.has(player) ?? false,
+        warned: warned.has(`${r}/${player}`),
+        mark: marks.get(`${r}/${player}`) ?? null,
+        ...(take !== undefined && { take }),
+      };
+    }),
+  }));
+
+  const scores = liarScores(leads, marks, me, order, name);
+
+  return {
+    leads,
+    scores,
+    grid,
+    coins,
+    bank: { start: bankStart, now: view.bank },
+    roundCap: job.roundCap,
+    played,
+  };
+}
+
+/**
+ * design §15.4 Most likely liar: every other player's score, +1 per ⚠ that names
+ * them, +1 for each Liar mark of yours and −1 for each Trusted one. Highest
+ * first; ties go to the newest reason (the later round, then the later lead), then seat order.
+ */
+export function liarScores(
+  leads: readonly Lead[],
+  marks: ReadonlyMap<string, AlibiMark>,
+  me: PlayerId,
+  seats: readonly PlayerId[],
+  name: (p: PlayerId) => string,
+): LiarScore[] {
+  const reasons = new Map<PlayerId, (ScoreReason & { at: number })[]>(seats.filter((p) => p !== me).map((p) => [p, []]));
+  leads.forEach((l, i) =>
+    l.warnings.forEach((w, j) => {
+      for (const p of new Set(w.names)) reasons.get(p)?.push({ round: l.round, points: 1, text: w.text, at: i * 1000 + j });
+    }),
+  );
+  for (const [key, mark] of marks) {
+    const [r, target] = [Number(key.slice(0, key.indexOf("/"))), key.slice(key.indexOf("/") + 1)];
+    const text = mark === "liar" ? `R${r}: you marked ${name(target)} Liar.` : `R${r}: you trust ${name(target)}'s alibi.`;
+    reasons.get(target)?.push({ round: r, points: mark === "liar" ? 1 : -1, text, at: Number.MAX_SAFE_INTEGER });
+  }
+  const newest = (a: { round: number; at: number }, b: { round: number; at: number }) => b.round - a.round || b.at - a.at;
+  return [...reasons]
+    .map(([player, rs]) => ({ player, points: rs.reduce((n, x) => n + x.points, 0), sorted: rs.sort(newest) }))
+    .sort((a, b) => b.points - a.points || (a.sorted[0] && b.sorted[0] ? newest(a.sorted[0], b.sorted[0]) : b.sorted.length - a.sorted.length) || seats.indexOf(a.player) - seats.indexOf(b.player))
+    .map(({ player, points, sorted }) => ({ player, points, reasons: sorted.map(({ at: _, ...x }) => x) }));
+}
+
+/**
+ * The board as plain text, for an LLM bot's case file (design §19.3): the liar
+ * scores with their reasons (facts, not a verdict), who says where, coins by
+ * round and the leads that don't add up. Only what `data` holds: the seat's own view.
+ */
+export function caseText(data: CaseData, view: PlayerView): string {
+  const names = new Map(seatsOf(view).map((p) => [p.id, p.name]));
+  const name = (p: PlayerId) => (p === view.me.id ? "You" : (names.get(p) ?? p));
+  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  const cell = (c: GridCell) => {
+    const take = c.take === undefined ? "" : c.take === "satOut" ? " (sat out)" : ` (took ${c.take.took}: ${c.take.duffel} duffel, ${c.take.pocket} pocket)`;
+    const flags = [c.kind === "fact" ? "no alibi" : null, c.withYou ? "was with you" : null, c.warned ? "⚠" : null, c.mark ? `marked ${c.mark}` : null].filter(Boolean);
+    return `R${c.round} ${c.room === null ? "?" : roomName(c.room)}${take}${flags.length ? ` [${flags.join(", ")}]` : ""}`;
+  };
+  const scores = data.scores.filter((s) => s.reasons.length > 0);
+  const warned = data.leads.filter((l) => l.warnings.length > 0);
+  return [
+    "Liar scores (+1 per ⚠ and per Liar mark, −1 per Trusted mark; evidence, not a verdict):",
+    ...(scores.length ? scores.map((s) => `- ${name(s.player)}: ${signed(s.points)} (${s.reasons.map((r) => r.text).join("; ")})`) : ["- nobody yet"]),
+    "Who says where:",
+    ...data.grid.map((r) => `- ${name(r.player)}: ${r.cells.map(cell).join(" · ") || "no rounds yet"}`),
+    `Coins by round (bank ${data.bank.start} → ${data.bank.now}):`,
+    ...data.coins.map((c) => `- R${c.round}: ${c.taken} taken, ${c.reached} reached the duffel, ${c.taken - c.reached} missing`),
+    "Doesn't add up:",
+    ...(warned.length ? warned.flatMap((l) => l.warnings.map((w) => `- R${l.round} ${l.title}: ${w.text}`)) : ["- nothing yet"]),
+  ].join("\n");
 }

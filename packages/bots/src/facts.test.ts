@@ -3,7 +3,7 @@
 // brain reads come from the seat's own view alone.
 import { describe, expect, it } from "vitest";
 import { BANK_JOB } from "@skimjob/content";
-import { choicesFor, createGame, handleCommand, isListed, isOver, ringsOf, viewFor, type GameConfig, type GameState, type PlayerCommand } from "@skimjob/engine";
+import { caseData, caseText, choicesFor, createGame, handleCommand, isListed, isOver, ringsOf, viewFor, type GameConfig, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality, type PersonalityId } from "./personalities";
 import { createBots, deadlinesDue } from "./run";
 import { factsFor } from "./facts";
@@ -77,6 +77,9 @@ describe("plain facts for a decision — design §19.3", () => {
     expect(Object.keys(facts.rooms)).toEqual(state.rooms);
     expect(facts.bustDanger).toBe(0);
     expect(Object.keys(facts.suspicion)).toEqual(["p1", "p2", "p3"]);
+    // design §15.4, §19.3: the case board, as text, the same board the seat's person would see.
+    expect(facts.board).toBe(caseText(caseData(view), view));
+    expect(facts.board).toContain("Liar scores");
     expect(facts.stash).toBe(0);
     expect(facts.bank).toBe(state.bank);
     expect(facts.roundsLeft).toBe(BANK_JOB.roundCap - 1);

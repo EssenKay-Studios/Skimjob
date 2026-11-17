@@ -22,8 +22,8 @@ describe("pin writes (design §15.4)", () => {
     const s = fakeServer();
     const shown: (readonly string[])[] = [];
     const sync = pinSync(s.io, [], (l) => shown.push(l), () => {});
-    sync.toggle("a");
-    sync.toggle("b");
+    sync.set("a", null);
+    sync.set("b", null);
     await tick();
     // Only the first write is out; the second waits for it.
     expect(s.puts.map((p) => p.list)).toEqual([["a"]]);
@@ -39,7 +39,7 @@ describe("pin writes (design §15.4)", () => {
   it("sends only the newest list after a burst of taps", async () => {
     const s = fakeServer();
     const sync = pinSync(s.io, [], () => {}, () => {});
-    for (const id of ["a", "b", "c", "a"]) sync.toggle(id);
+    for (const [id, on] of [["a", null], ["b", null], ["c", null], ["a", undefined]] as const) sync.set(id, on);
     await tick();
     s.puts[0]!.done();
     await tick();
@@ -51,8 +51,8 @@ describe("pin writes (design §15.4)", () => {
     const shown: (readonly string[])[] = [];
     const errors: unknown[] = [];
     const sync = pinSync(s.io, ["x"], (l) => shown.push(l), (e) => errors.push(e));
-    sync.toggle("a");
-    sync.toggle("b"); // waits behind the first
+    sync.set("a", null);
+    sync.set("b", null); // waits behind the first
     await tick();
     s.puts[0]!.fail(new Error("429"));
     await tick();
@@ -60,7 +60,7 @@ describe("pin writes (design §15.4)", () => {
     expect(errors).toHaveLength(1);
     // The second tap's write was dropped with the rollback; nothing else is sent.
     expect(s.puts).toHaveLength(1);
-    sync.toggle("c");
+    sync.set("c", null);
     await tick();
     expect(s.puts.at(-1)!.list).toEqual(["x", "c"]);
     s.puts.at(-1)!.done();
@@ -72,7 +72,7 @@ describe("pin writes (design §15.4)", () => {
     const shown: (readonly string[])[] = [];
     const io: PinIo = { put: () => Promise.reject(new Error("down")), load: () => Promise.reject(new Error("down")) };
     const sync = pinSync(io, ["x"], (l) => shown.push(l), () => {});
-    sync.toggle("a");
+    sync.set("a", null);
     await tick();
     expect(shown).toEqual([["x", "a"], ["x"]]);
   });

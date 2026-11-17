@@ -6,8 +6,8 @@
 // ledger / case file sheet, the "While you were away" recap and the private
 // notes and pins (game/notes.ts), the host strip (M2-13, GameHost.tsx) and
 // (M2-11) the end-of-game reveal (components/Reveal.tsx, from `view.reveal.summary`).
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { PlayerView, RoomId } from "@skimjob/engine";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { caseData, MEETING_TITLE, type CaseData, type PlayerView, type RoomId } from "@skimjob/engine";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { WantedStars } from "../components/Bell";
@@ -16,7 +16,6 @@ import { bagCoins, MoneyBag, safeCoins } from "../components/MoneyBag";
 import { GameShell, type ShellPanel } from "../components/GameShell";
 import { Bubble, Clock, EventCard, Evidence, Star } from "../components/icons";
 import { InfoTip, MoreInGame } from "../components/InfoTip";
-import { MEETING_TITLE } from "../game/meeting";
 import { BankCutaway } from "../art/BankCutaway";
 import type { BankRoomId } from "../art/bankLayout";
 import { CrookAvatar } from "../art/Crook";
@@ -27,15 +26,14 @@ import { EndingNote, Reveal } from "../components/Reveal";
 import { RulebookSheet } from "../components/Rulebook";
 import { AwayRecap } from "../components/AwayRecap";
 import { CaseBoard } from "../components/CaseBoard";
-import { useAwayRecap, usePins, useSeatBoard, useSeatNotes, type NotesLoad } from "../game/notes";
-import { caseData } from "../game/caseLeads";
-import type { DescribeContext } from "../game/describeEvent";
+import { useAwayRecap, usePins, useSeatNotes, type NotesLoad } from "../game/notes";
+import type { DescribeContext } from "@skimjob/engine";
 import { BustedSpot, JobDoneSpot, WaitingSpot } from "../art/Spots";
 import { SketchFrame } from "../components/SketchFrame";
 import { useToast } from "../components/Toast";
 import { Underline } from "../components/Underline";
 import { boardScene, seatLooks } from "../game/board";
-import { cardName, describeEvent, roleName, roomName } from "../game/describeEvent";
+import { cardName, describeEvent, roleName, roomName } from "@skimjob/engine";
 import {
   alibiDue,
   bankTotal,
@@ -52,6 +50,7 @@ import {
   type Timer,
 } from "../game/hud";
 import { endingText } from "../game/reveal";
+import { shareableEntries } from "../game/chat";
 import { openMeetingOf, slotText } from "../game/meeting";
 import { nextStep, type NextStep } from "../game/nextStep";
 import { CountdownBar } from "../components/Countdown";
@@ -218,13 +217,18 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
     setDraft: (patch) => planning !== null && setDraft((d) => ({ round: planning, draft: { ...(d && d.round === planning ? d.draft : NO_DRAFT), ...patch } })),
   };
   const ctx = useMemo(() => ({ me: view.me.id, name: namesOf(view), slot: slotText }), [view]);
-  // design §15.3: your private notes and pins, kept per seat on the server (the recap lives in `Away`).
-  // One GET /notes per game page, shared by the recap, the notes and the pins.
+  // design §15.3: your private pins, kept per seat on the server (the recap lives in `Away`).
+  // One GET /notes per game page, shared by the recap and the pins.
   const notes = useSeatNotes(gameId);
-  const board = useSeatBoard(gameId, notes);
   const pins = usePins(gameId, notes);
-  const caseBoard = useMemo(() => caseData(view, pins.pins), [view, pins.pins]);
-  const people = otherSeats(view);
+  // design §15.4: the case board, worked out by the engine from your own view (the bots read the same board).
+  const caseBoard = useMemo(() => caseData(view, slotText), [view]);
+  const shareable = useMemo(() => new Set(shareableEntries(view).map((e) => e.seq)), [view]);
+  const sendChat = channel.sendChat;
+  const share = useCallback(async (seq: number) => {
+    const r = await sendChat({ to: null, evidence: seq });
+    return r.ok ? null : r.reason;
+  }, [sendChat]);
   // Every tip ends with "More in This game", which opens the rulebook; so does the Rules button.
   const [rules, setRules] = useState(false);
   const chat = useGameChat({ gameId, view, channel, dmNotices, talkingBots: host?.settings.talkingBots === true });
@@ -251,7 +255,24 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
         </div>
       ),
     },
-    { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoard data={caseBoard} people={people} pins={pins} board={board} card={(r) => <RoundCard view={view} send={send} round={r} title={`Round ${r}`} />} /> },
+    { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: (
+        <CaseBoard
+          data={caseBoard}
+          me={view.me.id}
+          crew={seatLooks(view)}
+          pins={pins}
+          shareable={shareable}
+          share={share}
+          honesty={{ ...view.honesty, line: jobOf(view).honestyLine }}
+          card={(r) => (
+            <>
+              <RoundCard view={view} send={send} round={r} title={`Round ${r}`} board={caseBoard} />
+              <CardKey />
+            </>
+          )}
+        />
+      ),
+    },
     { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
     {
       id: "crew",
@@ -332,14 +353,6 @@ function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonl
 function Away({ gameId, view, ctx, notes }: { gameId: string; view: PlayerView; ctx: DescribeContext; notes: NotesLoad }) {
   const away = useAwayRecap(gameId, view, ctx, notes);
   return <AwayRecap lines={away.lines} onDismiss={away.dismiss} />;
-}
-
-/** Everyone but you, as the case board draws them. */
-function otherSeats(view: PlayerView) {
-  const looks = seatLooks(view);
-  return seatsOf(view)
-    .filter((s) => !s.you)
-    .map((s) => ({ id: s.id, name: s.name, isBot: s.isBot, look: looks.get(s.id)?.look ?? 0, tag: looks.get(s.id)?.tag }));
 }
 
 function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: readonly Timer[]; offset: number; hostPaused: boolean }) {
@@ -567,19 +580,34 @@ function AlibiAsk({ view, timers, offset, send }: { view: PlayerView; timers: re
 /** design §10: the latest round's snapshot card, from its alibi window's close until the next one's, and its key. */
 function LatestCard({ view, send }: { view: PlayerView; send: BoardProps["send"] }) {
   const round = snapshotRounds(view).at(-1);
+  const board = useMemo(() => caseData(view), [view]);
   if (round === undefined) return null;
   return (
     <>
-      <RoundCard view={view} send={send} round={round} />
+      <RoundCard view={view} send={send} round={round} board={board} />
       <CardKey />
     </>
   );
 }
 
 /** design §10: `round`'s snapshot card, once its alibi window has closed (This round and the case board). */
-function RoundCard({ view, send, round, title }: { view: PlayerView; send: BoardProps["send"]; round: number; title?: string }) {
+function RoundCard({ view, send, round, title, board }: { view: PlayerView; send: BoardProps["send"]; round: number; title?: string; board: CaseData }) {
   const snap = snapshotOf(view, round);
-  return snap && <SnapshotCard snap={snap} title={title} crew={seatLooks(view)} me={view.me.id} marks={myMarks(view)} bulbs={jobOf(view).alarm.bulbs} onMark={(r, target, mark) => void send({ type: "markAlibi", round: r, target, mark })} />;
+  const cells = new Map(board.grid.flatMap((r) => (r.cells[round - 1] ? [[r.player, r.cells[round - 1]!] as const] : [])));
+  return (
+    snap && (
+      <SnapshotCard
+        snap={snap}
+        title={title}
+        crew={seatLooks(view)}
+        me={view.me.id}
+        marks={myMarks(view)}
+        cells={cells}
+        bulbs={jobOf(view).alarm.bulbs}
+        onMark={(r, target, mark) => void send({ type: "markAlibi", round: r, target, mark })}
+      />
+    )
+  );
 }
 
 function WaitPanel({ view }: { view: PlayerView }) {

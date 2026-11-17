@@ -21,4 +21,6 @@ export * from "./handle";
 export * from "./choices";
 export * from "./view";
 export * from "./reveal";
+export * from "./describe";
+export * from "./caseBoard";
 export const ENGINE_VERSION = "0.1.0";

@@ -35,7 +35,7 @@ const close = (s: GameState, id = "emergency-1") => run(s, { type: "advance", de
 const resolve = (s: GameState, id = "emergency-1") => run(s, { type: "advance", deadline: { kind: "resolveShakedown", meetingId: id } });
 
 const send = async () => ({ ok: true as const });
-const pins: PinsChannel = { pins: new Set(), ready: true, error: null, toggle: () => {} };
+const pins: PinsChannel = { pins: [], ready: true, error: null, set: () => {} };
 const props = (view: PlayerView) => ({ view, timers: [], offset: 0, send });
 const html = (s: GameState, me: string) => {
   const v = viewFor(s, me);

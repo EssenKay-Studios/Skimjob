@@ -1,5 +1,5 @@
 // Per-seat notes (M2-10): the "last seen" seq for "while you were away" (design
-// §13) and the private board of notes (design §15.3).
+// §13) and the case board's pins (design §15.3, §15.4).
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
@@ -9,7 +9,7 @@ import type { Db } from "./db";
 import type { LobbyView } from "./lobby";
 import { topSeq, type SeatNotes } from "./notes";
 import { buildServer } from "./server";
-import { BOARD_NOTE_MAX_CHARS, BOARD_RATE, PINS_MAX } from "./settings";
+import { PIN_RATE, PINS_MAX } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 
@@ -57,7 +57,7 @@ describe("last seen seq (design §13, while you were away)", () => {
   it("starts at -1, only moves forward, and never past the seat's own view", async () => {
     const { id, humans } = await startGame(2);
     const [a, b] = humans;
-    expect(await notes(id, a!.who)).toEqual({ lastSeen: -1, board: {}, pins: [] });
+    expect(await notes(id, a!.who)).toEqual({ lastSeen: -1, pins: [] });
     const top = topSeq((await store.load(id))!, a!.player);
     expect(top).toBeGreaterThan(0);
 
@@ -85,69 +85,12 @@ describe("last seen seq (design §13, while you were away)", () => {
   });
 });
 
-describe("the private board: a note per player (design §15.3)", () => {
-  it("writes a note on other players, private to the seat that wrote it", async () => {
-    const { id, humans, bots } = await startGame(3);
-    const [a, b, c] = humans;
-    const board = (who: string, payload: Record<string, unknown>) => call("PATCH", `/games/${id}/notes/board`, who, payload);
-
-    expect((await board(a!.who, { subject: b!.player, note: "Said Vault, saw them in the Office" })).body).toEqual({
-      board: { [b!.player]: "Said Vault, saw them in the Office" },
-    });
-    await board(a!.who, { subject: bots[0], note: "bot, Vault twice" });
-    await board(a!.who, { subject: c!.player, note: "quiet so far" });
-    expect((await notes(id, a!.who)).board).toEqual({
-      [b!.player]: "Said Vault, saw them in the Office",
-      [bots[0]!]: "bot, Vault twice",
-      [c!.player]: "quiet so far",
-    });
-    // Only they can see it: b and c have empty boards, whoever they ask about.
-    expect((await notes(id, b!.who)).board).toEqual({});
-    expect((await notes(id, c!.who)).board).toEqual({});
-    // A change replaces; an empty or blank note removes it.
-    await board(a!.who, { subject: b!.player, note: "Office after all" });
-    await board(a!.who, { subject: c!.player, note: "  " });
-    await board(a!.who, { subject: bots[0], note: "" });
-    expect((await notes(id, a!.who)).board).toEqual({ [b!.player]: "Office after all" });
-  });
-
-  it("refuses yourself, strangers to the game, a tag, a missing note, long notes and extra fields", async () => {
+describe("no notes on players (#378, design §15.3)", () => {
+  it("has no note route and no notes in GET /notes: pins on a player replace them", async () => {
     const { id, humans } = await startGame(2);
     const [a, b] = humans;
-    const board = (payload: Record<string, unknown>) => call("PATCH", `/games/${id}/notes/board`, a!.who, payload);
-    expect((await board({ subject: a!.player, note: "me" })).status).toBe(400);
-    expect((await board({ subject: "p99", note: "who" })).status).toBe(400);
-    // Seat tags are gone (#202): a tag is an unknown field, and a note is required.
-    expect((await board({ subject: b!.player, tag: "suspicious", note: "x" })).status).toBe(400);
-    expect((await board({ subject: b!.player })).status).toBe(400);
-    expect((await board({ subject: b!.player, note: "x".repeat(BOARD_NOTE_MAX_CHARS + 1) })).status).toBe(400);
-    expect((await board({ subject: b!.player, note: "bad\u0007bell" })).status).toBe(400);
-    expect((await board({ subject: b!.player, note: "x", player: b!.player })).status).toBe(400);
-    expect((await board({ subject: b!.player, note: "x".repeat(BOARD_NOTE_MAX_CHARS) })).status).toBe(200);
-    expect((await notes(id, a!.who)).board).toEqual({ [b!.player]: "x".repeat(BOARD_NOTE_MAX_CHARS) });
-    expect((await call("PATCH", `/games/${id}/notes/board`, null, { subject: b!.player, note: "x" })).status).toBe(401);
-  });
-
-  it("never reaches the engine log, anyone's view or the live channel", async () => {
-    const { id, humans } = await startGame(2);
-    const [a, b] = humans;
-    const secret = "ZEBRA-7 thinks b skims";
-    const raw: string[] = [];
-    const ws: WebSocket = await app.injectWS(`/games/${id}/ws`, { headers: { cookie: `${SESSION_COOKIE}=${b!.who}` } }, { onInit: (s) => s.on("message", (d) => raw.push(String(d))) });
-    const mine: string[] = [];
-    const wsA: WebSocket = await app.injectWS(`/games/${id}/ws`, { headers: { cookie: `${SESSION_COOKIE}=${a!.who}` } }, { onInit: (s) => s.on("message", (d) => mine.push(String(d))) });
-    await vi.waitFor(() => expect(raw.some((t) => t.includes('"presence"')) && mine.some((t) => t.includes('"presence"'))).toBe(true), { interval: 1, timeout: 5000 });
-    expect((await call("PATCH", `/games/${id}/notes/board`, a!.who, { subject: b!.player, note: secret })).status).toBe(200);
-    // A change in the game afterwards pushes fresh views to both.
-    wsA.send(JSON.stringify({ cmd: { type: "submitMove", move: { room: "office", duffel: 2, pocket: 0 } }, id: "m1" }));
-    await vi.waitFor(() => expect(mine.some((t) => t.includes('"m1"'))).toBe(true), { interval: 1, timeout: 5000 });
-    const state = (await store.load(id))!;
-    expect(JSON.stringify(state)).not.toContain(secret);
-    for (const t of [...raw, ...mine]) {
-      expect(t).not.toContain(secret);
-    }
-    ws.close();
-    wsA.close();
+    expect((await call("PATCH", `/games/${id}/notes/board`, a!.who, { subject: b!.player, note: "x" })).status).toBe(404);
+    expect(Object.keys(await notes(id, a!.who)).sort()).toEqual(["lastSeen", "pins"]);
   });
 });
 
@@ -156,11 +99,12 @@ describe("case board pins (design §15.4)", () => {
     const { id, humans } = await startGame(2);
     const [a, b] = humans;
     const put = (who: string, payload: unknown) => app.inject({ method: "PUT", url: `/games/${id}/notes/pins`, payload: payload as object, cookies: { [SESSION_COOKIE]: who } });
-    expect((await put(a!.who, { pins: ["lead:r4.vault", "fact:r4.vault.2"] })).json()).toEqual({ pins: ["lead:r4.vault", "fact:r4.vault.2"] });
-    expect((await notes(id, a!.who)).pins).toEqual(["lead:r4.vault", "fact:r4.vault.2"]);
+    // A lead on nobody yet, and a lead pinned on a player (`leadId:playerId`).
+    expect((await put(a!.who, { pins: ["r4.room.vault", "r4.haul:p2"] })).json()).toEqual({ pins: ["r4.room.vault", "r4.haul:p2"] });
+    expect((await notes(id, a!.who)).pins).toEqual(["r4.room.vault", "r4.haul:p2"]);
     // A change replaces the list; unpinning everything empties it.
-    await put(a!.who, { pins: ["fact:r4.vault.2"] });
-    expect((await notes(id, a!.who)).pins).toEqual(["fact:r4.vault.2"]);
+    await put(a!.who, { pins: ["r4.haul:p2"] });
+    expect((await notes(id, a!.who)).pins).toEqual(["r4.haul:p2"]);
     expect((await notes(id, b!.who)).pins).toEqual([]);
     await put(a!.who, { pins: [] });
     expect((await notes(id, a!.who)).pins).toEqual([]);
@@ -182,21 +126,15 @@ describe("case board pins (design §15.4)", () => {
 });
 
 describe("write limits (follow-up #114)", () => {
-  it("allows BOARD_RATE.writes board edits and pin changes per window per seat, then 429 until the window passes", async () => {
+  it("allows PIN_RATE.writes pin changes per window per seat, then 429 until the window passes", async () => {
     const { id, humans } = await startGame(2);
     const [a, b] = humans;
-    const edit = (who: string) => call("PATCH", `/games/${id}/notes/board`, who, { subject: b!.player, note: "unsure" });
     const pin = (who: string) => app.inject({ method: "PUT", url: `/games/${id}/notes/pins`, payload: { pins: [] }, cookies: { [SESSION_COOKIE]: who } });
-    for (let i = 0; i < BOARD_RATE.writes; i++) {
-      expect((await edit(a!.who)).status).toBe(200);
-      expect((await pin(a!.who)).statusCode).toBe(200);
-    }
-    expect((await edit(a!.who)).status).toBe(429);
+    for (let i = 0; i < PIN_RATE.writes; i++) expect((await pin(a!.who)).statusCode).toBe(200);
     expect((await pin(a!.who)).statusCode).toBe(429);
     // Per seat: the other seat is not slowed down.
-    expect((await call("PATCH", `/games/${id}/notes/board`, b!.who, { subject: a!.player, note: "unsure" })).status).toBe(200);
-    clock.advance(BOARD_RATE.windowMs + 1);
-    expect((await edit(a!.who)).status).toBe(200);
+    expect((await pin(b!.who)).statusCode).toBe(200);
+    clock.advance(PIN_RATE.windowMs + 1);
     expect((await pin(a!.who)).statusCode).toBe(200);
   });
 });

@@ -5,7 +5,7 @@
 // design §12.1, docs/m2-plan.md M2-8
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { PlayerId } from "@skimjob/engine";
-import type { DescribeContext } from "../game/describeEvent";
+import type { DescribeContext } from "@skimjob/engine";
 import {
   cardText,
   CHAT_MAX_CHARS,

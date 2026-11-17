@@ -18,7 +18,7 @@ import {
   type PlayerView,
 } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
-import { describeEvent } from "../game/describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { namesOf } from "../game/hud";
 import { roleInfo, roleListInfo } from "../game/roles";
 import { RoleCardDialog, RolesInPlay } from "./RoleCard";

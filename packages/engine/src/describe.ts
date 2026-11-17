@@ -1,10 +1,13 @@
-// One plain line for every engine event: the ledger, the case file and (later)
-// the reveal timeline and chat toasts read through this. Pure; the switches are
+// One plain line for every engine event: the ledger, the case file, the case
+// board (web and bots alike) and the reveal timeline read through this. Pure; the switches are
 // exhaustive, so a new event, ability, perk or meeting-result kind fails
 // typecheck until it has a line here. docs/m2-plan.md M2-6; design §13
 import { BANK_JOB, EVENTS, JOBS, PERK_TEXT, ROLES, lineWords } from "@skimjob/content";
-import { MEETING_TITLE } from "./meeting";
-import type { GameEvent, MeetingResult, PerkUse, PlayerId, ResolvedAbility, RoomId, VoteChoice } from "@skimjob/engine";
+import type { RoomId } from "@skimjob/content";
+import type { GameEvent, MeetingKind, MeetingResult, PerkUse, PlayerId, ResolvedAbility, VoteChoice } from "./types";
+
+/** Each kind of meeting, as the screens name it. design §9.1–§9.3 */
+export const MEETING_TITLE: Readonly<Record<MeetingKind, string>> = { regular: "Regular meeting", briefing: "Police briefing", emergency: "Emergency meeting" };
 
 export interface DescribeContext {
   /** The viewer: their own events read "you". */

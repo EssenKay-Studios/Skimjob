@@ -18,7 +18,7 @@ describe("the recap", () => {
   });
 
   it("never inject HTML (UI rules)", () => {
-    for (const f of ["./AwayRecap.tsx", "./SeatNote.tsx", "./casefile.css", "../art/Raccoon.tsx", "../game/away.ts", "../game/notes.ts", "../screens/GalleryCase.tsx"]) {
+    for (const f of ["./AwayRecap.tsx", "./casefile.css", "../art/Raccoon.tsx", "../game/away.ts", "../game/notes.ts", "../screens/GalleryCase.tsx"]) {
       const src = readFileSync(new URL(f, import.meta.url), "utf8");
       expect(src, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
     }

@@ -3,7 +3,7 @@
 // state, threads, unread counts, composer limits and evidence-card text. Pure;
 // the components and useGame() read through these. design §12.1, docs/m2-plan.md M2-8
 import { revealsRole, type CaseFileEvent, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView } from "@skimjob/engine";
-import { describeEvent, type DescribeContext } from "./describeEvent";
+import { describeEvent, type DescribeContext } from "@skimjob/engine";
 
 /** The server's limits (apps/server settings.ts; chat.test.ts checks they match). */
 export const CHAT_MAX_CHARS = 500;
@@ -302,7 +302,8 @@ export const chatTime = (iso: string): string => {
  * Public events worth a line in the crew feed (ui-style "Chat": game events as
  * compact rows). Setup and per-player chatter (alibis, proposals)
  * stay in the ledger only, so the feed doesn't drown the talk; role claims show.
+ * The round summary lines stay out too (design §15.2): the card and Coins by round show them.
  */
-const QUIET_EVENTS: ReadonlySet<string> = new Set(["gameCreated", "roomsSet", "bankFilled", "roundStarted", "meetingProposed", "meetingProposalAccepted", "moveLocked"]);
+const QUIET_EVENTS: ReadonlySet<string> = new Set(["gameCreated", "roomsSet", "bankFilled", "roundStarted", "roundResolved", "meetingProposed", "meetingProposalAccepted", "moveLocked"]);
 export const feedWorthy = (event: GameEvent): boolean =>
   event.visibility.kind === "public" && !QUIET_EVENTS.has(event.type) && !(event.type === "said" && event.statement.kind !== "role");

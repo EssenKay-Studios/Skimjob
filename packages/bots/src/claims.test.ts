@@ -4,7 +4,7 @@ import { handleCommand, viewFor, type GameState, type PlayerCommand } from "@ski
 import { PERSONALITIES, type Personality } from "./personalities";
 import { decide, type Random } from "./bot";
 import { accused, bluffFor, chooseClaim, publicSuspicion } from "./claims";
-import { SUSPICION_WEIGHTS, suspicion } from "./suspicion";
+import { suspicion } from "./suspicion";
 import { game, run } from "./testkit";
 
 /** A personality with no noise or misreading at votes, so a test can pin its behaviour. */
@@ -84,12 +84,13 @@ describe("bot claims — docs/roles-v2.md §4", () => {
     const s = run(awaiting(withRole(crew(), "ana", "lookout")), { type: "claimRole", player: "ben", role: "lookout" });
     expect(accused(viewFor(s, "ana"))).toBe("suspected");
     const scores = suspicion(viewFor(s, "ana"));
-    expect(scores.get("ben")).toBe(SUSPICION_WEIGHTS.falseClaim);
+    // design §15.4 Over-claimed role: one ⚠, one point on the board.
+    expect(scores.get("ben")).toBe(1);
     expect(chooseClaim(viewFor(s, "ana"), exact(PERSONALITIES.honest), rolls(0))).toBe("lookout"); // the counter-claim
   });
 });
 
-describe("claims in the suspicion model — v2 §4", () => {
+describe("claims in the board's liar score — v2 §4, design §15.4", () => {
   it("a role claimed by more players than the Exact list holds raises suspicion of every claimant — design §15.4", () => {
     const s = run(
       crew({ ana: "auditor", ben: "hacker", carl: "priest", dee: "lookout", eve: "lookout" }),
@@ -99,29 +100,10 @@ describe("claims in the suspicion model — v2 §4", () => {
       { type: "claimRole", player: "eve", role: "lookout" },
     );
     const scores = suspicion(viewFor(s, "ana"));
-    for (const id of ["ben", "carl"]) expect(scores.get(id)).toBe(SUSPICION_WEIGHTS.doubleClaim);
+    for (const id of ["ben", "carl"]) expect(scores.get(id)).toBe(1);
     // Two Lookouts dealt (a repeat, design §11.3): two claims add up.
-    for (const id of ["dee", "eve"]) expect(scores.get(id)).toBe(SUSPICION_WEIGHTS.claimed);
+    for (const id of ["dee", "eve"]) expect(scores.get(id)).toBe(0);
     const pub = publicSuspicion(viewFor(s, "ana"));
     expect(pub.get("ben")).toBeGreaterThan(pub.get("dee") ?? 0);
-  });
-
-  it("an Inside tip catches a lie, and an Inside tip on a Mole is damning — design §8.4, §13", () => {
-    const s = run(crew(), { type: "claimRole", player: "ben", role: "auditor" });
-    const tipped = (role: string): GameState => ({
-      ...s,
-      log: [...s.log, { type: "insideTip", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, subject: "ben", role }],
-    });
-    expect(suspicion(viewFor(tipped("auditor"), "ana")).get("ben")).toBe(SUSPICION_WEIGHTS.claimed);
-    expect(suspicion(viewFor(tipped("hacker"), "ana")).get("ben")).toBe(SUSPICION_WEIGHTS.falseClaim);
-    expect(suspicion(viewFor(tipped("mole"), "ana")).get("ben")).toBe(SUSPICION_WEIGHTS.falseClaim + SUSPICION_WEIGHTS.knownDark);
-  });
-
-  it("changing one's claimed role is suspicious", () => {
-    let s = run(crew(), { type: "claimRole", player: "ben", role: "auditor" });
-    s = { ...s, stretch: 2 }; // after a regular meeting
-    const r = handleCommand(s, { type: "claimRole", player: "ben", role: "priest" });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(suspicion(viewFor(r.state, "ana")).get("ben")).toBe(SUSPICION_WEIGHTS.falseClaim / 2 + SUSPICION_WEIGHTS.claimed);
   });
 });

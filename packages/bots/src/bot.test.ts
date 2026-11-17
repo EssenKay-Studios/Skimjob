@@ -242,7 +242,7 @@ describe("votes — design §11.2, §17.3", () => {
   });
 
   it("spends the crew's emergency in the result window when suspicion is high enough, never while planning — design §9.3", () => {
-    const cautious = exact(PERSONALITIES.cautious, { emergencyAt: 8 });
+    const cautious = exact(PERSONALITIES.cautious, { emergencyAt: 1 });
     const cmds = decide(viewFor(liar(), "ana"), cautious, rolls(0.5), "test-crew");
     expect(cmds.map((c) => c.type)).toContain("callEmergency");
     run(liar(), ...cmds);

@@ -171,46 +171,6 @@ export function Shield() {
   );
 }
 
-/** A room lead (#245): a door. */
-export function Door() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M5.2 17V3.6c3.2-.2 6.4-.2 9.6 0V17M3.4 17.1c4.4-.2 8.8-.2 13.2 0" {...S} />
-      <path d="M11.8 10.2v.4" {...S} strokeWidth={2.4} />
-    </svg>
-  );
-}
-
-/** A meeting lead (#245): two speech bubbles. */
-export function Bubbles() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M2.8 3.6c3.4-.2 6.8-.2 10.2 0 .2 2 .2 4 0 6H7.4l-2.8 2.4V9.6H2.8c-.2-2-.2-4 0-6z" {...S} />
-      <path d="M15.4 7.4h1.8c.2 1.9.2 3.8 0 5.8h-1.4v2.4l-2.8-2.4H8.6v-1.4" {...S} />
-    </svg>
-  );
-}
-
-/** A black-market lead (#245): a price tag. */
-export function Tag() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M3.4 3.6l6.6-.2 7 7-6.6 6.8-7-7z" {...S} />
-      <circle cx="7.2" cy="7.2" r="1.2" {...S} strokeWidth={1.6} />
-    </svg>
-  );
-}
-
-/** A missing-coins lead (#245): a coin with a minus. */
-export function CoinMinus() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="9" cy="11" r="5.8" {...S} />
-      <path d="M9 8.2v5.6M13.8 4.2h4" {...S} />
-    </svg>
-  );
-}
-
 /** A lead about the round itself (#245): its event card. */
 export function EventCard() {
   return (
@@ -221,23 +181,39 @@ export function EventCard() {
   );
 }
 
-/** A crew lead (#245): two heads. */
-export function Crew() {
+/** "You saw": an eye (the case board's seen lines). */
+export function Eye() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="7.4" cy="7" r="2.6" {...S} />
-      <circle cx="13.6" cy="7.6" r="2.2" {...S} />
-      <path d="M2.8 16.4c.4-3 2.2-4.6 4.6-4.6s4.2 1.6 4.6 4.6M12.4 11.8c2.4-.2 4.4 1.2 4.8 4.2" {...S} />
+      <path d="M2.4 10.2C4.2 6.8 6.8 5 10 5s5.8 1.8 7.6 5.2C15.8 13.4 13.2 15 10 15s-5.8-1.6-7.6-4.8z" {...S} />
+      <circle cx="10" cy="10" r="2.3" {...S} fill="currentColor" />
     </svg>
   );
 }
 
-/** The end-of-game lead (#245): a flag. */
-export function Flag() {
+/** Open / closed: a chevron that points down (turned up by its parent when open). */
+export function Chevron() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M5 17.4V3" {...S} />
-      <path d="M5.2 3.6c3.2-1.4 5.4 1.4 9.8 0-.2 2.6-.2 4.8 0 7-4.4 1.4-6.6-1.4-9.8 0" {...S} />
+      <path d="M5.2 7.8l4.9 4.6 4.7-4.7" {...S} />
+    </svg>
+  );
+}
+
+/** Expand a panel to the whole screen (four corners out), or back (`out`: four corners in). */
+export function Expand({ out = false }: { out?: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      {out ? <path d="M8 3.6V8H3.6M12 3.6V8h4.4M8 16.4V12H3.6M12 16.4V12h4.4" {...S} /> : <path d="M3.6 8V3.6H8M16.4 8V3.6H12M3.6 12v4.4H8M16.4 12v4.4H12" {...S} />}
+    </svg>
+  );
+}
+
+/** Share to crew chat: a card with an arrow out. */
+export function Share() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M6 5.4H4.6v11h9.8V15M9 12.2l7-7M11.6 4.8h4.6v4.6" {...S} />
     </svg>
   );
 }

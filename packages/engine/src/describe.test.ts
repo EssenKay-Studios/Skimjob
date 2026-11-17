@@ -1,8 +1,8 @@
 // describeEvent: one line for every event type. docs/m2-plan.md M2-6; design §13
-import type { GameEvent, MeetingResult, PerkUse, ResolvedAbility } from "@skimjob/engine";
+import type { GameEvent, MeetingResult, PerkUse, ResolvedAbility } from "./index";
 import { describe, expect, it } from "vitest";
-import { sampleEvents } from "../../../../packages/engine/src/types/samples";
-import { EVIDENCE_CARD_NOTE, describeEvent } from "./describeEvent";
+import { sampleEvents } from "./types/samples";
+import { EVIDENCE_CARD_NOTE, describeEvent } from "./describe";
 
 const NAMES: Record<string, string> = { ana: "Ana", ben: "Ben" };
 const asAna = { me: "ana", name: (p: string) => NAMES[p] ?? p };

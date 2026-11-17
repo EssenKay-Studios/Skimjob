@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { EndingNote } from "../components/Reveal";
 import { RoleCardBody, RolesInPlay } from "../components/RoleCard";
 import { Rulebook } from "../components/Rulebook";
-import { describeEvent } from "./describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { endingText } from "./reveal";
 import { KIND_LABEL, abilityFor, abilityTargets, cadenceOf, explainSpot, eventsNote, numberRows, powerUse, roleInfo, roleListInfo } from "./roles";
 

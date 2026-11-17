@@ -5,7 +5,7 @@
 import type { EventId, RoomId } from "@skimjob/content";
 import { marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
 import { bankLayout } from "../art/bankLayout";
-import { roomName } from "./describeEvent";
+import { roomName } from "@skimjob/engine";
 import { seatsOf } from "./hud";
 
 /** One crook on the card: what they say (an alibi), or a fact (no alibi, shown in their real room). */
@@ -32,6 +32,8 @@ export interface Snapshot {
   readonly floors: readonly (readonly SnapshotRoom[])[];
   /** The round's event card, or null. */
   readonly card: EventId | null;
+  /** Coins taken from the bank this round. */
+  readonly taken: number;
   /** Coins that went missing this round. */
   readonly missing: number;
 }
@@ -64,8 +66,8 @@ export function snapshotOf(view: PlayerView, round: number): Snapshot | null {
   };
   const floors = bankLayout(view.rooms, "wide").storeys.flatMap((s) => (s.rooms.length ? [s.rooms.map(room)] : []));
   const card = inRound(view, "eventFlipped", round)[0]?.card ?? null;
-  const missing = inRound(view, "roundResolved", round)[0]?.missing ?? 0;
-  return { round, floors, card, missing };
+  const resolved = inRound(view, "roundResolved", round)[0];
+  return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0 };
 }
 
 /** Your own trust marks, by "round/target". Secret to you, from your case file. design §10 */

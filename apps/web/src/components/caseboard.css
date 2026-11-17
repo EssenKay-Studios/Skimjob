@@ -104,7 +104,7 @@
   flex: none;
   scroll-snap-align: start;
 }
-/* A chip is the avatar with its initials badge (#246); ⚠ stacked top-right, pins bottom-right, inside the
+/* A chip is the avatar with its initials badge (#246); ⚠ top-right, your ✗ / ✓ tally top-left (clear of the initials), inside the
    chip so the scrolling row never clips them or scrolls vertically. */
 .cb__player {
   position: relative;
@@ -137,72 +137,99 @@
 .cb__warn {
   top: 1px;
 }
-.cb__pinct {
-  bottom: 1px;
-}
 .cb__badge svg {
   width: 12px;
   height: 12px;
 }
+.cb__marks {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  display: flex;
+  gap: 2px;
+}
+.cb__marks .cb__badge {
+  position: static;
+  color: var(--paper-hi);
+}
+.cb__liar {
+  background: var(--bad);
+}
+.cb__trusted {
+  background: var(--good);
+}
 
-/* Pinned and Leads: paper cards of dashed rows. */
-.cb__list,
-.cb__facts {
+/* The most likely liar's reasons, line by line (design §15.4). */
+.cb__why {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  gap: 6px;
+  font: 400 13.5px/1.4 var(--font-ui);
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.cb__why li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.cb__pts {
+  flex: none;
+  padding: 0 6px;
+  border: 1.2px solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--gold);
+  color: var(--ink);
+  font: 700 12px/1.5 var(--font-ui);
+}
+.cb__pts.is-minus {
+  background: var(--good-l);
+}
+.cb__next {
+  overflow-wrap: anywhere;
+}
+
+/* A tapped player: their alibis, then your case on them. */
+.cb__about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   min-width: 0;
 }
-.cb__card-list {
-  padding: 0 8px;
+
+/* Evidence rows (design §15.4): the same in Leads, Your case and Pinned. */
+.cb__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cb__lead {
+  min-width: 0;
   border: 1.6px solid var(--ink);
   border-radius: var(--radius-card);
   background: var(--paper-hi);
   box-shadow: var(--shadow-card);
 }
-.cb__lead,
-.cb__pinned {
-  border-bottom: 1.3px dashed var(--ink-faint);
-  min-width: 0;
-}
-.cb__lead:last-child,
-.cb__pinned:last-child {
-  border-bottom: 0;
-}
-.cb__lead.has-warning {
-  background: linear-gradient(transparent 8%, var(--bad-l) 8% 92%, transparent 92%);
-}
-/* Your private pins: the case file's highlighter band (ui-style), with the lock above. */
-.cb__pinned {
-  background: linear-gradient(transparent 8%, var(--clay-l) 8% 92%, transparent 92%);
-}
-.cb__lead-head,
-.cb__pinned,
-.cb__fact {
+.cb__lead-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-}
-.cb__pinned {
-  padding: 4px 0 4px 4px;
-  font: 400 13.5px/1.4 var(--font-ui);
-  overflow-wrap: anywhere;
-}
-.cb__pinned p,
-.cb__fact p {
-  flex: 1;
-  min-width: 0;
+  padding: 2px 4px 2px 8px;
 }
 .cb__lead-btn {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
-  min-height: 44px;
-  padding: 1px 2px;
+  min-height: 52px;
+  padding: 4px 0;
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -211,6 +238,7 @@
 }
 .cb__lead-text {
   display: grid;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
@@ -221,96 +249,226 @@
   min-width: 0;
 }
 .cb__title {
-  min-width: 0;
-  font: 400 16px/1.12 var(--font-hand);
-  overflow-wrap: anywhere;
+  font: 400 18px/1.15 var(--font-hand);
+  overflow-wrap: break-word;
 }
 .cb__summary {
-  font: 400 13px/1.2 var(--font-ui);
+  font: 400 13.5px/1.3 var(--font-ui);
   color: var(--ink2);
   overflow-wrap: anywhere;
-}
-/* A lead's kind (#245): its icon in a tinted blob, and a dot with its name and round above the title.
-   The rows stay as tall as before the kinds: the three lines are set tight. */
-.cb__blob {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1.5px solid var(--ink);
-  border-radius: var(--radius-blob);
-  background: var(--lk-l);
-  color: var(--ink);
-}
-.cb__blob svg {
-  width: 18px;
-  height: 18px;
-}
-.cb__kind {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font: 700 9.5px/1.1 var(--font-ui);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink2);
-  white-space: nowrap;
 }
 .cb__dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border: 1px solid var(--ink);
   border-radius: var(--radius-blob);
   background: var(--lk);
 }
-/* The round, in an outlined chip (Pinned rows). */
+/* The round, in an outlined chip. */
 .cb__round {
   flex: none;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border: 1.4px solid var(--ink);
   border-radius: var(--radius-chip);
   background: var(--paper-hi);
-  font: 600 12px/1.3 var(--font-ui);
+  font: 600 13px/1.3 var(--font-ui);
   color: var(--ink);
 }
-.cb__facts {
-  padding: 0 0 8px 12px;
+.cb__chev {
+  flex: none;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  color: var(--ink2);
 }
-.cb__fact {
-  padding: 4px 0;
-  font: 400 13.5px/1.4 var(--font-ui);
+.cb__chev svg {
+  width: 100%;
+  height: 100%;
+}
+.cb__chev.is-open {
+  rotate: 180deg;
+}
+/* Opened: the "doesn't add up" notes, then a plain list with an icon per line. */
+.cb__open {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1.3px dashed var(--ink-faint);
+}
+.cb__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--note-yellow);
+  font: 600 14px/1.35 var(--font-ui);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
+.cb__facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.cb__fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font: 400 14px/1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.cb__fact p {
+  flex: 1;
+  min-width: 0;
+}
 .cb__fact--said p {
-  font-family: var(--font-hand);
-  font-size: 15px;
+  font-style: italic;
 }
-.cb__fact.is-warning {
-  color: var(--bad);
-  font-weight: 600;
-}
-.cb__trust {
-  display: inline-block;
-  padding: 0 6px;
-  border: 1.2px solid var(--ink);
-  border-radius: var(--radius-chip);
+.cb__ficon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-blob);
   background: var(--paper2);
-  color: var(--ink);
-  font: 600 11px/1.5 var(--font-ui);
+  color: var(--ink2);
 }
-.cb__fact--seen .cb__trust {
+.cb__ficon svg {
+  width: 16px;
+  height: 16px;
+}
+.cb__fact--seen .cb__ficon {
+  background: var(--ink);
+  color: var(--paper-hi);
+}
+.cb__share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.6px solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--paper-hi);
+  color: var(--ink);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+.cb__share svg {
+  width: 16px;
+  height: 16px;
+}
+.cb__share:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Pinned, grouped by player. */
+.cb__pingroup {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cb__on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 15px/1.3 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.cb__nobody {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1.5px dashed var(--ink);
+  border-radius: var(--radius-blob);
+}
+.cb__error {
+  color: var(--bad);
+  font: 600 13px/1.35 var(--font-ui);
+}
+
+/* The pin's "Pin on" list: a native popover at the pin. */
+.pinpop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: none;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1.6px solid var(--ink);
+  border-radius: var(--radius-card);
+  background: var(--paper-hi);
+  box-shadow: var(--shadow-card);
+}
+.pinpop:popover-open {
+  display: grid;
+}
+.pinpop__h {
+  padding: 4px 8px;
+  font: 700 11px/1.3 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.pinpop__opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--ink);
+  font: 400 15px/1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.pinpop__opt[aria-pressed="true"] {
   background: var(--clay-l);
 }
-.cb__fact--shared .cb__trust {
-  background: var(--gold);
+.pinpop__off {
+  color: var(--bad);
 }
-/* Your own trust mark on an alibi (design §10): dashed, it is your call, not evidence. */
-.cb__fact--mark .cb__trust {
-  border-style: dashed;
+
+/* Two columns in the expanded laptop panel; one below it. */
+.cb__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.cb__col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.cb.is-wide {
+  max-width: none;
+}
+/* Expand exists only from 1024 px (the laptop shell). */
+@media (min-width: 1024px) {
+  .cb.is-wide .cb__cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+.cb.is-wide .cb__players {
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 
 /* The round picker (#245): one row. "Round:" and All stay put; the rounds scroll sideways and never
@@ -381,55 +539,12 @@
   opacity: 0.6;
   cursor: default;
 }
-.cb__filter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-  font: 400 14px/1.3 var(--font-ui);
-}
-
-/* Your private note on the tapped seat (design §15.3): a paper card under the strip. */
-.cb__note {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px 14px 12px;
-  border: 1.6px solid var(--ink);
-  border-radius: var(--radius-card);
-  background: var(--paper-hi);
-  box-shadow: var(--shadow-card);
-}
-.cb__note .cb__h {
-  margin-bottom: 0;
-  overflow-wrap: anywhere;
-}
-.cb__note-text {
-  padding: 4px 10px 5px;
-  border-left: 3px solid var(--kraft);
-  background: var(--paper2);
-  font: 400 13.5px/1.4 var(--font-ui);
-  color: var(--ink2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.cb__note-btn {
-  justify-self: start;
-}
-.cb__note-edit {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.cb__note-actions {
-  display: flex;
+/* Expanded: the round buttons wrap, so nothing scrolls sideways. */
+.cb__picker.is-wrapped .cb__rounds {
   flex-wrap: wrap;
-  gap: 8px;
-}
-.cb__error {
-  color: var(--bad);
-  font: 600 13px/1.35 var(--font-ui);
+  overflow-x: visible;
+  mask-image: none;
+  row-gap: 14px;
 }
 
 /* A 44 px pin toggle: hollow when off, filled with a tick when on. */

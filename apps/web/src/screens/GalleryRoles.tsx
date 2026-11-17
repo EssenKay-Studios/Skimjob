@@ -23,7 +23,7 @@ import { RulebookSheet } from "../components/Rulebook";
 import { SketchFrame } from "../components/SketchFrame";
 import { useToast } from "../components/Toast";
 import { Underline } from "../components/Underline";
-import { describeEvent } from "../game/describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import type { ClientCommand, Reply } from "../game/useGame";
 import { GameOver } from "./Game";
 import { RoleCard } from "./Meetings";

@@ -3,7 +3,7 @@
 // aimed (another player, a room in play), and the round's nameless notices.
 import { PERK_TEXT, type PerkId } from "@skimjob/content";
 import type { GameEvent, PerkUse, PlayerView, RoomId } from "@skimjob/engine";
-import { perkName } from "./describeEvent";
+import { perkName } from "@skimjob/engine";
 import { jobOf, roomOptions, seatsOf } from "./hud";
 
 /**

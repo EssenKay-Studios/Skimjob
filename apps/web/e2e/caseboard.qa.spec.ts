@@ -23,7 +23,7 @@ const overflowing = (page: Page) =>
     [...document.querySelectorAll<HTMLElement>('section[aria-labelledby="g-caseboard"] .cb')].flatMap((board) => {
       const edge = board.getBoundingClientRect().right + 0.5;
       return [...board.querySelectorAll<HTMLElement>("*")]
-        .filter((el) => !el.closest(".sk-art, .cb__players, .cb__rounds") && el.getBoundingClientRect().right > edge)
+        .filter((el) => !el.closest(".sk-art, .cb__players, .cb__rounds, .ag") && el.getBoundingClientRect().right > edge)
         .map((el) => el.getAttribute("class") ?? el.tagName);
     }),
   );
@@ -33,14 +33,15 @@ for (const width of WIDTHS) {
     const { ctx, page, section, board } = await gallery(browser, width);
     const leads = board.getByRole("group", { name: "Leads" });
     await board.getByRole("button", { name: "All", exact: true }).click(); // every round (#245)
-    // Open every lead and pin every lead and every fact: the longest the board gets.
+    // Open every lead and pin every lead on Ben: the longest the board gets, with Ben tapped too.
     for (const btn of await leads.locator(".cb__lead-btn").all()) await btn.click();
-    for (const name of await leads.getByRole("button", { name: /^Pin: / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!))) {
-      await leads.getByRole("button", { name, exact: true }).first().click();
+    for (const pin of await leads.locator(".cb__pin").all()) {
+      await pin.click();
+      await page.locator(".pinpop:popover-open").getByRole("button", { name: "Ben", exact: true }).click();
     }
-    await expect(leads.getByRole("button", { name: /^Pin: / })).toHaveCount(0);
-    // 4 leads + 8 facts and marks pinned (the demo's one starting pin included).
-    await expect(board.getByRole("group", { name: "Pinned" }).locator("li")).toHaveCount(12);
+    await expect(board.getByRole("group", { name: "Pinned" }).locator(".cb__lead")).toHaveCount(6);
+    await board.getByRole("list", { name: "Players" }).getByRole("button", { name: /^Ben,/ }).click();
+    await expect(board.getByRole("group", { name: "About Ben" }).locator(".cb__lead")).toHaveCount(6);
     expect(await overflowing(page)).toEqual([]);
     // The Players strip scrolls inside the board: the strip itself stays within its edge.
     expect(await board.locator(".cb__players").evaluate((el) => el.getBoundingClientRect().right <= el.closest(".cb")!.getBoundingClientRect().right)).toBe(true);
@@ -51,32 +52,41 @@ for (const width of WIDTHS) {
   });
 }
 
-test("keyboard: Tab reaches a lead, Enter opens its facts, Space pins a fact, focus stays put @caseboard", async ({ browser }) => {
+test("keyboard: Tab reaches a lead, Enter opens it, its pin opens the Pin on list, a player chip toggles @caseboard", async ({ browser }) => {
   const { ctx, page, board } = await gallery(browser, 1280);
-  const vault = board.locator(".cb__lead-btn", { hasText: "Vault" });
-  await vault.focus();
+  const office = board.getByRole("group", { name: "Leads" }).locator(".cb__lead-btn", { hasText: "Office" });
+  await office.focus();
   await page.keyboard.press("Enter");
-  await expect(vault).toHaveAttribute("aria-expanded", "true");
-  // aria-controls points at the open list of facts.
-  const panel = await vault.getAttribute("aria-controls");
-  await expect(board.locator(`[id="${panel}"]`)).toContainText("The bell rang 3 times.");
-  await page.keyboard.press("Tab"); // the lead's own pin
-  await expect(page.locator(":focus")).toHaveAttribute("aria-label", "Pin: Vault");
-  await page.keyboard.press("Tab"); // the first fact's pin
-  await expect(page.locator(":focus")).toHaveAttribute("aria-label", "Pin: The bell rang 3 times.");
-  await page.keyboard.press("Space");
-  await expect(page.locator(":focus")).toHaveAttribute("aria-label", "Unpin: The bell rang 3 times.");
-  await expect(page.locator(":focus")).toHaveAttribute("aria-pressed", "true");
-  await expect(board.getByRole("group", { name: "Pinned" })).toContainText("The bell rang 3 times.");
+  await expect(office).toHaveAttribute("aria-expanded", "true");
+  // aria-controls points at the opened facts.
+  const panel = await office.getAttribute("aria-controls");
+  await expect(board.locator(`[id="${panel}"]`)).toContainText("The bell rang 2 times (2 lit).");
+  await page.keyboard.press("Tab"); // the lead's one pin
+  await expect(page.locator(":focus")).toHaveAttribute("aria-label", "Pinned on Ben: Office");
   // Focus is visible on the pin (not hover-only styling).
-  const outline = await page.locator(":focus").evaluate((el) => getComputedStyle(el).outlineStyle);
-  expect(outline).not.toBe("none");
-  // A Players chip toggles with the keyboard and says it is pressed.
-  const ben = board.getByRole("button", { name: /^Ben,/ });
-  await ben.focus();
+  expect(await page.locator(":focus").evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   await page.keyboard.press("Enter");
+  const pop = page.locator(".pinpop:popover-open");
+  await expect(pop).toBeVisible();
+  await pop.getByRole("button", { name: "Nobody yet" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(pop).toHaveCount(0);
+  await expect(board.getByRole("group", { name: "Leads" }).getByRole("button", { name: "Pinned on nobody yet: Office" })).toBeVisible();
+  // Tapping the pin again closes the list with no change.
+  const pinBtn = board.getByRole("group", { name: "Leads" }).getByRole("button", { name: "Pinned on nobody yet: Office" });
+  await pinBtn.click();
+  await expect(pop).toBeVisible();
+  await pinBtn.click();
+  await expect(pop).toHaveCount(0);
+  await expect(board.getByRole("group", { name: "Leads" }).getByRole("button", { name: "Pinned on nobody yet: Office" })).toBeVisible();
+  // The Share button on the "you saw" line is reachable too.
+  await expect(board.getByRole("group", { name: "Leads" }).getByRole("button", { name: "Share" })).toBeEnabled();
+  // A Players chip toggles with the keyboard and says it is pressed.
+  const ben = board.getByRole("list", { name: "Players" }).getByRole("button", { name: /^Ben,/ });
+  await ben.press("Enter");
   await expect(ben).toHaveAttribute("aria-pressed", "true");
-  await expect(board.getByRole("group", { name: "Leads" }).locator(".cb__title")).toHaveText(["Vault"]);
+  await expect(board.getByRole("group", { name: "About Ben" })).toBeVisible();
+  await expect(ben).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(ben).toHaveAttribute("aria-pressed", "false");
   await ctx.close();

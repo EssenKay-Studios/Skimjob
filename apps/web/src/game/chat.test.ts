@@ -143,7 +143,8 @@ describe("feedFor", () => {
 
   it("keeps quiet events (alibis, round starts) out of the feed, and only public ones in; role claims show", () => {
     const pub = (e: GameEvent) => feedWorthy(e);
-    expect(pub(sampleEvents.roundResolved)).toBe(true);
+    // design §15.2: the round summary stays out of crew chat.
+    expect(pub(sampleEvents.roundResolved)).toBe(false);
     expect(pub(sampleEvents.eventFlipped)).toBe(true);
         const said = (statement: object) => ({ type: "said", visibility: { kind: "public" }, statement }) as GameEvent;
     expect(pub(said({ kind: "alibi", player: "p1", round: 1, room: "lobby" }))).toBe(false);
