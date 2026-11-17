@@ -24,16 +24,18 @@ const NOTES: BotNotes = { round: 1, goal: { crew: 0.6, few: 0.2, alone: 0.2 }, t
 /** A provider straight over a fake adapter (the layer's retry and cost are tested in layer.test.ts). */
 function provider(answer: (call: number) => LlmReply | Promise<LlmReply>) {
   const fake = fakeAdapter((_req, call) => answer(call));
+  const signals: (AbortSignal | undefined)[] = [];
   const llm: LlmProvider = {
-    async send(request) {
+    async send(request, signal) {
+      signals.push(signal);
       try {
-        return { ok: true, reply: await fake.complete(request, new AbortController().signal) };
+        return { ok: true, reply: await fake.complete(request, signal ?? new AbortController().signal) };
       } catch (err) {
         return { ok: false, error: String(err) };
       }
     },
   };
-  return { llm, calls: fake.calls };
+  return { llm, calls: fake.calls, signals };
 }
 const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage: { inputTokens: 1, outputTokens: 1 } });
 const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [], dms: [], chat: [], lastCall: false });
@@ -128,6 +130,21 @@ describe("decide (design §19.3)", () => {
     expect(await decide(provider(() => Promise.reject(new Error("down"))).llm, input(game()), 1_000)).toBeNull();
     expect(await decide(provider(() => answer({ command: "{not json", goal: {}, notes: "" })).llm, input(game()), 1_000)).toBeNull();
     expect(await decide(provider(() => new Promise<never>(() => {})).llm, input(game()), 20)).toBeNull();
+  });
+
+  it("a decision past its budget or superseded aborts its provider call (design §19.4)", async () => {
+    const late = provider(() => new Promise<never>(() => {}));
+    expect(await decide(late.llm, input(game()), 20)).toBeNull();
+    expect(late.signals[0]?.aborted).toBe(true);
+
+    const slow = provider(() => new Promise<never>(() => {}));
+    const newer = new AbortController();
+    const pending = decide(slow.llm, input(game()), 5_000, newer.signal);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(slow.signals[0]?.aborted).toBe(false);
+    newer.abort();
+    expect(await pending).toBeNull();
+    expect(slow.signals[0]?.aborted).toBe(true);
   });
 
   it("starts the goal mix from the personality, then moves it at most a step a round", async () => {

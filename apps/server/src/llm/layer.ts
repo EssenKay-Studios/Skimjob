@@ -49,15 +49,17 @@ export function llmLayer(deps: {
   const adapters = { decision: config.decision && adapterFor(config.decision), talk: config.talk && adapterFor(config.talk) };
 
   return (gameId, role) => ({
-    async send(request): Promise<LlmResult> {
+    async send(request, signal): Promise<LlmResult> {
       const model = config[role === "botTalk" ? "talk" : role];
       const adapter = adapters[role === "botTalk" ? "talk" : role];
       if (config.off || !model || !adapter) return { ok: false, error: "LLM off" };
       let error = "";
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, retryDelayMs));
+        if (signal?.aborted) return { ok: false, error: `${role}: aborted` };
         try {
-          const reply = await adapter.complete(request, AbortSignal.timeout(timeoutMs));
+          const timeout = AbortSignal.timeout(timeoutMs);
+          const reply = await adapter.complete(request, signal ? AbortSignal.any([signal, timeout]) : timeout);
           try {
             await addCost(db, gameId, model.model, reply.usage, role);
           } catch (err) {
@@ -66,7 +68,7 @@ export function llmLayer(deps: {
           return { ok: true, reply };
         } catch (err) {
           error = `${role}: ${describe(err)}`;
-          if (!retryable(err)) break;
+          if (signal?.aborted || !retryable(err)) break;
         }
       }
       console.error(`llm: call failed for game ${gameId}: ${error}`);

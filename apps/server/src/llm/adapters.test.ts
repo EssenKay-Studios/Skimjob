@@ -89,6 +89,21 @@ afterAll(() => db.close());
 describe.each(Object.keys(RECORDED))("%s adapter", (provider) => {
   const rec = RECORDED[provider]!;
 
+  it("passes the abort signal to fetch; an abort is an error result, not retried (design §19.4)", async () => {
+    const config = loadConfig({ LLM_PROVIDER: provider, LLM_MODEL: rec.model, [rec.keyVar]: KEY }).llm;
+    let calls = 0;
+    const hang: typeof fetch = (_url, init) =>
+      new Promise((_, reject) => {
+        calls++;
+        init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error));
+      });
+    const stop = new AbortController();
+    const pending = llmLayer({ config, db, fetch: hang, retryDelayMs: 0 })(gameId, "decision").send({ messages: [{ role: "user", text: "Hi" }], maxTokens: 50 }, stop.signal);
+    stop.abort();
+    expect((await pending).ok).toBe(false);
+    expect(calls).toBe(1);
+  });
+
   it("is chosen by LLM_PROVIDER alone, and does a tool call round trip and structured output", async () => {
     const config = loadConfig({ LLM_PROVIDER: provider, LLM_MODEL: rec.model, [rec.keyVar]: KEY }).llm;
     const sent: Sent[] = [];

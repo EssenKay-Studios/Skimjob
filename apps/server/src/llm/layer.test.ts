@@ -108,6 +108,24 @@ describe("llmLayer", () => {
     expect(fake.calls).toHaveLength(2);
   });
 
+  it("an aborted call stops the provider call, is an error (no throw, no retry) and counts no tokens (design §19.4)", async () => {
+    const fake = fakeAdapter(() => new Promise<LlmReply>(() => {}));
+    const llm = llmLayer({ config: ON, db, adapterFor: () => fake, retryDelayMs: 0 });
+    const gameId = await newGame();
+    const stop = new AbortController();
+    const pending = llm(gameId, "decision").send(ASK, stop.signal);
+    stop.abort();
+    expect(await pending).toEqual({ ok: false, error: "decision: timed out" });
+    expect(fake.calls).toHaveLength(1);
+    // Already aborted: no call at all.
+    expect((await llm(gameId, "decision").send(ASK, stop.signal)).ok).toBe(false);
+    expect(fake.calls).toHaveLength(1);
+    expect(await costs(gameId)).toEqual([]);
+    // The total still adds up for a call that finishes.
+    await llmLayer({ config: ON, db, adapterFor: () => fakeAdapter(() => fakeReply("ok")) })(gameId, "decision").send(ASK, new AbortController().signal);
+    expect(await costs(gameId)).toMatchObject([{ tokens_in: 100, tokens_out: 20 }]);
+  });
+
   it("a retry that succeeds is a success", async () => {
     const fake = fakeAdapter((_, call) => {
       if (call === 1) throw new LlmHttpError("anthropic", 529);

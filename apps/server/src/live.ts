@@ -478,6 +478,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   };
   /** The current LLM bot decision, by game and seat; a newer view supersedes it (its result is dropped). */
   const thinking = new Map<string, Promise<void>>();
+  /** Aborts the provider call of each seat's current thought. */
+  const thinkingStop = new Map<string, AbortController>();
   /**
    * Bots holding off locking in their move while the crew talks (`game\0player`).
    * Memory only: a hold never saves its view as seen, so after a restart the bot decides again.
@@ -518,6 +520,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const key = `${gameId}\0${seat.player}`;
     const lastCall = budget < BRAIN_MS;
     holding.delete(key);
+    // A newer thought on this seat supersedes the old one and stops its provider call.
+    thinkingStop.get(key)?.abort();
+    const stop = new AbortController();
+    thinkingStop.set(key, stop);
     const job = (async () => {
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
@@ -526,7 +532,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       const { messages } = await chat.history(gameId, seat.player);
       // A stand-in's seat is a person's: their DMs aren't the bot's to read.
       const dms = seat.bot ? await chat.dms(gameId, seat.player) : [];
-      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget);
+      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget, stop.signal);
       return out && { ...out, read: notes?.text ?? "" };
     })()
       .then((out) =>
@@ -567,6 +573,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       .finally(() => {
         // A later decision for this seat may already hold the key.
         if (thinking.get(key) === job) thinking.delete(key);
+        if (thinkingStop.get(key) === stop) thinkingStop.delete(key);
         inFlight.delete(job);
       });
     thinking.set(key, job);
