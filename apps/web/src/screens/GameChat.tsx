@@ -7,7 +7,7 @@ import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat"
 import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type ChatMessage, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
 import { describeEvent } from "../game/describeEvent";
 import { botLinesKey, dueBotLines, loadStamps, saveStamps, scriptedMessage, stampDueLines } from "../game/guide";
-import { namesOf, seatsOf } from "../game/hud";
+import { namesOf, rulesetOfView, seatsOf } from "../game/hud";
 import type { GameChannel } from "../game/useGame";
 
 /** Per game and seat, so a shared device doesn't mix two players' marks. */
@@ -112,7 +112,7 @@ export function useChatPlace(): [ThreadId, (t: ThreadId) => void, readonly Playe
 }
 
 /** The chat panel for the game shell, and the unread count for its tab (the read marks and the feed live here, so they follow the game while the panel is closed). */
-export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: string; view: PlayerView; channel: GameChannel; dmNotices: boolean }) {
+export function useGameChat({ gameId, view, channel, dmNotices, talkingBots }: { gameId: string; view: PlayerView; channel: GameChannel; dmNotices: boolean; talkingBots: boolean }) {
   const [read, onRead] = useChatRead(gameId, view.me.id);
   // Held here, not in the panel: the shell unmounts the panel when its sheet closes or a meeting takes the sheet.
   const [drafts, setDrafts] = useState<ChatDrafts>({});
@@ -142,6 +142,7 @@ export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: stri
       evidence={evidence}
       events={events}
       dmNotices={dmNotices}
+      botsRead={talkingBots && rulesetOfView(view).id !== "learn" && view.phase.kind !== "ended" && view.phase.kind !== "aborted"}
       drafts={drafts}
       onDraft={onDraft}
       thread={thread}

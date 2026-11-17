@@ -162,8 +162,8 @@ describe("QA: DMs (design §12.1)", () => {
     }
   });
 
-  it("refuses to: '', __proto__, constructor, an id from another game, an object, and a bot in an ended or running game", async () => {
-    const g1 = await startGame(2, 1);
+  it("refuses to: '', __proto__, constructor, an id from another game, an object, and a bot in an ended or running game (Talking bots off)", async () => {
+    const g1 = await startGame(2, 1, { talkingBots: false });
     const g2 = await startGame(4);
     const a = await Client.open(g1.id, g1.humans[0]!);
     for (const to of ["", "__proto__", "constructor", "toString", g2.humans[3]!.player, { id: g1.humans[1]!.player }, [g1.humans[1]!.player], g1.botIds[0]]) {
@@ -294,7 +294,7 @@ describe("QA: rate limit (8 per 10 s)", () => {
 });
 
 describe("QA: chat after the game ends (decisions.md M2-8a: stays open)", () => {
-  it("crew chat, DMs and history work after the end; DMs to bots still refused; evidence is still case-file only", async () => {
+  it("crew chat, DMs and history work after the end; DMs to bots refused (bots stop at the end, even with Talking bots on); evidence is still case-file only", async () => {
     const { id, humans, botIds } = await startGame(2, 3);
     const a = await Client.open(id, humans[0]!);
     await a.chat({ text: "during" });
