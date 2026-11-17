@@ -69,6 +69,7 @@ export function llmLayer(deps: {
           if (!retryable(err)) break;
         }
       }
+      console.error(`llm: call failed for game ${gameId}: ${error}`);
       return { ok: false, error };
     },
   });
