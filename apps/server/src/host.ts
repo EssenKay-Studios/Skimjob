@@ -126,7 +126,8 @@ export function hostRoutes(app: FastifyInstance, db: Db, s: Sessions, live: Live
       // Drawn from the seed, the seat and the round it takes over: random to players, stable for replays.
       const { personality } = drawBotIdentity(state.config.seed, seat.seat_no, state.round);
       // A fresh bot: it acts on the view as it is now (no `bot_seen` from an earlier stand-in).
-      await db.query("update seats set stand_in = $3, bot_seen = null where game_id = $1 and seat_no = $2", [req.params.id, seat.seat_no, personality]);
+      // The round is kept so its voice (drawn the same way) can be drawn again when it talks (#349).
+      await db.query("update seats set stand_in = $3, stand_in_round = $4, bot_seen = null where game_id = $1 and seat_no = $2", [req.params.id, seat.seat_no, personality, state.round]);
       return { ok: true };
     }),
   );
@@ -136,7 +137,7 @@ export function hostRoutes(app: FastifyInstance, db: Db, s: Sessions, live: Live
       const seat = seatOf(seats, req.params.seat);
       if (game.host_user_id !== user.id && seat.user_id !== user.id) refuse(403, "only the host or that player can do that");
       if (seat.stand_in === null) refuse(409, "no bot is playing that seat");
-      await db.query("update seats set stand_in = null, bot_seen = null where game_id = $1 and seat_no = $2", [req.params.id, seat.seat_no]);
+      await db.query("update seats set stand_in = null, stand_in_round = null, bot_seen = null where game_id = $1 and seat_no = $2", [req.params.id, seat.seat_no]);
       return { ok: true };
     }),
   );

@@ -17,7 +17,7 @@ export interface LobbySettings {
   readonly eventsEnabled: boolean;
   /** Others see that a DM happened (design §15.2). Server-only; M2-8. */
   readonly dmNotices: boolean;
-  /** Bots may chat (#340). Nothing reads it yet. */
+  /** Bots decide with the LLM (#348) and talk in crew chat (#349). */
   readonly talkingBots: boolean;
 }
 

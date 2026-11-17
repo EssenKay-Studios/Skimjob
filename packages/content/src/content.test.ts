@@ -223,6 +223,9 @@ describe("bot voices", () => {
       expect(v.name && v.style).toBeTruthy();
       expect(v.phrases.length).toBeGreaterThan(0);
       expect(v.examples.length).toBeGreaterThanOrEqual(3);
+      // design §15.2: one canned in-character line for off-topic chat, chat length
+      expect(v.offTopic.length).toBeGreaterThan(0);
+      expect(v.offTopic.length).toBeLessThanOrEqual(500);
     }
   });
 });

@@ -27,7 +27,7 @@ export interface BotNotes {
 export type Decision = { readonly command: PlayerCommand | null; readonly notes: BotNotes };
 
 /** Longest notes kept (the newest end): the model is told to compress, this is the hard cap. */
-const NOTES_MAX = 2_000;
+export const NOTES_MAX = 2_000;
 /** Rule lookups per decision before it must pick. */
 const MAX_LOOKUPS = 3;
 const MAX_TOKENS = 1_500;

@@ -18,6 +18,10 @@
 //   makes a bot roll its dice, and so never shows up as a public bot act.
 //   Lock-in marks don't count as a change (`botTrigger`).
 // - Commands for a game run one at a time (store.withGameLock), in arrival order.
+// - Bots talk in crew chat (#349, `llm/talk.ts`) when Talking bots is on: a
+//   crew message that passes the on-topic gate wakes every other bot, and so
+//   does a new round's planning or a meeting opening; each bot's own talk call
+//   decides whether to post. Outside the game lock, one call per bot at a time.
 // - Chat (M2-8a, chat.ts): client `{ chat: { to?, text | evidence }, id? }`,
 //   replied to like a command; the message goes out as `{ chat }` (a DM only to
 //   its two players, others get `{ dmNotice }` if the host left notices on).
@@ -44,8 +48,8 @@ import { createHash } from "node:crypto";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
-import { botRandom, createBot, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
-import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
+import { botRandom, createBot, drawBotIdentity, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
+import { REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
 import {
   choicesFor,
   isListed,
@@ -66,6 +70,7 @@ import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { HttpError, playerIdOf } from "./lobby";
 import { decide, type BotNotes } from "./llm/brain";
+import { keepTalkLines, onTopic, talk, withLine } from "./llm/talk";
 import type { LlmProvider } from "./llm/types";
 import { DEADLINE_SKIPPED, type Timer } from "./scheduler";
 import { storedSettings } from "./settings";
@@ -202,6 +207,17 @@ export interface LiveOptions {
    * when the layer is off or has no decision model: bots play as before.
    */
   readonly brain?: ((gameId: string) => LlmProvider) | undefined;
+  /** The LLM layer's talk provider for a game (Talking bots, #349): bots chat with it. Unset: bots stay silent. */
+  readonly talk?: ((gameId: string) => LlmProvider) | undefined;
+}
+
+/** A bot seat, or a human seat a bot stands in for; its voice is drawn from the seed, the seat and the round it took over. */
+interface BotSeat {
+  readonly player: PlayerId;
+  readonly personality: PersonalityId;
+  readonly seatNo: number;
+  /** The round a stand-in took over (null: a bot from the start, or a stand-in from before migration 019). */
+  readonly standInRound: number | null;
 }
 
 interface Conn {
@@ -307,7 +323,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const allowedOrigins = options.allowedOrigins ?? [];
   const chat = createChat(db, options.clock);
   const conns = new Map<string, Set<Conn>>();
-  const bots = new Map<string, readonly { readonly player: PlayerId; readonly personality: PersonalityId }[]>();
+  const bots = new Map<string, readonly BotSeat[]>();
   /** Per game, the view text each bot last acted on. */
   const botSeen = new Map<string, Map<PlayerId, string>>();
   const botRefusals: (Rejection & { gameId: string })[] = [];
@@ -335,28 +351,33 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   };
 
   /** The game's bot seats; their last-acted view hashes (stored in `seats.bot_seen`) go into `botSeen`. */
-  const botsFor = async (gameId: string): Promise<readonly { readonly player: PlayerId; readonly personality: PersonalityId }[]> => {
+  const botsFor = async (gameId: string): Promise<readonly BotSeat[]> => {
     const known = bots.get(gameId);
     if (known) return known;
     // A bot seat, or a human seat a bot is standing in for (M2-13).
-    const rows = await db.query<{ player_id: string; bot_personality: PersonalityId; bot_seen: string | null }>(
-      `select player_id, coalesce(bot_personality, stand_in) as bot_personality, bot_seen from seats
+    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null }>(
+      `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen from seats
        where game_id = $1 and (bot_personality is not null or stand_in is not null) and player_id is not null order by seat_no`,
       [gameId],
     );
     const seen = new Map<PlayerId, string>();
     for (const r of rows) if (r.bot_seen) seen.set(r.player_id, r.bot_seen);
     botSeen.set(gameId, seen);
-    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality }));
+    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality, seatNo: r.seat_no, standInRound: r.stand_in_round }));
     bots.set(gameId, seats);
     return seats;
   };
 
-  type BotSeat = { readonly player: PlayerId; readonly personality: PersonalityId };
   /** An LLM bot decision waiting to start: the seat, what it saw and its options. */
   type Thought = { readonly seat: BotSeat; readonly view: PlayerView; readonly choices: readonly Choice[]; readonly hash: string };
   const saveSeen = (gameId: string, player: PlayerId, hash: string) =>
     db.query("update seats set bot_seen = $3 where game_id = $1 and player_id = $2", [gameId, player, hash]);
+
+  // Private: only this seat's row, never read into any view or lobby reply.
+  const notesOf = async (gameId: string, player: PlayerId) =>
+    (await db.query<{ bot_notes: BotNotes | null }>("select bot_notes from seats where game_id = $1 and player_id = $2", [gameId, player]))[0]?.bot_notes ?? null;
+  const saveNotes = (gameId: string, player: PlayerId, notes: BotNotes) =>
+    db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [gameId, player, JSON.stringify(notes)]);
 
   /** The mechanical bot's commands for `view` (design §17.3), applied in order. */
   const recordRefusal = (gameId: string, player: PlayerId, command: PlayerCommand, reason: string) => {
@@ -392,16 +413,20 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     talking.set(gameId, on);
     return on;
   };
-  /** Per game, the LLM its bots decide with: only with Talking bots on and the layer configured (#348). Read once. */
-  const brains = new Map<string, LlmProvider | null>();
-  const brainFor = async (gameId: string): Promise<LlmProvider | null> => {
-    if (!options.brain) return null;
+  /** Per game, the LLMs its bots decide (#348) and talk (#349) with: only with Talking bots on and the layer configured. Read once. */
+  const brains = new Map<string, { decision: LlmProvider | null; talk: LlmProvider | null }>();
+  const llmsFor = async (gameId: string) => {
+    if (!options.brain && !options.talk) return { decision: null, talk: null };
     const known = brains.get(gameId);
-    if (known !== undefined) return known;
-    const out = (await talkingOn(gameId)) ? options.brain(gameId) : null;
+    if (known) return known;
+    const on = await talkingOn(gameId);
+    const out = { decision: on && options.brain ? options.brain(gameId) : null, talk: on && options.talk ? options.talk(gameId) : null };
     brains.set(gameId, out);
     return out;
   };
+  const brainFor = async (gameId: string) => (await llmsFor(gameId)).decision;
+  /** Learn the game's bots say only their scripted lines (design §14): no talk calls there. */
+  const talkFor = async (gameId: string, state: GameState) => (state.config.ruleset === "learn" ? null : (await llmsFor(gameId)).talk);
 
   /**
    * Bot-to-bot DMs (Talking bots 8/10, #352; design §15.2, §19.3): while
@@ -470,9 +495,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const job = (async () => {
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
-      const [row] = await db.query<{ bot_notes: BotNotes | null }>("select bot_notes from seats where game_id = $1 and player_id = $2", [gameId, seat.player]);
+      const notes = await notesOf(gameId, seat.player);
       const heard = await chat.heard(gameId, seat.player);
-      return decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes: row?.bot_notes ?? null, heard }, budget);
+      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard }, budget);
+      return out && { ...out, read: notes?.text ?? "" };
     })()
       .then((out) =>
         store.withGameLock(gameId, async () => {
@@ -480,8 +506,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         if (thinking.get(key) !== job) return;
         let state = await store.load(gameId);
         if (!state || isOver(state.phase)) return;
-        // Private: only this seat's row, never read into any view or lobby reply.
-        if (out) await db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [gameId, seat.player, JSON.stringify(out.notes)]);
+        if (out) {
+          // Lines the bot's chat added while it thought are kept after its rewrite.
+          await saveNotes(gameId, seat.player, keepTalkLines(out.notes, out.read, (await notesOf(gameId, seat.player))?.text ?? ""));
+        }
         const command = out?.command ?? null;
         const r = command && listed(state, command) ? await apply(gameId, state, command) : null;
         if (r && !r.ok) recordRefusal(gameId, seat.player, command!, r.reason);
@@ -603,6 +631,118 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     }
   };
 
+  /** Keeps a talk job in `inFlight` (for `botsIdle`) until it settles. */
+  const track = (job: Promise<unknown>) => {
+    const done = job.then(() => undefined);
+    inFlight.add(done);
+    void done.finally(() => inFlight.delete(done));
+  };
+  /** Per game and human sender, their off-topic crew messages in a row. Memory only. design §15.2 */
+  const offTopicRun = new Map<string, number>();
+  /** Per game and bot, the planning round or meeting it was last woken for. */
+  const lastMoment = new Map<string, string>();
+  /** Per game and bot, its talk call in flight; `again` when something new came in meanwhile. */
+  const talkJobs = new Map<string, { again: boolean }>();
+  const voiceOf = (state: GameState, seat: BotSeat) => {
+    const id = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice;
+    return VOICES.find((v) => v.id === id)!;
+  };
+  /** Posts a bot's crew message (the rate limit and text rules apply as to anyone); the caller holds the lock. */
+  const postAs = async (gameId: string, state: GameState, player: PlayerId, text: string) => {
+    const r = await chat.post(gameId, state, player, { to: null, text });
+    if (!r.ok) return app.log.warn({ gameId, player, reason: r.reason }, "bot chat refused"), null;
+    deliver(gameId, r.value.message, null);
+    return r.value.message;
+  };
+  /**
+   * One talk call for a bot, outside the lock: it reads only its own view,
+   * notes and the chat it can see, then (in the lock) adds a line to its notes
+   * and posts what it chose to say, if anything. design §15.2, §19.3
+   */
+  const speak = async (gameId: string, seat: BotSeat) => {
+    const state = await store.load(gameId);
+    if (!state || isOver(state.phase)) return;
+    const llm = await talkFor(gameId, state);
+    if (!llm) return;
+    const personality = PERSONALITIES[seat.personality];
+    const view = viewFor(state, seat.player);
+    const out = await talk(llm, { view, personality, voice: voiceOf(state, seat), notes: await notesOf(gameId, seat.player), chat: (await chat.history(gameId, seat.player)).messages });
+    if (!out) return;
+    const posted = await store.withGameLock(gameId, async () => {
+      const now = await store.load(gameId);
+      if (!now || isOver(now.phase)) return null;
+      await saveNotes(gameId, seat.player, withLine(await notesOf(gameId, seat.player), out.line, view, personality));
+      return out.say ? postAs(gameId, now, seat.player, out.say) : null;
+    });
+    if (posted) await hearChat(gameId, posted, true);
+  };
+  /** Wakes a bot to talk: one call at a time per bot; anything new meanwhile gets one more call after it. */
+  const wake = (gameId: string, seat: BotSeat) => {
+    const key = `${gameId}\0${seat.player}`;
+    const busy = talkJobs.get(key);
+    if (busy) {
+      busy.again = true;
+      return;
+    }
+    const entry = { again: true };
+    talkJobs.set(key, entry);
+    track(
+      (async () => {
+        while (entry.again) {
+          entry.again = false;
+          await speak(gameId, seat);
+        }
+      })()
+        .catch((err: unknown) => app.log.error({ err, gameId, player: seat.player }, "bot talk failed"))
+        .finally(() => talkJobs.delete(key)),
+    );
+  };
+  /**
+   * A crew message was posted: every other bot is woken, unless a human's
+   * message is off topic (design §15.2): the first in a row gets one canned
+   * line in a bot's voice (no LLM call), the next ones silence until they
+   * talk about the game again. Bots' own messages skip the gate.
+   */
+  const hearChat = async (gameId: string, message: ChatMessage, byBot: boolean): Promise<void> => {
+    if (message.to !== null) return;
+    const state = await store.load(gameId);
+    if (!state || isOver(state.phase)) return;
+    const llm = await talkFor(gameId, state);
+    if (!llm) return;
+    const others = (await botsFor(gameId)).filter((b) => b.player !== message.from);
+    if (others.length === 0) return;
+    if (!byBot) {
+      const key = `${gameId}\0${message.from}`;
+      const names = state.config.players.flatMap((p) => [p.id, p.name]);
+      if ("text" in message && !(await onTopic(llm, message.text, names))) {
+        const run = (offTopicRun.get(key) ?? 0) + 1;
+        offTopicRun.set(key, run);
+        const deflector = others[0];
+        if (run === 1 && deflector) {
+          await store.withGameLock(gameId, async () => {
+            const now = await store.load(gameId);
+            if (now && !isOver(now.phase)) await postAs(gameId, now, deflector.player, voiceOf(now, deflector).offTopic);
+          });
+        }
+        return;
+      }
+      offTopicRun.delete(key);
+    }
+    for (const seat of others) wake(gameId, seat);
+  };
+  /** A new round's planning or an opened meeting wakes every bot once: bots start conversations too. */
+  const wakeForMoment = async (gameId: string, state: GameState) => {
+    const { phase } = state;
+    const moment = phase.kind === "planning" ? `round ${phase.round}` : phase.kind === "meeting" ? `meeting ${phase.meetingId}` : null;
+    if (!moment || !(await talkFor(gameId, state))) return;
+    for (const seat of await botsFor(gameId)) {
+      const key = `${gameId}\0${seat.player}`;
+      if (lastMoment.get(key) === moment) continue;
+      lastMoment.set(key, moment);
+      wake(gameId, seat);
+    }
+  };
+
   const humanSeats = async (gameId: string): Promise<Map<PlayerId, number | null>> => {
     const known = lastSeen.get(gameId);
     if (known) return known;
@@ -654,7 +794,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       botSeen.delete(gameId);
       brains.delete(gameId);
       talking.delete(gameId);
-    }
+      for (const m of [offTopicRun, lastMoment]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+    } else await wakeForMoment(gameId, settled);
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
     if (brain) {
@@ -821,7 +962,9 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 const r = await chat.post(gameId, state, conn.player, req.value);
                 if (!r.ok) return reply({ rejected: true, reason: r.reason, ...id });
                 reply({ ok: true, ...id });
-                return deliver(gameId, r.value.message, r.value.notice);
+                deliver(gameId, r.value.message, r.value.notice);
+                // After the lock: bots read it and may answer (never awaited here, as the gate may post in the lock).
+                return track(hearChat(gameId, r.value.message, false).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
               }
               if (!parsed.ok) return reply({ rejected: true, reason: parsed.reason, ...id });
               const state = await store.load(gameId);
