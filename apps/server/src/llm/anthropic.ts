@@ -20,6 +20,14 @@ function message(m: LlmMessage): unknown {
   };
 }
 
+/** Structured output refuses an object schema that doesn't say `additionalProperties: false`, at every level. */
+const closed = (s: unknown): unknown => {
+  if (Array.isArray(s)) return s.map(closed);
+  if (typeof s !== "object" || s === null) return s;
+  const out = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, closed(v)]));
+  return (s as { type?: unknown }).type === "object" ? { ...out, additionalProperties: false } : out;
+};
+
 export function anthropicAdapter(opts: { apiKey: string; model: string; fetch: Fetch }): LlmAdapter {
   return {
     async complete(req: LlmRequest, signal) {
@@ -29,7 +37,7 @@ export function anthropicAdapter(opts: { apiKey: string; model: string; fetch: F
         ...(req.system ? { system: req.system } : {}),
         messages: req.messages.map(message),
         ...(req.tools?.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
-        ...(req.schema ? { output_config: { format: { type: "json_schema", schema: req.schema.schema } } } : {}),
+        ...(req.schema ? { output_config: { format: { type: "json_schema", schema: closed(req.schema.schema) } } } : {}),
       };
       const res = (await postJson(opts.fetch, "anthropic", URL_, { "x-api-key": opts.apiKey, "anthropic-version": VERSION }, body, signal)) as Reply;
       const text = res.content.flatMap((b) => (b.type === "text" && "text" in b ? [b.text] : [])).join("");
