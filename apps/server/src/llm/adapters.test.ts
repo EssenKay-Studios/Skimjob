@@ -74,7 +74,7 @@ function recordedFetch(replies: unknown[], sent: Sent[]): Fetch {
 }
 
 const TOOLS = [{ name: "rule", description: "Look up a rule", parameters: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"] } }];
-const SCHEMA = { name: "move", schema: { type: "object", properties: { room: { type: "string" } }, required: ["room"] } };
+const SCHEMA = { name: "move", schema: { type: "object", properties: { room: { type: "string" }, goal: { type: "object", properties: { crew: { type: "number" } }, required: ["crew"] } }, required: ["room"] } };
 
 let db: Db;
 let gameId: string;
@@ -136,7 +136,13 @@ describe("request shapes", () => {
     const [first, second] = await twoCalls("anthropic");
     expect(first).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 500, system: "Sys", tools: [{ name: "rule", input_schema: TOOLS[0]!.parameters }] });
     expect(first).not.toHaveProperty("tool_choice");
-    expect(second!.output_config).toEqual({ format: { type: "json_schema", schema: SCHEMA.schema } });
+    // Anthropic rejects an object schema unless every object, nested ones too, is closed.
+    expect(second!.output_config).toEqual({
+      format: {
+        type: "json_schema",
+        schema: { ...SCHEMA.schema, additionalProperties: false, properties: { room: { type: "string" }, goal: { type: "object", properties: { crew: { type: "number" } }, required: ["crew"], additionalProperties: false } } },
+      },
+    });
     expect(second!.messages).toEqual([
       { role: "user", content: "Go" },
       { role: "assistant", content: (RECORDED.anthropic!.toolCall as { content: unknown }).content },
