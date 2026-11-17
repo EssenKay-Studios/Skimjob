@@ -62,6 +62,16 @@ describe("the talk prompt (design §19.3, §15.2)", () => {
     expect(req.tools).toBeUndefined();
   });
 
+  it("planning talk: answers, dodges or lies by personality, asks people too, warns against crowding, and weighs chat claims against alibis (#350, design §17.3)", () => {
+    const { system } = talkPromptFor(input(game()));
+    expect(system).toContain("answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious");
+    expect(system).toContain("Ask others where they are heading too, people as well as bots");
+    expect(system).toContain("let's not all hit the Vault");
+    expect(system).toContain("raidRisk");
+    expect(system).toContain("Once your move is locked in");
+    expect(system).toContain("a mismatch is a lie caught");
+  });
+
   it("reads crew lines only: a DM in the seat's history never reaches the prompt", () => {
     const dm: ChatMessage = { ...line("p0", "SECRET-DM pocket it all"), to: "p1" };
     const req = talkPromptFor(input(game(), [dm, line("p0", "who took the vault coins?")]));
