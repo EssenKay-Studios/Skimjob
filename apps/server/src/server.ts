@@ -89,7 +89,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     onChange: scheduler.reconcile,
     timers: scheduler.timers,
     brain: deps.llm && ((gameId) => deps.llm!(gameId, "decision")),
-    talk: deps.llm && ((gameId) => deps.llm!(gameId, "talk")),
+    talk: deps.llm && ((gameId, byBot) => deps.llm!(gameId, byBot ? "botTalk" : "talk")),
   });
   app.decorate("live", live);
   app.decorate("scheduler", scheduler);

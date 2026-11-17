@@ -176,18 +176,25 @@ describe("costReport (the cost script)", () => {
        ($1, 1000, 200, 0.5, '2026-11-14T10:00:00Z'), ($2, 3000, 400, 1.25, '2026-11-15T09:00:00Z'), ($3, 10, 2, 0.0001, '2026-11-15T23:00:00Z')`,
       [a, b, c],
     );
+    // Rows older than migration 021 read 0 for the decision, talk and bot-to-bot parts.
+    const line = (i: number, o: number, d: string) =>
+      `total ${i} in / ${o} out, $${d} | decisions 0 in / 0 out, $0.0000 | talk 0 in / 0 out, $0.0000 | bot-to-bot talk 0 in / 0 out, $0.0000`;
     const report = { text: await costReport(db), a, b, c };
     expect(report.text).toBe(
       [
-        "Per game (game, first call UTC, tokens in, tokens out, dollars):",
-        `  ${report.c}  2026-11-15  10  2  $0.0001`,
-        `  ${report.b}  2026-11-15  3000  400  $1.2500`,
-        `  ${report.a}  2026-11-14  1000  200  $0.5000`,
+        "Per game (game, first call UTC, then tokens in / out and dollars for the total, decisions, talk, and the bot-to-bot part of talk):",
+        `  ${report.c}  2026-11-15  ${line(10, 2, "0.0001")}`,
+        `  ${report.b}  2026-11-15  ${line(3000, 400, "1.2500")}`,
+        `  ${report.a}  2026-11-14  ${line(1000, 200, "0.5000")}`,
         "",
         "Per day (UTC day, games, dollars):",
         "  2026-11-15  2  $1.2501",
         "  2026-11-14  1  $0.5000",
         "",
+        "Average per game:",
+        `  ${line(1337, 201, "0.5834")}`,
+        "",
+
       ].join("\n"),
     );
   });

@@ -606,6 +606,8 @@ One authoritative Node server (engine, event log in Postgres, scheduler, bots, c
 
 Talking bots (#340) reach an LLM only through the server's LLM layer: one provider interface over Anthropic, OpenAI, Gemini and DeepSeek, a decision model and a talk model, a timeout and one retry, a failure the caller falls back on, one running cost total per game, and a server-wide kill switch. The engine, the sim and CI never call an LLM.
 
+The game's cost is one row, kept with running sub-totals (tokens and estimated dollars): decision calls, talk calls, and the part of the talk calls woken by another bot's line (crew chat or a DM), which is the bot-to-bot chat cost and is part of talk. The cost script prints per-game totals with the sub-totals, games per day and the average per game. Before any daily or loop limit is set, the owner runs a trial: a bot-only runner plays N games of only bots with Talking bots on, on the shortest preset, against the real API, and stops starting games at a dollar cap; it refuses to run with the kill switch on or no models set, and runs on the fake client in tests. It shows whether a holding bot's re-decision on every on-topic crew line (§19.3) or bot-to-bot talk, which has no loop limit beyond the chat rate limit (§15.2), costs enough to matter.
+
 ---
 
 ## 20. Content text

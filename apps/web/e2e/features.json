@@ -8,6 +8,7 @@
   "apps/server/src/live.ts": "*",
   "apps/server/src/llm-costs.ts": "*",
   "apps/server/src/llm/layer.ts": "*",
+  "apps/server/src/llm/trial.ts": "*",
   "apps/server/src/lobby.ts": "@lobby",
   "apps/server/src/migrate.ts": "*",
   "apps/server/src/notes.ts": "@caseboard",

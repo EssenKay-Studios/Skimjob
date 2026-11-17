@@ -111,6 +111,24 @@ describe("bots in crew chat (design §15.2, §19.3, #349)", () => {
     expect(heardBy.length).toBeGreaterThan(0);
   });
 
+  it("costs: talk woken by another bot's line is the bot-to-bot sub-total; a person's message is talk only (design §19.4, #354)", async () => {
+    talkAnswer = (r) => (userText(r).includes("(quiet so far)") ? say("Who's taking the vault this round?") : say(""));
+    const { id } = await startGame(true);
+    const [bot] = await db.query<{ bot_talk_in: number; talk_in: number; decision_in: number; tokens_in: number }>("select bot_talk_in, talk_in, decision_in, tokens_in from llm_costs where game_id = $1", [id]);
+    expect(bot!.bot_talk_in).toBeGreaterThan(0);
+    expect(bot!.talk_in).toBeGreaterThanOrEqual(bot!.bot_talk_in);
+    expect(bot!.decision_in).toBeGreaterThan(0);
+    expect(bot!.tokens_in).toBe(bot!.decision_in + bot!.talk_in);
+    // A game where only a person has spoken: its talk calls are not bot-woken.
+    talkAnswer = () => say("");
+    const quiet = await startGame(true);
+    const host = await open(quiet.id, quiet.people[0]!);
+    await host.chat({ text: "who took the vault coins?" });
+    const [row] = await db.query<{ bot_talk_in: number }>("select bot_talk_in from llm_costs where game_id = $1", [quiet.id]);
+    expect(row!.bot_talk_in).toBe(0);
+    host.ws.close();
+  });
+
   it("a human's crew message wakes every bot; each posts by its own call, and its notes record what it said", async () => {
     const { id, people, bots } = await startGame(true);
     const host = await open(id, people[0]!);

@@ -168,6 +168,27 @@ per-game totals and games per day, run the cost script with the server's environ
 sudo -u skimjob bash -c 'set -a; . /etc/skimjob/env; node /srv/skimjob/current/server/dist/llm-costs.js'
 ```
 Locally: `pnpm --filter @skimjob/server llm:costs` (stop `pnpm dev` first when it uses an on-disk PGlite).
+Each game prints its total, then decisions, talk and bot-to-bot talk (talk woken by another bot's line; part of talk),
+each in tokens and dollars; then games per day and the average per game. Games from before the split show 0 for the parts.
+
+### Talking bots trial
+
+Measure real games before deciding the daily limit and the loop limit (#354). Env names only here; values stay in
+`/etc/skimjob/env`.
+
+1. Deploy `main` (the steps above).
+2. Remove `LLM_OFF=1` from `/etc/skimjob/env` and restart: `sudo systemctl restart skimjob`. The boot log should say
+   `LLM: decision … talk …`. Models: `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TALK_PROVIDER`, `LLM_TALK_MODEL`, and the key of each provider.
+3. Play mixed games of people and bots with Talking bots on.
+4. Run the bot-only runner (real API calls, 15 minutes a game; never in CI). It plays in its own in-memory database, so
+   it never touches the live games, and it ends with the same totals as the cost script. It refuses `LLM_OFF=1` or no models:
+   ```sh
+   sudo -u skimjob bash -c 'set -a; . /etc/skimjob/env; node /srv/skimjob/current/server/dist/llm-trial.js --games 3 --players 6 --cap 2'
+   ```
+   Locally: `pnpm --filter @skimjob/server llm:trial -- --games 3 --players 6 --cap 2`. `--cap` is dollars: no new game
+   starts once the games played cost that much. `--players` defaults to 6.
+5. Run the cost script (above) for the mixed games.
+6. Set `LLM_OFF=1` again in `/etc/skimjob/env` and restart.
 
 ## Run the production build locally
 
