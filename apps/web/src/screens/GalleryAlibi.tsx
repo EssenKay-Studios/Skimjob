@@ -35,6 +35,7 @@ const SNAP: Snapshot = {
     [room("vault", 5, [[7, "says"], [8, "says"], [10, "fact"], [11, "says"], [12, "says"]], { raided: 3 }), room("depositBoxes", 2, [])],
   ],
   card: "shiftChange",
+  taken: 11,
   missing: 4,
 };
 

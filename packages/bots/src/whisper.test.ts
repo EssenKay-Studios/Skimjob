@@ -6,12 +6,11 @@ import { roomDef, viewFor, type GameState, type PlayerView } from "@skimjob/engi
 import { botRandom, chooseVote, createBot } from "./bot";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { jobOf } from "./read";
-import { SUSPICION_WEIGHTS } from "./suspicion";
 import { closeResult, game, round } from "./testkit";
-import { opinionOf, whisperFor, whisperText, type Heard, type Whisper } from "./whisper";
+import { opinionOf, WHISPER_WEIGHTS, whisperFor, whisperText, type Heard, type Whisper } from "./whisper";
 
 const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, misread: 0, hunch: 0, ...change });
-const W = SUSPICION_WEIGHTS;
+const W = WHISPER_WEIGHTS;
 
 /**
  * Planning round 3. Ben pockets in the Vault in front of Ana and claims the

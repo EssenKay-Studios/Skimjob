@@ -3,6 +3,7 @@
 // window ("the crew is deciding…"); the shakedown result card; and your role
 // card. Everything reads the player's own view through game/meeting.ts.
 // design §9.1–§9.7, §12, ui-style "Vote window"
+import { MEETING_TITLE } from "@skimjob/engine";
 import { useContext, useEffect, useId, useState } from "react";
 import { PERK_TEXT } from "@skimjob/content";
 import type { MeetingKind, PlayerId, PlayerView, VoteChoice } from "@skimjob/engine";
@@ -18,30 +19,11 @@ import { Pin, Shield } from "../components/icons";
 import { useToast } from "../components/Toast";
 import { Underline } from "../components/Underline";
 import { RoleIcon } from "../art/RoleIcon";
-import { roleName } from "../game/describeEvent";
+import { roleName } from "@skimjob/engine";
 import { namesOf, seatOf, type Timer } from "../game/hud";
+import { pinOn } from "../game/caseBoard";
 import type { PinsChannel } from "../game/notes";
-import {
-  bailPromptOf,
-  claimState,
-  decidingOf,
-  emergencyOf,
-  latestOutcome,
-  localInputValue,
-  MEETING_TITLE,
-  MEETING_WHY,
-  MODE_NAME,
-  MODE_NOTE,
-  openMeetingOf,
-  plannerOf,
-  protectedPlayers,
-  slotFromLocal,
-  slotText,
-  tallyRows,
-  voteTargets,
-  type MeetingOutcome,
-  type Tally,
-} from "../game/meeting";
+import { bailPromptOf, claimState, decidingOf, emergencyOf, latestOutcome, localInputValue, MEETING_WHY, MODE_NAME, MODE_NOTE, openMeetingOf, plannerOf, protectedPlayers, slotFromLocal, slotText, tallyRows, voteTargets, type MeetingOutcome, type Tally } from "../game/meeting";
 import { roleInfo, rolesOf } from "../game/roles";
 import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
 import { CountdownBar } from "../components/Countdown";
@@ -470,6 +452,9 @@ export function resultCardOf(view: PlayerView, dismissed: string | null): Meetin
   return o && o.fresh && !o.deciding && dismissed !== o.meetingId ? o : null;
 }
 
+/** Who the result's Pin puts it on (design §15.4): the shaken-down player, or nobody yet when that is you or nobody was shaken down. */
+export const resultPinOn = (o: MeetingOutcome, me: PlayerId): PlayerId | null => (o.result.kind === "shakedown" && o.result.target !== me ? o.result.target : null);
+
 export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: PlayerView; pins: PinsChannel; dismissed: string | null; onDismiss: (meetingId: string) => void }) {
   const o = resultCardOf(view, dismissed);
   const who = useWho(view);
@@ -483,7 +468,7 @@ export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: Playe
   const target = o.result.kind === "shakedown" ? o.result.target : null;
   const mine = target === view.me.id;
   const leadId = `m.${o.meetingId}`;
-  const pinned = pins.pins.has(leadId);
+  const pinned = pinOn(pins.pins, leadId) !== undefined;
   const close = () => onDismiss(o.meetingId);
   return (
     <DialogSheet open onClose={close} seed={`results-${o.meetingId}`} labelledBy="results-h">
@@ -532,7 +517,7 @@ export function ResultDialog({ view, pins, dismissed, onDismiss }: { view: Playe
         )}
         {target && (s || o.cancelled) && view.protected.includes(target) && <ProtectedBanner seed="res-protected">until the next regular meeting</ProtectedBanner>}
         <div className="result__foot">
-          <Button variant="secondary" seed="results-pin" icon={<Pin on={pinned} />} aria-pressed={pinned} disabled={!pins.ready} onClick={() => pins.toggle(leadId)}>
+          <Button variant="secondary" seed="results-pin" icon={<Pin on={pinned} />} aria-pressed={pinned} disabled={!pins.ready} onClick={() => pins.set(leadId, pinned ? undefined : resultPinOn(o, view.me.id))}>
             {pinned ? "Pinned" : "Pin"}
           </Button>
           <Button variant="primary" seed="results-ok" id="results-ok" onClick={close}>

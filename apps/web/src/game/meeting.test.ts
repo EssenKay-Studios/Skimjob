@@ -12,7 +12,7 @@ import {
   type SystemCommand,
   type VoteVisibility,
 } from "@skimjob/engine";
-import { caseData } from "./caseLeads";
+import { caseData } from "@skimjob/engine";
 import { createGame, pastAlibi } from "./deal.testkit";
 import { describe, expect, it } from "vitest";
 import {
@@ -255,7 +255,7 @@ describe("protection and the vote picker (design §9.5, §9.7)", () => {
 
   // design §9.6: a clean shakedown has nothing set aside, so its case board lead doesn't say "0 back".
   it("the case board lead for a clean shakedown says clean", () => {
-    const lead = caseData(viewFor(afterShakedown(), "p1"), new Set()).leads.find((l) => l.summary?.includes("shaken down"));
+    const lead = caseData(viewFor(afterShakedown(), "p1")).leads.find((l) => l.summary?.includes("shaken down"));
     expect(lead?.summary).toContain("shaken down · clean");
     expect(lead?.summary).not.toContain("back");
   });

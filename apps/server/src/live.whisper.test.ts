@@ -101,6 +101,19 @@ describe("bot-to-bot whispers (design §15.2, §19.3)", () => {
     expect(all.filter((r) => r.whisper.round === 2).map((r) => r.from_player).sort()).toEqual([...bots].sort());
   });
 
+  it("whispers to the bot its LLM notes trust most; without notes, by its case board (owner ruling, #378; design §19.3)", async () => {
+    const { id, bots } = await startGame(app);
+    const [a, b, c] = bots as [string, string, string];
+    // a's notes trust a person-less id first, then c: the first bot in the list wins.
+    await db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [id, a, JSON.stringify({ round: 1, goal: { crew: 1, few: 0, alone: 0 }, text: "", trusted: ["p1", c, b] })]);
+    // b's old notes have no trusted list: the board decides, as before.
+    await db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [id, b, JSON.stringify({ round: 1, goal: { crew: 1, few: 0, alone: 0 }, text: "" })]);
+    await toRound(app, id, 2);
+    const round2 = (await whispersOf(id)).filter((r) => r.whisper.round === 2);
+    expect(round2.find((r) => r.from_player === a)?.to_player).toBe(c);
+    expect([a, c]).toContain(round2.find((r) => r.from_player === b)?.to_player);
+  });
+
   it("leak test: the host gets only DM notices, never a whisper's text or structure", async () => {
     const { id, host } = await startGame(app);
     const first = await open(app, id, host);

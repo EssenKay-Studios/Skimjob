@@ -9,7 +9,7 @@ import type { Db } from "./db";
 import type { LobbyView } from "./lobby";
 import type { SeatNotes } from "./notes";
 import { buildServer } from "./server";
-import { BOARD_RATE, PINS_MAX } from "./settings";
+import { PIN_RATE, PINS_MAX } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 
@@ -57,7 +57,6 @@ async function startGame(people: number, bots = 0) {
   return { id: game.id, humans, bots: botIds };
 }
 const notes = async (id: string, who: string) => (await call("GET", `/games/${id}/notes`, who)).body as unknown as SeatNotes;
-const board = (id: string, who: string, payload: unknown) => call("PATCH", `/games/${id}/notes/board`, who, payload);
 const seen = (id: string, who: string, payload: unknown) => call("PATCH", `/games/${id}/notes/seen`, who, payload);
 
 /** Plays the game on the server with system commands only (default moves, skipped meetings) until `stop` or the end. */
@@ -176,25 +175,24 @@ describe("QA: pin races and the write limit (#114)", () => {
     expect(await pinsIn(g.id, b!.who)).toEqual(["lead:b"]);
   });
 
-  it("a burst over the limit: exactly BOARD_RATE.writes go through; per seat and per game; the board limit is separate", async () => {
+  it("a burst over the limit: exactly PIN_RATE.writes go through; per seat and per game", async () => {
     const g = await startGame(2, 1);
     const g2 = await startGame(1, 2);
     const [a, b] = g.humans;
-    const burst = await Promise.all(Array.from({ length: BOARD_RATE.writes + 5 }, (_, i) => pin(g.id, a!.who, { pins: [`lead:r${i}`] })));
-    expect(burst.filter((r) => r.status === 200)).toHaveLength(BOARD_RATE.writes);
+    const burst = await Promise.all(Array.from({ length: PIN_RATE.writes + 5 }, (_, i) => pin(g.id, a!.who, { pins: [`lead:r${i}`] })));
+    expect(burst.filter((r) => r.status === 200)).toHaveLength(PIN_RATE.writes);
     expect(burst.filter((r) => r.status === 429)).toHaveLength(5);
     // The 429s wrote nothing: the stored list is one of the accepted ones.
     const accepted = burst.flatMap((r) => (r.status === 200 ? [r.body.pins] : []));
     expect(accepted).toContainEqual(await pinsIn(g.id, a!.who));
-    // Other seats and the same seat's board edits are not slowed down.
+    // Other seats are not slowed down.
     expect((await pin(g.id, b!.who, { pins: [] })).status).toBe(200);
-    expect((await call("PATCH", `/games/${g.id}/notes/board`, a!.who, { subject: b!.player, note: "unsure" })).status).toBe(200);
     expect((await pin(g2.id, g2.humans[0]!.who, { pins: [] })).status).toBe(200);
     // Bad bodies count too (the limit runs first), and the window is exact.
-    clock.advance(BOARD_RATE.windowMs - 1);
+    clock.advance(PIN_RATE.windowMs - 1);
     expect((await pin(g.id, a!.who, { pins: [] })).status).toBe(429);
     clock.advance(2);
-    for (let i = 0; i < BOARD_RATE.writes; i++) expect((await pin(g.id, a!.who, { pins: "bad" })).status).toBe(400);
+    for (let i = 0; i < PIN_RATE.writes; i++) expect((await pin(g.id, a!.who, { pins: "bad" })).status).toBe(400);
     expect((await pin(g.id, a!.who, { pins: [] })).status).toBe(429);
   });
 });

@@ -53,10 +53,30 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole("navigation", { name: "Game panels" })).toHaveCount(0);
       // One screen: the page itself does not scroll.
       expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
-      // design §15.6: the left panel opens on Case; its tabs read Case · Chat · Crew.
+      // design §15.6: the left panel opens on Case; its tabs read Case · Chat · Crew, then Expand (#378).
       const side = page.getByRole("group", { name: "Side panel" }).getByRole("button");
-      await expect(side).toHaveText([/^Case/, /^Chat/, /^Crew/]);
+      await expect(side).toHaveText([/^Case/, /^Chat/, /^Crew/, ""]);
       await expect(side.first()).toHaveAttribute("aria-pressed", "true");
+      // design §15.4 (#378): Expand sits right-aligned on the tabs' second row, beside Crew.
+      const expand = page.getByRole("button", { name: "Expand the side panel" });
+      const crew = (await page.getByRole("group", { name: "Side panel" }).getByRole("button", { name: "Crew" }).boundingBox())!;
+      const ex = (await expand.boundingBox())!;
+      expect(Math.abs(ex.y - crew.y)).toBeLessThan(4);
+      expect(ex.x + ex.width).toBeGreaterThan(left.x + left.width - 40);
+      // Expanded: the panel fills the screen, the tabs in one row with Expand at the far right, nothing scrolls sideways.
+      await expand.click();
+      const full = await box(page, ".shell__left");
+      expect(full.width).toBeGreaterThan(viewport.width * 0.85);
+      await expect(page.locator(".shell__centre")).toBeHidden();
+      await expect(page.locator(".shell__right")).toBeHidden();
+      const tabsY = await side.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
+      expect(new Set(tabsY).size).toBe(1);
+      const back = page.getByRole("button", { name: "Back to the bank" });
+      expect((await back.boundingBox())!.x + 44).toBeGreaterThan(full.x + full.width - 40);
+      await check(page, viewport.width);
+      await page.screenshot({ path: info.outputPath(`shell-expanded-${viewport.width}.png`) });
+      await back.click();
+      await expect(page.locator(".shell__centre")).toBeVisible();
       // The side tabs swap the panel.
       await page.getByRole("button", { name: "Chat" }).click();
       await expect(page.getByText("The crew chat.")).toBeVisible();

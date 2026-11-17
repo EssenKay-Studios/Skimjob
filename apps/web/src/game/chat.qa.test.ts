@@ -266,8 +266,9 @@ describe("QA: hostile frames are dropped, never half-rendered", () => {
 describe("QA: game events in the crew feed while phases change", () => {
   const ev = (type: string, visibility: GameEvent["visibility"] = { kind: "public" }) => ({ type, visibility }) as unknown as GameEvent;
   it("phase changes and the end of the game get a row; private and secret events never do", () => {
-    for (const type of ["roundResolved", "meetingOpened", "meetingClosed", "gameEnded", "eventFlipped"]) expect(feedWorthy(ev(type)), type).toBe(true);
-    for (const type of ["roundStarted", "moveLocked"]) expect(feedWorthy(ev(type)), type).toBe(false);
+    for (const type of ["meetingOpened", "meetingClosed", "gameEnded", "eventFlipped"]) expect(feedWorthy(ev(type)), type).toBe(true);
+    // design §15.2: no round summary lines in crew chat (the card and Coins by round show them).
+    for (const type of ["roundStarted", "roundResolved", "moveLocked"]) expect(feedWorthy(ev(type)), type).toBe(false);
     expect(feedWorthy(ev("roundResolved", { kind: "private", player: "p1" }))).toBe(false);
     expect(feedWorthy(ev("voteCast", { kind: "secret", player: "p1" }))).toBe(false);
     expect(feedWorthy(ev("gameEnded", { kind: "reveal" }))).toBe(false);

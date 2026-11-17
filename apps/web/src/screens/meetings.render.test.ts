@@ -6,7 +6,7 @@ import { applyEvent, handleCommand, privateTo, viewFor, type GameState, type Pla
 import { describe, expect, it } from "vitest";
 import { createGame, pastAlibi } from "../game/deal.testkit";
 import type { PinsChannel } from "../game/notes";
-import { DecidingPanel, MeetingNow, ResultDialog, resultCardOf } from "./Meetings";
+import { DecidingPanel, MeetingNow, ResultDialog, resultCardOf, resultPinOn } from "./Meetings";
 
 const config = {
   seed: "meeting-render",
@@ -36,7 +36,7 @@ const voted = (s: GameState) => run(s, shake("p1", "p2"), shake("p3", "p2"), sha
 const closed = (s: GameState) => run(voted(s), { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } });
 
 const send = async () => ({ ok: true as const });
-const pins: PinsChannel = { pins: new Set(), ready: true, error: null, toggle: () => {} };
+const pins: PinsChannel = { pins: [], ready: true, error: null, set: () => {} };
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
 const nowOf = (v: PlayerView) => html(createElement(MeetingNow, { view: v, timers: [], offset: 0, send, vote: { open: true, show: () => {}, hide: () => {} } }));
 const resultOf = (v: PlayerView) => html(createElement(ResultDialog, { view: v, pins, dismissed: null, onDismiss: () => {} }));
@@ -84,6 +84,13 @@ describe("the shakedown result (board 5b, design §9.6, §9.7)", () => {
     const out = resultOf(viewFor(closed(meeting(NO_BAIL)), "p2"));
     expect(out).toContain("You were shaken down");
     expect(out).toContain("Your stash");
+  });
+
+  it("its Pin goes on the shaken-down player, or on nobody yet when that is you (design §15.4)", () => {
+    const s = closed(meeting(NO_BAIL));
+    const card = (me: string) => resultCardOf(viewFor(s, me), null)!;
+    expect(resultPinOn(card("p1"), "p1")).toBe("p2");
+    expect(resultPinOn(card("p2"), "p2")).toBeNull();
   });
 
   it("a Bail used: the shakedown fell through, no stash opens, and they are still protected", () => {

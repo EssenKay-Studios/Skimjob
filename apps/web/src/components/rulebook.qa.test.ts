@@ -139,7 +139,7 @@ describe("QA round 3: the Terms read the game's own alarm numbers — design §2
   });
 
   it("the sunk-by-theft lines say two-thirds through lineWords, and no literal is left in describeEvent or reveal", () => {
-    for (const f of ["../game/describeEvent.ts", "../game/reveal.ts"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/two-thirds|⅔/);
+    for (const f of ["../../../../packages/engine/src/describe.ts", "../game/reveal.ts"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/two-thirds|⅔/);
   });
 });
 

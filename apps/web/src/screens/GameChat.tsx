@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat";
 import { feedWorthy, markRead, mergeRead, partnerOf, shareableEntries, totalUnread, type ChatMessage, type FeedEvent, type ReadState, type ThreadId } from "../game/chat";
-import { describeEvent } from "../game/describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { botLinesKey, dueBotLines, loadStamps, saveStamps, scriptedMessage, stampDueLines } from "../game/guide";
 import { namesOf, rulesetOfView, seatsOf } from "../game/hud";
 import type { GameChannel } from "../game/useGame";

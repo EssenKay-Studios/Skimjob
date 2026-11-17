@@ -2,7 +2,7 @@
 // last choice always wins and the screen can't end up showing a pin the server
 // refused: writes go out in order, only the newest list is sent, and a failed
 // write puts the screen back to what the server really holds.
-import { togglePin } from "./caseBoard";
+import { setPin } from "./caseBoard";
 
 export interface PinIo {
   /** Replaces the saved list. */
@@ -12,7 +12,8 @@ export interface PinIo {
 }
 
 export interface PinSync {
-  readonly toggle: (id: string) => void;
+  /** Pins `lead` on a player, on nobody yet (null), or unpins it (undefined). */
+  readonly set: (lead: string, on: string | null | undefined) => void;
 }
 
 /** `onList` gets every list to show (at once on a tap, and after a failed write); `onError` the failure. */
@@ -43,8 +44,8 @@ export function pinSync(io: PinIo, saved: readonly string[], onList: (list: read
     }
   };
   return {
-    toggle(id) {
-      shown = togglePin(shown, id);
+    set(lead, on) {
+      shown = setPin(shown, lead, on);
       onList(shown);
       void flush();
     },

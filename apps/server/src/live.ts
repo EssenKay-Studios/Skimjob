@@ -441,7 +441,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   /**
    * Bot-to-bot DMs (Talking bots 8/10, #352; design §15.2, §19.3): while
    * planning, each bot seat whispers once a round to the other bot it trusts
-   * most, with no LLM. Humans get only the DM notice. Stand-ins don't whisper:
+   * most (its LLM notes' first trusted bot, else the board's lowest liar score), with no LLM call. Humans get only the DM notice. Stand-ins don't whisper:
    * their seat is a person's.
    */
   const whisperAll = async (gameId: string, state: GameState, seats: readonly BotSeat[]) => {
@@ -459,11 +459,14 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       if (done.has(seat.player)) continue;
       const view = viewFor(state, seat.player);
       const random = botRandom(botSeed(state.config.seed, seat.player, `whisper\0${round}`));
-      const scores = suspicion(view);
       const others = crew.filter((s) => s.player !== seat.player).map((s) => s.player);
+      // Owner ruling (#378): the bot its LLM notes trust most; without notes, the one its case board scores lowest.
+      const noted = (await notesOf(gameId, seat.player))?.trusted?.find((p) => others.includes(p));
+      const scores = suspicion(view);
       const least = Math.min(...others.map((p) => scores.get(p) ?? 0));
       const trusted = others.filter((p) => (scores.get(p) ?? 0) === least);
-      const to = trusted[Math.floor(random() * trusted.length)]!;
+      const byBoard = trusted[Math.floor(random() * trusted.length)]!; // drawn either way, so the whisper's own dice don't move
+      const to = noted ?? byBoard;
       const whisper = whisperFor(view, PERSONALITIES[seat.personality], random, to);
       if (!whisper) continue;
       const r = await chat.whisper(gameId, seat.player, to, whisper, whisperText(view, whisper));

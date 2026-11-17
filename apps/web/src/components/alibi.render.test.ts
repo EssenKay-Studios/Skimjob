@@ -47,6 +47,7 @@ const snap: Snapshot = {
     ],
   ],
   card: "shiftChange",
+  taken: 11,
   missing: 4,
 };
 const card = (marks = new Map<string, "trusted" | "liar">()) => renderToStaticMarkup(createElement(SnapshotCard, { snap, crew, me: "p1", marks, bulbs: 5, onMark: () => {} }));
@@ -77,7 +78,28 @@ describe("the snapshot card (design §10)", () => {
     expect(out).toMatch(/class="snap__room is-raided"[^>]*data-room="vault"/);
     expect(out).toMatch(/class="snap__room is-quiet"[^>]*data-room="lobby"/);
     expect(out).toContain("Shift change");
-    expect(out).toContain("4 coins</b> never reached the duffel");
+    // design §10.2: the coins taken, then how many reached the duffel and how many never did.
+    expect(out).toContain("11 coins</b> taken from the bank");
+    expect(out).toMatch(/7<\/span> reached the duffel · <b class="num snap__lost">4 coins<\/b> never did/);
+  });
+
+  it("rings who was with you thick black, puts ⚠ on anyone a check names, and shows your own take, private to you (§10.2, #378)", () => {
+    const cell = (extra: object) => ({ round: 2, room: "vault", kind: "says" as const, withYou: false, warned: false, mark: null, ...extra });
+    const cells = new Map([
+      ["p1", cell({ take: { room: "vault", took: 3, duffel: 2, pocket: 1, seized: 0 } })],
+      ["p2", cell({ withYou: true })],
+      ["p4", cell({ room: "office", warned: true, withYou: true })],
+    ]);
+    const out = renderToStaticMarkup(createElement(SnapshotCard, { snap, crew, me: "p1", marks: new Map(), bulbs: 5, onMark: () => {}, cells }));
+    expect(out).toContain('class="snap__crook snap__crook--says is-with" aria-label="Ava says the Vault, was with you. Mark Ava"');
+    expect(out).toContain('aria-label="Cleo says the Office, was with you, doesn&#x27;t add up. Mark Cleo"');
+    expect(out.match(/class="snap__warn"/g)).toHaveLength(1);
+    const text = (h: string) => h.replace(/<[^>]+>/g, "");
+    expect(text(out)).toContain("You: Vault · took 3 · 2 to the duffel, 1 in your pocket");
+    // Without the board (the reveal), none of it.
+    expect(card()).not.toMatch(/is-with|snap__warn|snap__mine/);
+    const sat = renderToStaticMarkup(createElement(SnapshotCard, { snap, crew, me: "p1", marks: new Map(), bulbs: 5, cells: new Map([["p1", cell({ take: "satOut" })]]) }));
+    expect(text(sat)).toContain("You: sat out");
   });
 
   it("badges a crook you marked", () => {
@@ -117,13 +139,14 @@ describe("the card's key (design §10)", () => {
     const out = renderToStaticMarkup(createElement(CardKey));
     expect(out).toContain('aria-expanded="false"');
     expect(out).toContain("How to read the card");
-    expect(out).not.toContain("you trust them");
+    expect(out).not.toContain("was with you");
   });
 
-  it("open: the two looks, the two marks and the tip, word for word", () => {
+  it("open: the rings, ⚠, your mark in one row and the tip, word for word (§10.2)", () => {
     const out = renderToStaticMarkup(createElement(CardKey, { defaultOpen: true }));
     expect(out).toContain('aria-expanded="true"');
-    for (const t of ["says", "no alibi", "you trust them", "you think they lied"]) expect(out).toContain(t);
+    for (const t of ["says", "no alibi", "was with you", "doesn&#x27;t add up", "your mark (or"]) expect(out).toContain(t);
+    expect(out.match(/<li>/g)).toHaveLength(5);
     expect(out).toContain("Tap a crook to mark them Trusted or Liar. Only you see your marks, and they go in your case board.");
   });
 });
@@ -136,6 +159,12 @@ describe("the trust-mark pop-over (design §10)", () => {
     expect(labels(pop(null))).toEqual(["Mark Ava Trusted", "Mark Ava Liar"]);
     expect(labels(pop("trusted"))).toEqual(["Clear your mark on Ava", "Mark Ava Liar"]);
     expect(labels(pop("liar"))).toEqual(["Mark Ava Trusted", "Clear your mark on Ava"]);
+  });
+
+  it("adds one hint line when you saw them in your room but their alibi says elsewhere; nothing is marked until you tap (§10.3)", () => {
+    const out = renderToStaticMarkup(createElement(MarkPopover, { name: "Ben", mark: null, anchor: null, onPick: () => {}, onClose: () => {}, hint: "You saw Ben in the Office." }));
+    expect(out.replace(/<[^>]+>/g, "")).toContain("You saw Ben in the Office. Liar?");
+    expect(pop(null)).not.toContain("markpop__hint");
   });
 
   it("names the crook in a tag, as a light-dismiss popover", () => {

@@ -5,7 +5,7 @@ import { openPanel, startGame } from "./setupGame";
 // chips (design §15.4) in a live 12-seat game, at the five launch widths, by touch
 // and by mouse: one row, no name text, distinct initials, ≥44 px, no vertical
 // scroll; a tapped chip goes red and names the player in "About <name>" and on
-// the note. Plus, on the gallery: the ⚠ and pin badges stay inside the chip and
+// the case on them. Plus, on the gallery: the ⚠ and mark badges stay inside the chip and
 // clear of the initials themselves (they may touch the initials badge's edge).
 
 const VIEWPORTS = [
@@ -69,8 +69,7 @@ for (const viewport of VIEWPORTS) {
         return [getComputedStyle(el).backgroundColor, want];
       });
       expect(bg).toBe(clay);
-      await expect(board.locator(".cb__filter")).toContainText(`About ${name}`);
-      await expect(board.getByRole("group", { name: `Your note on ${name}` })).toBeVisible();
+      await expect(board.getByRole("group", { name: `About ${name}` })).toContainText(`Your case on ${name}`);
       await page.screenshot({ path: info.outputPath(`chips-12-${viewport.width}-${touch ? "touch" : "mouse"}.png`) });
       await ctx.close();
     });
@@ -78,7 +77,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 for (const viewport of VIEWPORTS) {
-  test(`gallery at ${viewport.width}px: ⚠ and pin badges sit inside the chip, clear of the initials @caseboard`, async ({ browser }, info) => {
+  test(`gallery at ${viewport.width}px: ⚠ and mark badges sit inside the chip, clear of the initials @caseboard`, async ({ browser }, info) => {
     const ctx = await context(browser, viewport, true);
     const page = await ctx.newPage();
     await page.goto("/dev/gallery");
@@ -86,12 +85,12 @@ for (const viewport of VIEWPORTS) {
     await section.scrollIntoViewIfNeeded();
     const board = section.getByRole("region", { name: "Case board" }).first();
     const ben = board.locator(".cb__player").first();
-    // Ben has 1 ⚠ and 1 pin in the demo: both badges are drawn.
+    // Ben has 2 ⚠ and 1 Liar mark in the demo: both badges are drawn.
     await board.getByRole("button", { name: "All", exact: true }).click();
     await board.locator(".cb__players").screenshot({ path: info.outputPath(`strip-${viewport.width}.png`) });
     const chip = (await ben.boundingBox())!;
     const tag = (await ben.locator(".crook-tag__text").boundingBox())!;
-    for (const sel of [".cb__warn", ".cb__pinct"]) {
+    for (const sel of [".cb__warn", ".cb__marks"]) {
       const badge = ben.locator(sel);
       if ((await badge.count()) === 0) continue;
       const b = (await badge.boundingBox())!;

@@ -1,10 +1,11 @@
 // The action button's moment (design §15.6, owner 16 Nov): what it says, what it
 // opens, and once you've acted (or with nothing to do) the countdown in its place.
 // Every lock-in is final (design §3.2, §9.5, §9.6), so a done step has no button.
+import { MEETING_TITLE } from "@skimjob/engine";
 import type { PlayerView, RoomId } from "@skimjob/engine";
-import { roomName } from "./describeEvent";
+import { roomName } from "@skimjob/engine";
 import { namesOf, phaseInfo } from "./hud";
-import { bailPromptOf, MEETING_TITLE, openMeetingOf } from "./meeting";
+import { bailPromptOf, openMeetingOf } from "./meeting";
 
 export interface NextStep {
   /** The text to the button's left (the bottom bar's label). */

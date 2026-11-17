@@ -4,9 +4,10 @@
 // events (it names no role or faction). Each line is the case board's own fact
 // line from describeEvent, so the ledger, the recap and the case board say a
 // fact the same way.
+import { MEETING_TITLE } from "@skimjob/engine";
 import type { GameEvent, LoggedEvent, PlayerView } from "@skimjob/engine";
-import { describeEvent, type DescribeContext } from "./describeEvent";
-import { bailPromptOf, MEETING_TITLE } from "./meeting";
+import { describeEvent, type DescribeContext } from "@skimjob/engine";
+import { bailPromptOf } from "./meeting";
 
 /** One recap line and the entries it was built from (for tests: they must all be in the viewer's view). */
 export interface RecapItem {

@@ -96,6 +96,7 @@ describe("<Reveal>", () => {
     round: 1,
     floors: [[{ id: "lobby", name: "Lobby", bell: 0, raided: null, quiet: false, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, raided: null, quiet: false, crooks: [] }]],
     card: null,
+    taken: 11,
     missing: 4,
   };
   const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), marks: new Map([["1/p2", "liar" as const]]), cards: new Map([[1, card1]]), bulbs: 5 }));

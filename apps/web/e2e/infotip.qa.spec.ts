@@ -282,7 +282,7 @@ test("hover grace: a quick out-and-back keeps the tip, staying out closes it, an
 
 test("screen reader: the i's description is its line @infotip", async ({ browser }) => {
   const p = await gallery(browser, { width: 390, height: 844 }, true);
-  for (const [name, text] of [["Duffel", TERMS.duffel.text], ["Suspect", TIPS.suspect.text]] as const) await expect(tipButton(p, name)).toHaveAccessibleDescription(text);
+  for (const [name, text] of [["Duffel", TERMS.duffel.text], ["Most likely liar", TIPS.suspect.text]] as const) await expect(tipButton(p, name)).toHaveAccessibleDescription(text);
   await p.context().close();
 });
 

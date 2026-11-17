@@ -10,7 +10,7 @@ import { Button } from "./Button";
 import { Coin, Warn } from "./icons";
 import { InfoTip } from "./InfoTip";
 import { SketchFrame } from "./SketchFrame";
-import { describeEvent } from "../game/describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { namesOf } from "../game/hud";
 import { latestSales, marketOf, perkUse, type Market, type Offer } from "../game/market";
 import type { ClientCommand, Reply } from "../game/useGame";
