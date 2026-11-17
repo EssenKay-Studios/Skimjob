@@ -1,12 +1,11 @@
 // QA (S4.4, #105): adversarial games against the case board adapter, over real
 // engine views (design §15.4, §18): leaks, false ⚠ on innocent players, the
 // suspect, and pin ids.
-import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerView, type SystemCommand } from "@skimjob/engine";
+import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerView, type SystemCommand } from "./index";
 import { BANK_JOB, EVENTS } from "@skimjob/content";
 import { describe, expect, it } from "vitest";
-import { suspectOf, type Lead } from "./caseBoard";
 import { bellChecks, type CheckContext, type RoundFacts } from "./caseChecks";
-import { caseData } from "./caseLeads";
+import { caseData, liarOf, liarScores, type Lead } from "./caseBoard";
 import { createGame } from "./deal.testkit";
 
 const config: GameConfig = {
@@ -36,7 +35,7 @@ function round1(roles: string[], moves: Move[], ...after: (PlayerCommand | Syste
   s = run(s, ...moves.map((m, i) => move(`p${i + 1}`, m)), { type: "advance", deadline: { kind: "round", round: 1 } });
   return run(s, ...after);
 }
-const warned = (s: GameState) => caseData(viewFor(s, "p1"), new Set()).leads.flatMap((l) => l.warnings.map((w) => ({ lead: l.id, kind: w.kind, names: w.names })));
+const warned = (s: GameState) => caseData(viewFor(s, "p1")).leads.flatMap((l) => l.warnings.map((w) => ({ lead: l.id, kind: w.kind, names: w.names })));
 
 describe("QA: Too quiet must not point at an innocent player — design §15.4", () => {
   it("doesn't count in the Vault a liar you saw in your own room, so Ava alone in the Vault isn't named", () => {
@@ -77,8 +76,8 @@ describe("QA: leaks — design §18", () => {
     const a = round1(ROLES, [grab("office"), grab("vault"), hide, grab("lobby"), grab("lobby")], ...alibis);
     const b = round1(ROLES, [grab("office"), grab("lobby"), hide, grab("lobby"), grab("vault")], ...alibis);
     expect(a.log).not.toEqual(b.log);
-    const da = caseData(viewFor(a, "p1"), new Set());
-    expect(da).toEqual(caseData(viewFor(b, "p1"), new Set()));
+    const da = caseData(viewFor(a, "p1"));
+    expect(da).toEqual(caseData(viewFor(b, "p1")));
     expect(da.leads.flatMap((l) => l.warnings)).toEqual([]);
   });
 
@@ -89,8 +88,8 @@ describe("QA: leaks — design §18", () => {
     expect(a.log).not.toEqual(b.log);
     // The round summary's "missing" is public, so compare what the ⚠ and suspect read.
     const pick = (s: GameState) => {
-      const d = caseData(viewFor(s, "p1"), new Set());
-      return { warnings: d.leads.map((l) => [l.id, l.warnings]), suspect: d.suspect };
+      const d = caseData(viewFor(s, "p1"));
+      return { warnings: d.leads.map((l) => [l.id, l.warnings]), scores: d.scores };
     };
     expect(pick(a)).toEqual(pick(b));
   });
@@ -107,21 +106,21 @@ describe("QA: pin ids — design §15.4", () => {
       { type: "markAlibi", player: "p1", round: 1, target: "p5", mark: "liar" },
       { type: "markAlibi", player: "p1", round: 1, target: "p2", mark: "trusted" },
     );
-    const ids = caseData(viewFor(s, "p1"), new Set()).leads.flatMap((l) => [l.id, ...l.facts.map((f) => f.id)]);
+    const ids = caseData(viewFor(s, "p1")).leads.flatMap((l) => [l.id, ...l.facts.map((f) => f.id)]);
     for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("ids don't change when a later alibi and a role claim arrive", () => {
     let s = round1(ROLES, [grab("office"), grab("vault"), grab("office"), grab("lobby"), grab("lobby")]);
-    const ids = (st: GameState) => caseData(viewFor(st, "p1"), new Set()).leads.flatMap((l) => [l.id, ...l.facts.map((f) => `${f.id}=${f.text}`)]);
+    const ids = (st: GameState) => caseData(viewFor(st, "p1")).leads.flatMap((l) => [l.id, ...l.facts.map((f) => `${f.id}=${f.text}`)]);
     const before = ids(s);
     s = run(s, { type: "postAlibi", player: "p3", round: 1, room: "office" }, { type: "claimRole", player: "p4", role: "fixer" });
     expect(ids(s)).toEqual(expect.arrayContaining(before));
   });
 });
 
-describe("QA: the suspect — design §15.4", () => {
+describe("QA: the most likely liar — design §15.4", () => {
   const lead = (id: string, round: number, warnings: { names: string[]; text: string }[]): Lead => ({
     id,
     kind: "room",
@@ -133,23 +132,24 @@ describe("QA: the suspect — design §15.4", () => {
     warnings: warnings.map((w) => ({ kind: "tooQuiet", ...w })),
   });
   const seats = ["p1", "p2", "p3", "p4", "p5"];
+  const suspectOf = (leads: Lead[]) => liarOf({ scores: liarScores(leads, new Map(), "p1", seats, (p) => p) });
 
   it("never names you, even when you top every ⚠", () => {
     const leads = [lead("a", 1, [{ names: ["p1"], text: "x" }, { names: ["p1", "p4"], text: "y" }])];
-    expect(suspectOf(leads, new Set(), "p1", seats)?.player).toBe("p4");
-    expect(suspectOf([lead("a", 1, [{ names: ["p1"], text: "x" }])], new Set(), "p1", seats)).toBeNull();
+    expect(suspectOf(leads)?.player).toBe("p4");
+    expect(suspectOf([lead("a", 1, [{ names: ["p1"], text: "x" }])])).toBeNull();
   });
 
   it("breaks a full tie by seat order, whatever order the warning lists them in", () => {
-    const one = suspectOf([lead("a", 2, [{ names: ["p5", "p3"], text: "x" }])], new Set(), "p1", seats);
-    const two = suspectOf([lead("a", 2, [{ names: ["p3", "p5"], text: "x" }])], new Set(), "p1", seats);
+    const one = suspectOf([lead("a", 2, [{ names: ["p5", "p3"], text: "x" }])]);
+    const two = suspectOf([lead("a", 2, [{ names: ["p3", "p5"], text: "x" }])]);
     expect(one?.player).toBe("p3");
     expect(two?.player).toBe("p3");
   });
 
   it("on equal points, picks the most recent round's contradiction, not the first lead", () => {
     const leads = [lead("late", 5, [{ names: ["p5"], text: "late" }]), lead("early", 1, [{ names: ["p2"], text: "early" }])];
-    expect(suspectOf(leads, new Set(), "p1", seats)).toEqual({ player: "p5", reason: "late" });
+    expect(suspectOf(leads)).toEqual({ player: "p5", points: 1, reasons: [{ round: 5, points: 1, text: "late" }] });
   });
 });
 
@@ -204,7 +204,7 @@ describe("QA re-run: count a player only where seen, and your own plant — desi
         caseFile: [...v.caseFile, { seq: 9000, event: { type: "perkBought", visibility: { kind: "private", player: "p1" }, player: "p1", round, perk: { kind: "plantEvidence", target, room }, cost: 3 } }],
       }) as PlayerView;
     const devFlagged = (view: PlayerView) =>
-      caseData(view, new Set()).leads.some((l) => l.warnings.some((w) => w.kind === "seenElsewhere" && w.names.includes("p5")));
+      caseData(view).leads.some((l) => l.warnings.some((w) => w.kind === "seenElsewhere" && w.names.includes("p5")));
     expect(devFlagged(v)).toBe(true);
     expect(devFlagged(withPlant(2, "p5", "vault"))).toBe(true);
     expect(devFlagged(withPlant(1, "p5", "office"))).toBe(true);

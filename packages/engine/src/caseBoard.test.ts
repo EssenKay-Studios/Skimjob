@@ -1,8 +1,8 @@
 // The case board adapter over real engine views (design §15.4, §18): leads, ⚠,
-// the suspect and stable pin ids, all from viewFor() alone.
-import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerView, type SystemCommand } from "@skimjob/engine";
+// the liar score, the alibi grid, coins by round and stable pin ids, all from viewFor() alone.
+import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerView, type SystemCommand } from "./index";
 import { describe, expect, it } from "vitest";
-import { caseData } from "./caseLeads";
+import { caseData, caseText, liarOf, liarScores } from "./caseBoard";
 import { createGame } from "./deal.testkit";
 
 const config: GameConfig = {
@@ -52,7 +52,7 @@ const ROLES = ["lookout", "detective", "hacker", "mole", "fixer"];
 const view = (s: GameState) => viewFor(s, "p1");
 
 describe("the case board adapter — design §15.4", () => {
-  const data = caseData(view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 })), new Set());
+  const data = caseData(view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 })));
   const lead = (id: string) => data.leads.find((l) => l.id === id)!;
 
   it("gathers a room's facts into one lead with each trust level", () => {
@@ -101,27 +101,104 @@ describe("the case board adapter — design §15.4", () => {
       { type: "markAlibi", player: "p1", round: 1, target: "p4", mark: "liar" },
       { type: "markAlibi", player: "p1", round: 1, target: "p4", mark: null },
     );
-    const marks = caseData(view(s), new Set()).leads.flatMap((l) => l.facts.filter((f) => f.trust === "mark").map((f) => [l.id, f.text]));
+    const marks = caseData(view(s)).leads.flatMap((l) => l.facts.filter((f) => f.trust === "mark").map((f) => [l.id, f.text]));
     expect(marks).toEqual([
       ["r1.room.vault", "You trust Ben's alibi: the Vault, round 1"],
       ["r1.room.security", "Dev lied about Security, round 1"],
     ]);
     // Secret to you: nobody else's board shows them.
-    const ava = caseData(viewFor(s, "p2"), new Set()).leads.flatMap((l) => l.facts.filter((f) => f.trust === "mark"));
+    const ava = caseData(viewFor(s, "p2")).leads.flatMap((l) => l.facts.filter((f) => f.trust === "mark"));
     expect(ava).toEqual([]);
   });
 
-  it("names the most likely liar with their most recent contradiction", () => {
-    expect(data.suspect).toEqual({ player: "p5", reason: "Said Security in R1; you watched Security and didn't see Dev." });
+  it("scores the most likely liar from the ⚠, with every reason, newest first — design §15.4", () => {
+    const [top, next] = data.scores;
+    expect(top).toEqual({
+      player: "p5",
+      points: 3,
+      reasons: [
+        { round: 1, points: 1, text: "Said Security in R1; you watched Security and didn't see Dev." },
+        { round: 1, points: 1, text: "The Vault rang 2 times in R1; Ava, Dev and Ben there should ring at least 3." },
+        { round: 1, points: 1, text: "Said Security in R1; you saw Dev in the Vault." },
+      ],
+    });
+    expect(liarOf(data)?.player).toBe("p5");
+    // The runner-up: Ben, with his Not seen and Too quiet.
+    expect(next).toMatchObject({ player: "p3", points: 2 });
+    // Never you, and everyone else is listed.
+    expect(data.scores.map((x) => x.player).sort()).toEqual(["p2", "p3", "p4", "p5"]);
+  });
+
+  it("counts your marks: Liar +1 like a ⚠, Trusted −1 — design §10.3, §15.4", () => {
+    const s = run(
+      game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }),
+      { type: "markAlibi", player: "p1", round: 1, target: "p5", mark: "trusted" },
+      { type: "markAlibi", player: "p1", round: 1, target: "p3", mark: "liar" },
+      { type: "markAlibi", player: "p1", round: 1, target: "p4", mark: "trusted" },
+    );
+    const d = caseData(view(s));
+    const score = (p: string) => d.scores.find((x) => x.player === p)!;
+    expect(score("p5").points).toBe(2);
+    expect(score("p3").points).toBe(3);
+    expect(score("p3").reasons[0]).toEqual({ round: 1, points: 1, text: "R1: you marked Ben Liar." });
+    expect(score("p4")).toEqual({ player: "p4", points: -1, reasons: [{ round: 1, points: -1, text: "R1: you trust Cleo's alibi." }] });
+    expect(liarOf(d)?.player).toBe("p3");
+    // Nobody above 0: no liar.
+    expect(liarScores([], new Map([["1/p3", "trusted"]]), "p1", ["p1", "p2", "p3"], (p) => p)[0]).toMatchObject({ player: "p2", points: 0 });
+    expect(liarOf({ scores: liarScores([], new Map([["1/p3", "trusted"]]), "p1", ["p1", "p2", "p3"], (p) => p) })).toBeNull();
+  });
+
+  it("builds Who says where: every seat, every round, as the card shows them — design §15.4", () => {
+    const s = run(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }), { type: "markAlibi", player: "p1", round: 1, target: "p5", mark: "liar" });
+    const grid = caseData(view(s)).grid;
+    expect(grid.map((r) => r.player)).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+    const cell = (p: string) => grid.find((r) => r.player === p)!.cells[0]!;
+    // Your own row: the "no alibi" fact, and what you took (private to you).
+    expect(cell("p1")).toEqual({ round: 1, room: "security", kind: "fact", withYou: false, warned: false, mark: null, take: { room: "security", took: 0, duffel: 0, pocket: 0, seized: 0 } });
+    expect(cell("p2")).toEqual({ round: 1, room: "vault", kind: "fact", withYou: false, warned: true, mark: null });
+    expect(cell("p3")).toEqual({ round: 1, room: "vault", kind: "says", withYou: false, warned: true, mark: null });
+    expect(cell("p5")).toEqual({ round: 1, room: "security", kind: "says", withYou: false, warned: true, mark: "liar" });
+    // Others' rows never carry a take.
+    expect(grid.filter((r) => r.player !== "p1").every((r) => r.cells.every((c) => c.take === undefined))).toBe(true);
+    // Another seat's grid shows its own take, never yours.
+    const ava = caseData(viewFor(s, "p2")).grid;
+    expect(ava.find((r) => r.player === "p2")!.cells[0]!.take).toEqual({ room: "vault", took: 1, duffel: 1, pocket: 0, seized: 0 });
+    expect(ava.find((r) => r.player === "p1")!.cells[0]!.take).toBeUndefined();
+    expect(ava.find((r) => r.player === "p5")!.cells[0]!.mark).toBeNull();
+  });
+
+  it("rings who was with you in your own room — design §10.2", () => {
+    const d = caseData(viewFor(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }), "p2"));
+    // Ava was in the Vault with Dev; Dev says Security.
+    const withAva = d.grid.filter((r) => r.cells[0]!.withYou).map((r) => r.player);
+    expect(withAva).toEqual(["p5"]);
+  });
+
+  it("gives coins by round and the bank — design §7.4, §15.4", () => {
+    const s = game(ROLES, { room: "lobby", duffel: 1, pocket: 0 });
+    const d = caseData(view(s));
+    const resolved = view(s).ledger.flatMap(({ event: e }) => (e.type === "roundResolved" ? [e] : []));
+    expect(d.coins).toEqual(resolved.map((e) => ({ round: e.round, taken: e.taken, reached: e.taken - e.missing })));
+    expect(d.bank.now).toBe(view(s).bank);
+    expect(d.bank.start).toBe(view(s).bank + resolved.reduce((n, e) => n + e.taken, 0));
+  });
+
+  it("writes the board as text for an LLM bot, from its own view only — design §19.3", () => {
+    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
+    const text = caseText(caseData(v), v);
+    expect(text).toContain("- Dev: +3 (Said Security in R1; you watched Security and didn't see Dev.;");
+    expect(text).toContain("- You: R1 Security (took 0: 0 duffel, 0 pocket) [no alibi]");
+    expect(text).toContain("- Ben: R1 Vault [⚠]");
+    expect(text).toMatch(/- R1: \d+ taken, \d+ reached the duffel, \d+ missing/);
   });
 
   it("keeps lead and fact ids stable as the game goes on, and unique", () => {
     let s = game(ROLES, { room: "lobby", duffel: 1, pocket: 0 });
-    const before = caseData(view(s), new Set());
+    const before = caseData(view(s));
     s = run(s, { type: "advance", deadline: { kind: "result", round: 1 } });
     for (const p of ["p1", "p2", "p3", "p4", "p5"]) s = run(s, move(p, { room: "lobby", duffel: 1, pocket: 0 }));
     s = run(s, { type: "advance", deadline: { kind: "round", round: 2 } }, { type: "claimRole", player: "p2", role: "lookout" });
-    const after = caseData(view(s), new Set());
+    const after = caseData(view(s));
     const ids = (d: typeof after) => d.leads.flatMap((l) => [l.id, ...l.facts.map((f) => `${f.id}=${f.text}`)]);
     expect(ids(after)).toEqual(expect.arrayContaining(ids(before)));
     const all = after.leads.flatMap((l) => [l.id, ...l.facts.map((f) => f.id)]);
@@ -130,23 +207,13 @@ describe("the case board adapter — design §15.4", () => {
     expect(after.leads.find((l) => l.id === "r2.crew")?.warnings.map((w) => w.kind)).toEqual(["overClaimed"]);
   });
 
-  it("reads only the pinned leads for the suspect once you have 2 pins", () => {
-    const vault = lead("r1.room.vault");
-    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
-    // The Vault alone: Ben and Dev both have 2, and their latest is the same ⚠: seat order picks Ben.
-    expect(caseData(v, new Set([vault.id, vault.facts[0]!.id])).suspect).toEqual({ player: "p3", reason: "The Vault rang 2 times in R1; Ava, Dev and Ben there should ring at least 3." });
-    // Security too: Dev has 3, the latest on the Security lead.
-    expect(caseData(v, new Set(["r1.room.security", vault.facts[0]!.id])).suspect).toEqual({ player: "p5", reason: "Said Security in R1; you watched Security and didn't see Dev." });
-    const elsewhere = caseData(view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 })), new Set(["r1.haul", lead("r1.haul").facts[0]!.id]));
-    expect(elsewhere.suspect).toBeNull();
-  });
 });
 
 describe("power cuts — design §11.1, §18", () => {
   it("a lead's summary says \"Power cut in the Vault\", never a bare \"power cut\"", () => {
     const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
     const cut = { ...v, ledger: [...v.ledger, { seq: 9000, event: { type: "powerCut", visibility: { kind: "public" }, round: 1, room: "vault" } }] } as PlayerView;
-    const leads = caseData(cut, new Set()).leads;
+    const leads = caseData(cut).leads;
     expect(leads.find((l) => l.id === "r1.room.vault")?.summary).toContain("Power cut in the Vault");
     for (const l of leads) expect(`${l.title} ${l.summary ?? ""}`).not.toMatch(/(?<!a )power cut(?! in the )/i);
   });
@@ -161,7 +228,7 @@ describe("your own Plant evidence — design §12, §15.4", () => {
       ledger: [...v.ledger, { seq: 9001, event: { type: "perkSold", visibility: { kind: "public" }, round: 1, perk: "plantEvidence", cost: 3 } }],
       caseFile: [...v.caseFile, { seq: 9000, event: { type: "perkBought", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, perk: { kind: "plantEvidence", target: "p5", room: "vault" }, cost: 3 } }],
     } as PlayerView;
-    const vault = caseData(planted, new Set()).leads.find((l) => l.id === "r1.room.vault")!;
+    const vault = caseData(planted).leads.find((l) => l.id === "r1.room.vault")!;
     expect(vault.warnings.filter((w) => w.names.includes("p5"))).toEqual([]);
     // Without Dev, Ava and Ben ring at least 2 and the Vault rang 2: only Ben's Not seen is left.
     expect(vault.warnings.map((w) => [w.kind, w.names.join()])).toEqual([["notSeen", "p3"]]);
@@ -174,12 +241,12 @@ describe("leaks — design §18: the board uses only viewFor", () => {
     const a = game(ROLES, { room: "security", duffel: 0, pocket: 0, watch: "office" });
     const b = game(["lookout", "detective", "mole", "hacker", "fixer"], { room: "security", duffel: 0, pocket: 0, watch: "lobby" });
     expect(a.log).not.toEqual(b.log);
-    expect(caseData(view(a), new Set())).toEqual(caseData(view(b), new Set()));
+    expect(caseData(view(a))).toEqual(caseData(view(b)));
   });
 
   it("never reads the end-of-game reveal", () => {
     const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
     const leaky = { ...v, reveal: { log: game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }).log.map((event, seq) => ({ seq, event })) } } as unknown as PlayerView;
-    expect(caseData(leaky, new Set())).toEqual(caseData(v, new Set()));
+    expect(caseData(leaky)).toEqual(caseData(v));
   });
 });

@@ -1,5 +1,5 @@
 // The case board's ⚠ "doesn't add up" checks (design §15.4): pure functions over
-// what one player's own view shows, gathered per round by caseLeads.ts. A check
+// what one player's own view shows, gathered per round by caseBoard.ts. A check
 // is a warning, never a verdict: a sighting can be planted (Plant evidence), and
 // claims can be lies. Coins per room are not public, so the bell checks reason
 // from the rings and who was there.
@@ -8,9 +8,12 @@
 // hidden bell through the other rooms' public cooling. That hint is inherent to
 // the rule (#173), and no check reads it: a hidden bell gets no bell check.
 import { MAX_ROLE_COPIES, ROLES, type JobDef, type RoleId, type RoomId } from "@skimjob/content";
-import { ringsOf, roundJob, type EventTable, type PlayerId } from "@skimjob/engine";
 import type { Warning } from "./caseBoard";
-import { roleName, roomName, the } from "./describeEvent";
+import { roundJob } from "./deck";
+import { roleName, roomName, the } from "./describe";
+import { ringsOf } from "./job";
+import type { EventTable } from "./overrides";
+import type { PlayerId } from "./types";
 
 /** One room in one round, as your view shows it. */
 export interface RoomRound {
