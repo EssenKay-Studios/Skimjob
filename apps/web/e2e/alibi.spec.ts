@@ -37,7 +37,7 @@ test("the alibi pop-up posts an alibi, the snapshot card shows says and facts, a
   // The case board's round picker: square buttons, unplayed rounds dashed and disabled; the picked round gold, with its card.
   await openPanel(page, "Case");
   const board = page.getByRole("region", { name: "Case board" });
-  const picker = board.getByRole("group", { name: "Round" });
+  const picker = board.getByRole("group", { name: "Round", exact: true });
   const r1 = picker.getByRole("button", { name: "1 latest" }); // the latest round, picked on open (#245)
   const r12 = picker.getByRole("button", { name: "12", exact: true });
   const box = (await r1.boundingBox())!;

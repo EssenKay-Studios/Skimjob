@@ -96,6 +96,8 @@ test("crew chat reaches everyone; a DM reaches only its two players @chat", asyn
   await expect(card).toBeVisible();
   await expect(card).toContainText("Office");
   await expect(card).toContainText("Cameras can be tampered with.");
+  // design §15.2 (#378): a round has resolved, but its summary line stays out of crew chat.
+  await expect(feed(guest2)).not.toContainText(/Round \d+: \d+ taken/);
 
   // After a reload (history on reconnect): the same, and still no DM for Guest 2.
   await guest2.reload();

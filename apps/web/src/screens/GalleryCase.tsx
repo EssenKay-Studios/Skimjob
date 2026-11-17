@@ -30,9 +30,9 @@ export function CaseBoardDemo({ empty = false, seed = "g-case" }: { empty?: bool
   return <CaseBoard seed={seed} data={empty ? NO_LEADS : FIXTURE} me="p1" crew={CREW} pins={pins} honesty={HONESTY} shareable={new Set([41])} share={async () => null} />;
 }
 
-function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
+function Section({ id, title, note, span = false, children }: { id: string; title: string; note?: string; span?: boolean; children: ReactNode }) {
   return (
-    <SketchFrame as="section" seed={`g-${id}`} radius={16} shadow={0.5} className="g-section" aria-labelledby={`g-${id}`}>
+    <SketchFrame as="section" seed={`g-${id}`} radius={16} shadow={0.5} className={span ? "g-section g-section--span" : "g-section"} aria-labelledby={`g-${id}`}>
       <header className="g-section__head">
         <h3 id={`g-${id}`}>
           <Underline seed={id}>{title}</Underline>
@@ -67,7 +67,7 @@ export function CaseSections() {
           <RaccoonNarrator size={72} />
         </div>
       </Section>
-      <Section id="caseboard" title="Case board" note="#378 · §15.4 most likely liar with its reasons, player chips (tap one for their alibis and your case on them), Who says where, Pinned by player, Coins by round, Leads; the engine's board, pins kept in the page">
+      <Section id="caseboard" title="Case board" note="Issue 378 · §15.4 most likely liar with its reasons, player chips (tap one for their alibis and your case on them), Who says where, Pinned by player, Coins by round, Leads; the engine's board, pins kept in the page">
         <CaseBoardDemo />
         <Button variant="secondary" seed="g-case-sheet-open" onClick={() => setSheet(true)}>
           Open as a phone sheet
@@ -77,16 +77,16 @@ export function CaseSections() {
         </BottomSheet>
         <CaseBoardDemo empty seed="g-case-empty" />
       </Section>
-      <Section id="caseboard-wide" title="Case board, expanded" note="#378 · the laptop side panel's Expand: two columns, the grid fits and the round buttons wrap">
+      <Section id="caseboard-wide" span title="Case board, expanded" note="Issue 378 · the laptop side panel's Expand: two columns, the grid fits and the round buttons wrap">
         <PanelExpanded.Provider value>
           <CaseBoardDemo seed="g-case-wide" />
         </PanelExpanded.Provider>
       </Section>
-      <Section id="alibi-grid" title="Who says where" note="#378 · §15.4 rows of players, columns of rounds; rings, ⚠ and your marks as on the card; your own take in your row">
+      <Section id="alibi-grid" title="Who says where" note="Issue 378 · §15.4 rows of players, columns of rounds; rings, ⚠ and your marks as on the card; your own take in your row">
         <AlibiGrid rows={FIXTURE.grid} me="p1" crew={CREW} roundCap={12} latest={4} picked={round} onPick={setRound} label="Who says where" />
         <AlibiGrid rows={FIXTURE.grid.slice(1, 2)} me="p1" crew={CREW} roundCap={4} latest={4} onPick={setRound} label="Ben's alibis" bare />
       </Section>
-      <Section id="coins-by-round" title="Coins by round" note="#378 · §15.4 green reached the duffel, red never did; the honesty bar and the bank">
+      <Section id="coins-by-round" title="Coins by round" note="Issue 378 · §15.4 green reached the duffel, red never did; the honesty bar and the bank">
         <CoinsByRound coins={FIXTURE.coins} bank={FIXTURE.bank} honesty={HONESTY} latest={4} />
         <CoinsByRound coins={Array.from({ length: 12 }, (_, i) => ({ round: i + 1, taken: 4 + (i % 5) * 2, reached: 4 + (i % 3) }))} bank={{ start: 120, now: 6 }} honesty={{ reached: 60, taken: 100, line: 2 / 3 }} latest={12} />
       </Section>

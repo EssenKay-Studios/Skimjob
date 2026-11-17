@@ -8,20 +8,10 @@
   overscroll-behavior-x: contain;
   padding: 10px 2px 6px;
 }
-.ag.is-fit {
-  overflow-x: visible;
-}
 .ag__table {
   border-collapse: separate;
   border-spacing: 6px;
   margin: -6px;
-}
-.ag.is-fit .ag__table {
-  width: calc(100% + 12px);
-  table-layout: fixed;
-}
-.ag.is-fit:not(.is-bare) .ag__table thead td:first-child {
-  width: 36px;
 }
 .ag__table th {
   font: 600 13px/1.2 var(--font-ui);
@@ -36,8 +26,14 @@
   text-decoration: underline var(--gold) 3px;
   text-underline-offset: 4px;
 }
-.ag__who {
+/* The players stay in view while the rounds scroll sideways. */
+.ag__who,
+.ag__table thead td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
   width: 32px;
+  background: var(--manilla);
 }
 .ag__cell {
   position: relative;
@@ -54,9 +50,6 @@
   color: var(--ink);
   cursor: pointer;
 }
-.ag.is-fit .ag__cell {
-  width: 100%;
-}
 .ag__cell--fact {
   border-style: solid;
 }
@@ -68,7 +61,8 @@
   border: 3.5px solid var(--ink);
 }
 .ag__cell.is-latest {
-  box-shadow: 0 0 0 3px var(--gold);
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
 }
 .ag__cell.is-picked {
   outline: var(--line-bold) solid var(--clay-d);
@@ -121,6 +115,24 @@
   border: 1.4px dashed var(--ink-faint);
   border-radius: var(--radius-chip);
 }
-.ag.is-fit .ag__empty {
-  min-width: 0;
+
+/* Fitting every round is for the expanded laptop panel only (Expand exists from 1024 px). */
+@media (min-width: 1024px) {
+  .ag.is-fit {
+    overflow-x: visible;
+  }
+  .ag.is-fit .ag__table {
+    width: 100%;
+    margin: 0;
+    table-layout: fixed;
+  }
+  .ag.is-fit:not(.is-bare) .ag__table thead td:first-child {
+    width: 36px;
+  }
+  .ag.is-fit .ag__cell {
+    width: 100%;
+  }
+  .ag.is-fit .ag__empty {
+    min-width: 0;
+  }
 }

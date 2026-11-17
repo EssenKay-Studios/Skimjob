@@ -267,6 +267,10 @@ hr.dashed {
   gap: 14px;
   align-content: start;
 }
+/* A sample that needs the whole width (the case board expanded, as on a laptop). */
+.g-section--span {
+  column-span: all;
+}
 .g-section__head {
   display: grid;
   gap: 2px;

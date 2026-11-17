@@ -68,8 +68,7 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
   }, [data.leads, round]);
   const groups = useMemo(() => pinnedGroups(data.leads, pins.pins, others), [data.leads, pins.pins, others]);
   const liar = liarOf(data);
-  const uid = useId();
-  const row: RowProps = { open, onOpen: toggleOpen, pins, uid, name, others, crew, shareable, share };
+  const row: RowProps = { open, onOpen: toggleOpen, pins, name, others, crew, shareable, share };
   const avatar = (p: PlayerId, size: number, expression?: "nervous") => {
     const look = crew.get(p);
     return <CrookAvatar name={look?.name ?? p} look={look?.look ?? 0} tag={look?.tag} size={size} bot={look?.bot ?? false} {...(expression && { expression })} />;
@@ -307,8 +306,6 @@ interface RowProps {
   readonly open: ReadonlySet<string>;
   readonly onOpen: (id: string) => void;
   readonly pins: PinsChannel;
-  /** Keeps element ids unique when the board is drawn more than once. */
-  readonly uid: string;
   readonly name: (p: PlayerId) => string;
   /** Everyone but you, in seat order: who a lead can be pinned on. */
   readonly others: readonly PlayerId[];
@@ -318,9 +315,10 @@ interface RowProps {
 }
 
 /** design §15.4: one evidence row, the same in Leads and Pinned: round chip, title with its ⚠, a summary, open arrow and one pin. */
-function LeadRow({ lead, open, onOpen, pins, uid, name, others, crew, shareable, share }: RowProps & { lead: Lead }) {
+function LeadRow({ lead, open, onOpen, pins, name, others, crew, shareable, share }: RowProps & { lead: Lead }) {
   const isOpen = open.has(lead.id);
-  const panel = `${uid}-${lead.id}-facts`;
+  // A lead can show in Leads, Pinned and Your case at once, and the board twice: each row's panel gets its own id.
+  const panel = `${useId()}-facts`;
   return (
     <li className="cb__lead">
       <div className="cb__lead-head">
@@ -443,7 +441,9 @@ function PinButton({ lead, pins, name, others, crew }: { lead: Lead; pins: PinsC
         <span className="pinpop__h">Pin on</span>
         {order.map((p) => (
           <button key={p} type="button" className="pinpop__opt" aria-pressed={on === p} onClick={() => choose(p)}>
-            <Avatar name={name(p)} initials={crew.get(p)?.tag} seat={crew.get(p)?.look} size={24} />
+            <span aria-hidden="true">
+              <Avatar name={name(p)} initials={crew.get(p)?.tag} seat={crew.get(p)?.look} size={24} />
+            </span>
             {name(p)}
           </button>
         ))}

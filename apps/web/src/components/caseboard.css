@@ -104,7 +104,7 @@
   flex: none;
   scroll-snap-align: start;
 }
-/* A chip is the avatar with its initials badge (#246); ⚠ top-right, your ✗ / ✓ tally bottom-left, inside the
+/* A chip is the avatar with its initials badge (#246); ⚠ top-right, your ✗ / ✓ tally top-left (clear of the initials), inside the
    chip so the scrolling row never clips them or scrolls vertically. */
 .cb__player {
   position: relative;
@@ -144,7 +144,7 @@
 .cb__marks {
   position: absolute;
   left: 1px;
-  bottom: 1px;
+  top: 1px;
   display: flex;
   gap: 2px;
 }
@@ -194,6 +194,7 @@
 /* A tapped player: their alibis, then your case on them. */
 .cb__about {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
 }
@@ -451,6 +452,7 @@
 }
 .cb__col {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
   min-width: 0;
@@ -458,9 +460,12 @@
 .cb.is-wide {
   max-width: none;
 }
-.cb.is-wide .cb__cols {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 28px;
+/* Expand exists only from 1024 px (the laptop shell). */
+@media (min-width: 1024px) {
+  .cb.is-wide .cb__cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+  }
 }
 .cb.is-wide .cb__players {
   flex-wrap: wrap;

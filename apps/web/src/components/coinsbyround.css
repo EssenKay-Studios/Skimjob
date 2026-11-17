@@ -40,10 +40,12 @@
   max-width: 64px;
   margin-inline: auto;
 }
+/* Narrow bars (many rounds on a phone) wrap their labels instead of widening the chart. */
 .cbr__taken {
   font: 600 12px/1.2 var(--font-ui);
   color: var(--ink);
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
   margin-bottom: 2px;
 }
 .cbr__stack {
@@ -58,7 +60,8 @@
   overflow: hidden;
 }
 .cbr__bar.is-latest .cbr__stack {
-  box-shadow: 0 0 0 3px var(--gold);
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
 }
 .cbr__seg {
   display: grid;
@@ -77,6 +80,8 @@
 .cbr__label {
   position: absolute;
   top: calc(100% + 6px);
+  inset-inline: 0;
+  overflow-wrap: anywhere;
   display: grid;
   justify-items: center;
   font: 400 11.5px/1.2 var(--font-ui);
@@ -97,7 +102,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 14px;
+}
+.cbr__key > span {
+  white-space: nowrap;
 }
 .cbr__sw {
   display: inline-block;

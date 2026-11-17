@@ -85,9 +85,7 @@ function WideShell({ status, board, panels }: GameShellProps) {
                 )}
               </Button>
             ))}
-            <Button variant="secondary" seed="shell-expand" className="shell__expand" aria-pressed={expanded} aria-label={expanded ? "Back to the bank" : "Expand the side panel"} onClick={() => setExpanded(!expanded)}>
-              <Expand out={expanded} />
-            </Button>
+            <Button variant="secondary" seed="shell-expand" className="shell__expand" aria-pressed={expanded} aria-label={expanded ? "Back to the bank" : "Expand the side panel"} onClick={() => setExpanded(!expanded)} icon={<Expand out={expanded} />} />
           </div>
           <div className="shell__scroll">
             <PanelExpanded.Provider value={expanded}>{shown.node}</PanelExpanded.Provider>

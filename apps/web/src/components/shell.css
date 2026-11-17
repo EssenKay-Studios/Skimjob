@@ -209,7 +209,7 @@
   min-width: 44px;
   padding: 0;
 }
-.shell__expand svg {
+.shell__expand .btn__icon svg {
   width: 22px;
   height: 22px;
 }

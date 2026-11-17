@@ -59,8 +59,12 @@ export function CoinsByRound({ coins, bank, honesty, latest }: CoinsByRoundProps
           })}
         </ol>
         <p className="cbr__key meta">
-          <span className="cbr__sw cbr__seg--reached" aria-hidden="true" /> reached the duffel
-          <span className="cbr__sw cbr__seg--missing" aria-hidden="true" /> never reached it
+          <span>
+            <span className="cbr__sw cbr__seg--reached" aria-hidden="true" /> reached the duffel
+          </span>
+          <span>
+            <span className="cbr__sw cbr__seg--missing" aria-hidden="true" /> never reached it
+          </span>
         </p>
         <p className="meta num">
           Honesty so far {honesty.reached} of {honesty.taken} ({pct}%)
