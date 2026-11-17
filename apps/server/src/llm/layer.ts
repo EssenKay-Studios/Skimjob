@@ -9,8 +9,8 @@ import { geminiAdapter } from "./gemini";
 import { openaiAdapter } from "./openai";
 import { LlmHttpError, type Fetch, type LlmAdapter, type LlmProvider, type LlmResult } from "./types";
 
-/** decision: every bot move; talk: chat and DMs. Configured separately. */
-export type LlmRole = "decision" | "talk";
+/** decision: every bot move; talk: chat and DMs; botTalk: talk woken by another bot's line (the talk model, its cost counted apart, #354). */
+export type LlmRole = "decision" | "talk" | "botTalk";
 
 const TIMEOUT_MS = 30_000;
 const RETRY_DELAY_MS = 1_000;
@@ -50,8 +50,8 @@ export function llmLayer(deps: {
 
   return (gameId, role) => ({
     async send(request): Promise<LlmResult> {
-      const model = config[role];
-      const adapter = adapters[role];
+      const model = config[role === "botTalk" ? "talk" : role];
+      const adapter = adapters[role === "botTalk" ? "talk" : role];
       if (config.off || !model || !adapter) return { ok: false, error: "LLM off" };
       let error = "";
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -59,7 +59,7 @@ export function llmLayer(deps: {
         try {
           const reply = await adapter.complete(request, AbortSignal.timeout(timeoutMs));
           try {
-            await addCost(db, gameId, model.model, reply.usage);
+            await addCost(db, gameId, model.model, reply.usage, role);
           } catch (err) {
             console.error(`llm: cost not recorded for game ${gameId}: ${describe(err)}`);
           }

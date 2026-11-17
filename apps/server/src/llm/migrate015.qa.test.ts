@@ -14,10 +14,10 @@ it("a database already at 016 gets 015 on the next boot, and its cost row cascad
   try {
     const dir = await mkdtemp(join(tmpdir(), "skimjob-015-"));
     for (const f of await readdir(MIGRATIONS_DIR)) {
-      if (f.endsWith(".sql") && f !== "015_llm_costs.sql") await writeFile(join(dir, f), await readFile(new URL(f, MIGRATIONS_DIR), "utf8"));
+      if (f.endsWith(".sql") && f !== "015_llm_costs.sql" && f !== "021_llm_cost_split.sql") await writeFile(join(dir, f), await readFile(new URL(f, MIGRATIONS_DIR), "utf8"));
     }
     expect(await migrate(db, pathToFileURL(dir + "/"))).toContain("016_bot_seats.sql");
-    expect(await migrate(db)).toEqual(["015_llm_costs.sql"]);
+    expect(await migrate(db)).toEqual(["015_llm_costs.sql", "021_llm_cost_split.sql"]);
     expect(await migrate(db)).toEqual([]);
     const user = await insertUser(db, "Host");
     const [g] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE15') returning id", [user]);

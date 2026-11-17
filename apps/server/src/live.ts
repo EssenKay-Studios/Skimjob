@@ -210,7 +210,7 @@ export interface LiveOptions {
    */
   readonly brain?: ((gameId: string) => LlmProvider) | undefined;
   /** The LLM layer's talk provider for a game (Talking bots, #349): bots chat with it. Unset: bots stay silent. */
-  readonly talk?: ((gameId: string) => LlmProvider) | undefined;
+  readonly talk?: ((gameId: string, byBot?: boolean) => LlmProvider) | undefined;
 }
 
 /** A bot seat, or a human seat a bot stands in for; its voice is drawn from the seed, the seat and the round it took over. */
@@ -418,19 +418,23 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     return on;
   };
   /** Per game, the LLMs its bots decide (#348) and talk (#349) with: only with Talking bots on and the layer configured. Read once. */
-  const brains = new Map<string, { decision: LlmProvider | null; talk: LlmProvider | null }>();
+  const brains = new Map<string, { decision: LlmProvider | null; talk: LlmProvider | null; botTalk: LlmProvider | null }>();
   const llmsFor = async (gameId: string) => {
-    if (!options.brain && !options.talk) return { decision: null, talk: null };
+    if (!options.brain && !options.talk) return { decision: null, talk: null, botTalk: null };
     const known = brains.get(gameId);
     if (known) return known;
     const on = await talkingOn(gameId);
-    const out = { decision: on && options.brain ? options.brain(gameId) : null, talk: on && options.talk ? options.talk(gameId) : null };
+    const out = { decision: on && options.brain ? options.brain(gameId) : null, talk: on && options.talk ? options.talk(gameId) : null, botTalk: on && options.talk ? options.talk(gameId, true) : null };
     brains.set(gameId, out);
     return out;
   };
   const brainFor = async (gameId: string) => (await llmsFor(gameId)).decision;
   /** Learn the game's bots say only their scripted lines (design §14): no talk calls there. */
-  const talkFor = async (gameId: string, state: GameState) => (state.config.ruleset === "learn" ? null : (await llmsFor(gameId)).talk);
+  const talkFor = async (gameId: string, state: GameState, byBot = false) => {
+    if (state.config.ruleset === "learn") return null;
+    const llms = await llmsFor(gameId);
+    return byBot ? llms.botTalk : llms.talk;
+  };
   /** People may DM bots with Talking bots on while the game runs, except in Learn the game (7/10, #351; design §15.2). */
   const botsRead = async (gameId: string, state: GameState) => !isOver(state.phase) && state.config.ruleset !== "learn" && (await talkingOn(gameId));
 
@@ -664,7 +668,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   /** Per game and bot, the planning round or meeting it was last woken for. */
   const lastMoment = new Map<string, string>();
   /** Per game and bot, its talk call in flight; `again` when something new came in meanwhile. */
-  const talkJobs = new Map<string, { again: boolean }>();
+  const talkJobs = new Map<string, { again: boolean; byBot: boolean }>();
   const voiceOf = (state: GameState, seat: BotSeat) => {
     const id = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice;
     return VOICES.find((v) => v.id === id)!;
@@ -682,10 +686,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    * and posts what it chose to say, if anything: in the crew chat or a DM to a
    * person. `dm`: it answers that person's DM thread. design §15.2, §19.3
    */
-  const speak = async (gameId: string, seat: BotSeat, dm: PlayerId | null) => {
+  const speak = async (gameId: string, seat: BotSeat, dm: PlayerId | null, byBot: boolean) => {
     const state = await store.load(gameId);
     if (!state || isOver(state.phase)) return;
-    const llm = await talkFor(gameId, state);
+    const llm = await talkFor(gameId, state, byBot);
     if (!llm) return;
     const personality = PERSONALITIES[seat.personality];
     const view = viewFor(state, seat.player);
@@ -701,20 +705,21 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     if (posted) await hearChat(gameId, posted, true);
   };
   /** Wakes a bot to talk (in the crew chat, or in `dm`'s thread): one call at a time per bot and thread; anything new meanwhile gets one more call after it. */
-  const wake = (gameId: string, seat: BotSeat, dm: PlayerId | null = null) => {
+  const wake = (gameId: string, seat: BotSeat, dm: PlayerId | null = null, byBot = false) => {
     const key = `${gameId}\0${seat.player}\0${dm ?? ""}`;
     const busy = talkJobs.get(key);
     if (busy) {
       busy.again = true;
+      busy.byBot = byBot; // ponytail: one call serves everything that came in meanwhile; it counts as bot-woken when the last wake was.
       return;
     }
-    const entry = { again: true };
+    const entry = { again: true, byBot };
     talkJobs.set(key, entry);
     track(
       (async () => {
         while (entry.again) {
           entry.again = false;
-          await speak(gameId, seat, dm);
+          await speak(gameId, seat, dm, entry.byBot);
         }
       })()
         .catch((err: unknown) => app.log.error({ err, gameId, player: seat.player }, "bot talk failed"))
@@ -760,7 +765,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       }
       offTopicRun.delete(key);
     }
-    for (const seat of others) wake(gameId, seat, dm);
+    for (const seat of others) wake(gameId, seat, dm, byBot);
     await decideAgain(gameId, heard);
   };
   /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
