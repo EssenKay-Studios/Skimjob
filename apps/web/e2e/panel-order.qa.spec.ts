@@ -40,7 +40,7 @@ async function shot(page: Page, name: string) {
 const side = (page: Page) => page.getByRole("group", { name: "Side panel" }).getByRole("button");
 
 async function opensOnCase(page: Page) {
-  await expect(side(page)).toHaveText([/^Case/, /^Chat/, /^Crew/]);
+  await expect(side(page)).toHaveText([/^Case/, /^Chat/, /^Crew/, ""]); // then Expand (#378)
   await expect(side(page).first()).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".shell__left [aria-pressed=true]")).toHaveCount(1);
   await expect(page.locator(".shell__right h2").first()).toHaveText("This round");

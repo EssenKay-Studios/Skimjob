@@ -364,7 +364,7 @@ function LeadRow({ lead, open, onOpen, pins, name, others, crew, shareable, shar
 }
 
 const FACT_ICON: Readonly<Record<Fact["trust"], { icon: () => ReactNode; label: string }>> = {
-  seen: { icon: Eye, label: "You saw" },
+  seen: { icon: Eye, label: "Seen by you" },
   said: { icon: Bubble, label: "Said" },
   fact: { icon: Tick, label: "Fact" },
   mark: { icon: () => <Pin on />, label: "Your mark" },
@@ -375,10 +375,13 @@ function FactRow({ fact, canShare, share }: { fact: Fact; canShare: boolean; sha
   const { icon: Icon, label } = FACT_ICON[fact.trust];
   return (
     <li className={`cb__fact cb__fact--${fact.trust}`}>
-      <span className="cb__ficon" role="img" aria-label={label}>
+      <span className="cb__ficon" aria-hidden="true">
         <Icon />
       </span>
-      <p>{fact.text}</p>
+      <p>
+        <span className="visually-hidden">{label} </span>
+        {fact.text}
+      </p>
       {canShare && (
         <button
           type="button"

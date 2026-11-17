@@ -60,9 +60,9 @@ for (const viewport of VIEWPORTS) {
     await leads.locator(".cb__lead-btn", { hasText: "Office" }).click();
     // Opened: the yellow "doesn't add up" note, then a plain list with an icon per line; Share on the "you saw" line.
     await expect(leads.locator(".cb__note")).toHaveText("Said Security in R4; you saw Ben in the Office.");
-    await expect(leads.getByRole("img", { name: "You saw" })).toHaveCount(1);
-    await expect(leads.getByRole("img", { name: "Said" })).toHaveCount(1);
-    await expect(leads.getByRole("img", { name: "Fact" })).toHaveCount(1);
+    await expect(leads.locator(".cb__fact--seen")).toHaveCount(1);
+    await expect(leads.locator(".cb__fact--said")).toHaveCount(1);
+    await expect(leads.locator(".cb__fact--fact")).toHaveCount(1);
     await expect(leads.getByRole("button", { name: "Share" })).toHaveCount(1);
 
     // Pinned, grouped by player: the demo starts with two on Ben and one on nobody yet.
