@@ -520,8 +520,6 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const key = `${gameId}\0${seat.player}`;
     const lastCall = budget < BRAIN_MS;
     holding.delete(key);
-    // A newer thought on this seat supersedes the old one and stops its provider call.
-    thinkingStop.get(key)?.abort();
     const stop = new AbortController();
     thinkingStop.set(key, stop);
     const job = (async () => {
@@ -604,7 +602,9 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         seen.set(seat.player, hash);
         // A thought still in flight was for an older view: drop it, so a new window's
         // shorter deadline gets a fresh decision with its own budget.
+        // Its provider call stops too, whether or not the new view gets a thought of its own (design §19.4).
         thinking.delete(`${gameId}\0${seat.player}`);
+        thinkingStop.get(`${gameId}\0${seat.player}`)?.abort();
         const choices = brain ? choicesFor(state, seat.player) : [];
         if (brain && choices.length > 0) {
           thoughts.push({ seat, view, choices, hash });
@@ -868,6 +868,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       brains.delete(gameId);
       talking.delete(gameId);
       for (const m of [offTopicRun, lastMoment, holding, linesIn]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+      // Thoughts still in flight are discarded by the lock: stop their provider calls (design §19.4).
+      for (const [k, stop] of thinkingStop) if (k.startsWith(`${gameId}\0`)) { stop.abort(); thinkingStop.delete(k); }
     } else await wakeForMoment(gameId, settled);
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
