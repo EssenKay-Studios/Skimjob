@@ -6,20 +6,20 @@
 // At the reveal (design §18) the same card is told true: each alibi stamped TRUE or LIE, and
 // each liar drawn again, in a red ring under "really:", in the room they were really in.
 import type { RoomId } from "@skimjob/content";
-import type { AlibiMark, PlayerId } from "@skimjob/engine";
+import type { AlibiMark, GridCell, PlayerId } from "@skimjob/engine";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { RoomIcon } from "../art/RoomIcon";
 import { ROOM_WALL } from "../art/rooms";
 import type { BankRoomId } from "../art/bankLayout";
 import type { SeatLook } from "../game/board";
-import { cardName } from "../game/describeEvent";
+import { cardName, roomName as roomNameOf, the } from "@skimjob/engine";
 import type { Snapshot, SnapshotCrook, SnapshotRoom } from "../game/snapshot";
 import { useMedia } from "../game/useMedia";
 import { Avatar } from "./Avatar";
 import { AlarmBell } from "./Bell";
 import { SHELL_WIDE_QUERY } from "./GameShell";
 import { InfoTip } from "./InfoTip";
-import { Close, Tick } from "./icons";
+import { Close, Coin, Lock, Tick, Warn } from "./icons";
 import { BagArt } from "./CoinBags";
 import { SketchFrame } from "./SketchFrame";
 import "./alibi.css";
@@ -39,30 +39,46 @@ export interface SnapshotCardProps {
   readonly title?: string | undefined;
   /** The reveal (design §18): where everyone really was. Stamps each alibi TRUE or LIE. */
   readonly truth?: ReadonlyMap<PlayerId, RoomId>;
+  /** This round's row of the case board's grid per player (engine `caseData`): who was with you, the ⚠ and your own take. */
+  readonly cells?: ReadonlyMap<PlayerId, GridCell>;
 }
 
 const MARK_WORD: Record<AlibiMark, string> = { trusted: "Trusted", liar: "Liar" };
 
-export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Round ${snap.round}, as told`, truth }: SnapshotCardProps) {
+export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Round ${snap.round}, as told`, truth, cells }: SnapshotCardProps) {
   const size = useMedia(SHELL_WIDE_QUERY) ? 24 : 22;
   const headId = useId(); // the Case board and This round can show the same round at once
   const [open, setOpen] = useState<{ target: PlayerId; anchor: HTMLElement } | null>(null);
   const name = (p: PlayerId) => crew.get(p)?.name ?? p;
   const said = new Map(snap.floors.flat().flatMap((r) => r.crooks.flatMap((c) => (c.kind === "says" ? [[c.player, r.id] as const] : []))));
+  // design §10.2: your own take this round, private to you.
+  const mine = truth ? undefined : cells?.get(me)?.take;
+  /** design §10.3: you saw them in your room but their alibi says elsewhere. Nothing is marked until you tap. */
+  const hintFor = (p: PlayerId): string | undefined => {
+    const at = mine && mine !== "satOut" ? mine.room : null;
+    return at !== null && cells?.get(p)?.withYou && said.has(p) && said.get(p) !== at ? `You saw ${name(p)} in ${the(at)}.` : undefined;
+  };
   const lied = (p: PlayerId) => truth !== undefined && truth.has(p) && truth.get(p) !== said.get(p);
   const crook = (c: SnapshotCrook, room: string) => {
     const look = crew.get(c.player);
     const mark = truth ? undefined : marks.get(`${snap.round}/${c.player}`);
     const stamp = truth && c.kind === "says" ? (lied(c.player) ? "LIE" : "TRUE") : null;
-    const what = `${c.player === me ? "You" : name(c.player)} ${c.kind === "says" ? `say${c.player === me ? "" : "s"} the ${room}` : `gave no alibi: in the ${room}`}${mark ? `, marked ${MARK_WORD[mark]}` : ""}${stamp ? `: ${stamp}` : ""}`;
+    // design §10.2: from your own sighting (private to you) and the board's ⚠ checks; never at the reveal.
+    const cell = truth ? undefined : cells?.get(c.player);
+    const what = `${c.player === me ? "You" : name(c.player)} ${c.kind === "says" ? `say${c.player === me ? "" : "s"} the ${room}` : `gave no alibi: in the ${room}`}${cell?.withYou ? ", was with you" : ""}${cell?.warned ? ", doesn't add up" : ""}${mark ? `, marked ${MARK_WORD[mark]}` : ""}${stamp ? `: ${stamp}` : ""}`;
     const face = (
       <>
         <Avatar name={name(c.player)} initials={look?.tag} seat={look?.look} size={size} title={what} />
+        {cell?.warned && (
+          <span className="snap__warn" aria-hidden="true">
+            !
+          </span>
+        )}
         {mark && <span className={`snap__badge snap__badge--${mark}`} aria-hidden="true">{mark === "trusted" ? <Tick /> : <Close />}</span>}
         {stamp && <span className={`snap__stamp snap__stamp--${stamp.toLowerCase()}`}>{stamp}</span>}
       </>
     );
-    const cls = `snap__crook snap__crook--${c.kind}`;
+    const cls = `snap__crook snap__crook--${c.kind}${cell?.withYou ? " is-with" : ""}`;
     return (
       <li key={c.player}>
         {c.player === me || !onMark ? (
@@ -123,17 +139,54 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
           ))}
         </div>
       ))}
+      <p className="snap__coins">
+        <span className="snap__coin" aria-hidden="true">
+          <Coin />
+        </span>
+        <span>
+          <b className="num">
+            {snap.taken} {snap.taken === 1 ? "coin" : "coins"}
+          </b>{" "}
+          taken from the bank
+        </span>
+      </p>
       <p className="snap__duffel">
         <BagArt bag="duffel" />
         <span>
-          <b className="num">
+          <span className="num">{snap.taken - snap.missing}</span> reached the duffel ·{" "}
+          <b className="num snap__lost">
             {snap.missing} {snap.missing === 1 ? "coin" : "coins"}
           </b>{" "}
-          never reached the duffel
+          never did
         </span>
       </p>
+      {mine && (
+        <p className="snap__mine">
+          <span className="snap__coin" aria-hidden="true">
+            <Lock />
+          </span>
+          <span>
+            <b>You:</b>{" "}
+            {mine === "satOut" ? (
+              "sat out"
+            ) : (
+              <>
+                {roomNameOf(mine.room)} · took <b className="num">{mine.took}</b> ·{" "}
+                {mine.seized > 0 ? (
+                  "seized in the raid"
+                ) : (
+                  <>
+                    <b className="num">{mine.duffel}</b> to the duffel, <b className="num">{mine.pocket}</b> in your pocket
+                  </>
+                )}
+              </>
+            )}
+          </span>
+        </p>
+      )}
       {open && (
         <MarkPopover
+          hint={hintFor(open.target)}
           name={name(open.target)}
           mark={marks.get(`${snap.round}/${open.target}`) ?? null}
           anchor={open.anchor}
@@ -155,7 +208,22 @@ const MARGIN = 8;
  * states it isn't in (unmarked: Trusted, Liar; Trusted: Clear, Liar; Liar: Trusted, Clear).
  * A native popover: a tap elsewhere or Esc closes it with no change.
  */
-export function MarkPopover({ name, mark, anchor, onPick, onClose }: { name: string; mark: AlibiMark | null; anchor: HTMLElement | null; onPick: (mark: AlibiMark | null) => void; onClose: () => void }) {
+export function MarkPopover({
+  name,
+  mark,
+  anchor,
+  onPick,
+  onClose,
+  hint,
+}: {
+  name: string;
+  mark: AlibiMark | null;
+  anchor: HTMLElement | null;
+  onPick: (mark: AlibiMark | null) => void;
+  onClose: () => void;
+  /** design §10.3: one line when you saw them in your room but their alibi says elsewhere. */
+  hint?: string | undefined;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -179,16 +247,22 @@ export function MarkPopover({ name, mark, anchor, onPick, onClose }: { name: str
           </button>
         ))}
       </span>
+      {hint && (
+        <span className="markpop__hint">
+          {hint} <b>Liar?</b>
+        </span>
+      )}
     </div>
   );
 }
 
-/** design §10: "How to read the card", closed by default. One 12 px size, every icon 16 px. */
+/** design §10.2: "How to read the card", closed by default. */
 export function CardKey({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  const body = `${useId()}-key`;
   return (
     <div className="cardkey">
-      <button type="button" className="cardkey__btn" aria-expanded={open} aria-controls="cardkey-body" onClick={() => setOpen(!open)}>
+      <button type="button" className="cardkey__btn" aria-expanded={open} aria-controls={body} onClick={() => setOpen(!open)}>
         How to read the card
         <svg className="cardkey__chev" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3.5 6l4.6 4.4L12.6 6" />
@@ -196,7 +270,7 @@ export function CardKey({ defaultOpen = false }: { defaultOpen?: boolean }) {
       </button>
       <InfoTip info={{ kind: "tip", id: "cardKey" }} />
       {open && (
-        <div id="cardkey-body" className="cardkey__body">
+        <div id={body} className="cardkey__body">
           <ul className="cardkey__rows">
             <li>
               <span className="cardkey__ring cardkey__ring--says" aria-hidden="true" /> says
@@ -205,16 +279,23 @@ export function CardKey({ defaultOpen = false }: { defaultOpen?: boolean }) {
               <span className="cardkey__ring cardkey__ring--fact" aria-hidden="true" /> no alibi
             </li>
             <li>
-              <span className="cardkey__mark snap__badge--trusted" aria-hidden="true">
-                <Tick />
+              <span className="cardkey__ring cardkey__ring--with" aria-hidden="true" /> was with you
+            </li>
+            <li>
+              <span className="cardkey__mark cardkey__warn" aria-hidden="true">
+                <Warn />
               </span>{" "}
-              you trust them
+              doesn't add up
             </li>
             <li>
               <span className="cardkey__mark snap__badge--liar" aria-hidden="true">
                 <Close />
               </span>{" "}
-              you think they lied
+              your mark (or{" "}
+              <span className="cardkey__mark cardkey__inline snap__badge--trusted" aria-hidden="true">
+                <Tick />
+              </span>
+              <span className="visually-hidden">a tick</span>)
               <InfoTip info={{ kind: "tip", id: "trustMarks" }} />
             </li>
           </ul>

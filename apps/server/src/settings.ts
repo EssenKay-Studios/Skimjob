@@ -128,11 +128,10 @@ export function parseNickname(input: unknown): string | null {
   return r.ok ? r.name : null;
 }
 
-/** Private notes (design §15.3): characters per note. */
-export const BOARD_NOTE_MAX_CHARS = 280;
-/** Private note writes per window per seat, and "last seen" marks (a page sends at most one a second or so). */
-export const BOARD_RATE = { writes: 20, windowMs: 10_000 } as const;
-/** Case board pins per seat, and what a pin id looks like (lead and fact ids from the web adapter). */
+/** Pin list writes per window per seat (design §15.4). */
+export const PIN_RATE = { writes: 20, windowMs: 10_000 } as const;
+/** Case board pins per seat, and what a pin id looks like: a lead id, or `leadId:playerId` (design §15.4). */
 export const PINS_MAX = 100;
 export const PIN_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,80}$/;
+/** "Last seen" marks per window per seat (a page sends at most one a second or so). */
 export const SEEN_RATE = { writes: 60, windowMs: 10_000 } as const;

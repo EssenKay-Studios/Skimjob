@@ -16,7 +16,7 @@ export interface Personality {
   readonly lieOnlyWhenAlone: boolean;
   /** Chance of keeping honesty above the line (pocketing less when it's close). design §7.5, §8.1 */
   readonly teamSpirit: number;
-  /** Shake down the most suspicious player once their score reaches this. Lower is more suspicious. design §17.3 "Suspicion" */
+  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §17.3 "Suspicion" */
   readonly voteAt: number;
   /** Spend one of the crew's emergency meetings once someone's score reaches this; null never does. design §9.3 */
   readonly emergencyAt: number | null;
@@ -66,15 +66,15 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0,
     lieOnlyWhenAlone: true,
     teamSpirit: 1,
-    voteAt: 2,
+    voteAt: 1,
     emergencyAt: null,
     shop: 0.1,
     bailAt: 1,
     watch: 0.15,
     caution: 0.6,
     noise: 0.02,
-    misread: 1,
-    hunch: 7,
+    misread: 0.5,
+    hunch: 3,
   },
   // Pockets a fair share, and covers it with a false alibi when nobody saw it.
   opportunist: {
@@ -84,15 +84,15 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.9,
     lieOnlyWhenAlone: true,
     teamSpirit: 0.7,
-    voteAt: 2,
+    voteAt: 1,
     emergencyAt: null,
     shop: 0.25,
     bailAt: 2,
     watch: 0.1,
     caution: 0.5,
     noise: 0.02,
-    misread: 1,
-    hunch: 7,
+    misread: 0.5,
+    hunch: 3,
   },
   // Pockets often and big, lies often, rarely votes: stress-tests the bells and the honesty line.
   greedy: {
@@ -102,15 +102,15 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.7,
     lieOnlyWhenAlone: false,
     teamSpirit: 0.2,
-    voteAt: 4,
+    voteAt: 2,
     emergencyAt: null,
     shop: 0.35,
     bailAt: 1,
     watch: 0.05,
     caution: 0.2,
     noise: 0.02,
-    misread: 1,
-    hunch: 7,
+    misread: 0.5,
+    hunch: 3,
   },
   // Hands in nearly everything, lays low on the Rooftop and checks Security often; quick to suspect.
   cautious: {
@@ -120,15 +120,15 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.2,
     lieOnlyWhenAlone: true,
     teamSpirit: 1,
-    voteAt: 1.5,
-    emergencyAt: 7,
+    voteAt: 1,
+    emergencyAt: 3,
     shop: 0.2,
     bailAt: 1,
     watch: 0.35,
     caution: 0.9,
     noise: 0.02,
-    misread: 1,
-    hunch: 7,
+    misread: 0.5,
+    hunch: 3,
   },
   // Every decision uniformly at random: the baseline for comparison.
   random: {

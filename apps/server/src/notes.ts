@@ -6,50 +6,31 @@
 //   moves it forward as the player looks. It only ever moves forward, and never
 //   past the seat's own view (a view's seq counts only what that player can
 //   see, so it says nothing about others' hidden events).
-// - The private board (design §15.3): the seat's own note on each other
-//   player. Only the seat that wrote it can read it; it is never sent over the
-//   live channel, never in the engine log and never in the end-of-game reveal.
+// - The case board's pins (design §15.3, §15.4): the seat's own, each a lead,
+//   on a player or on nobody yet. Only that seat can read them; never sent over
+//   the live channel, never in the engine log and never in the end-of-game reveal.
 //
 // Routes (signed in, seated in a started game, else 401 / 404):
-//   GET   /games/:id/notes        → { lastSeen, board }
+//   GET   /games/:id/notes        → { lastSeen, pins }
 //   PATCH /games/:id/notes/seen   { seq } → { lastSeen }
-//   PATCH /games/:id/notes/board  { subject, note } → { board }
-//   PUT   /games/:id/notes/pins   { pins } → { pins }   (case board pins, design §15.4: lead and fact ids)
+//   PUT   /games/:id/notes/pins   { pins } → { pins }   (design §15.4: `leadId`, or `leadId:playerId` for a pin on a player)
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { viewFor, type GameState, type PlayerId } from "@skimjob/engine";
 import type { Sessions } from "./auth";
-import { checkChatText } from "./chat";
 import type { Db } from "./db";
 import { HttpError, playerIdOf } from "./lobby";
 import type { Clock } from "./clock";
-import { BOARD_NOTE_MAX_CHARS, BOARD_RATE, PIN_ID_PATTERN, PINS_MAX, SEEN_RATE } from "./settings";
+import { PIN_ID_PATTERN, PIN_RATE, PINS_MAX, SEEN_RATE } from "./settings";
 import type { GameStore } from "./store";
-
-/** The seat's note on each other player it wrote one on. */
-export type Board = Readonly<Record<PlayerId, string>>;
 
 export interface SeatNotes {
   /** The highest view seq this seat has seen; -1 if it never opened the game. */
   readonly lastSeen: number;
-  readonly board: Board;
-  /** Ids of the leads and facts this seat pinned (design §15.4). */
+  /** This seat's pins (design §15.4): a lead id, or `leadId:playerId` for a lead pinned on a player. */
   readonly pins: readonly string[];
 }
 
 type Result<T> = { ok: true; value: T } | { ok: false; reason: string };
-
-/** A note edit from the client, or why not. design §15.3 */
-function parseBoardEdit(body: unknown, state: GameState, owner: PlayerId): Result<{ subject: PlayerId; note: string }> {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return { ok: false, reason: "expected { subject, note }" };
-  const raw = body as Record<string, unknown>;
-  for (const k of Object.keys(raw)) if (k !== "subject" && k !== "note") return { ok: false, reason: `unknown field ${JSON.stringify(k)}` };
-  const { subject } = raw;
-  if (typeof subject !== "string" || !state.config.players.some((p) => p.id === subject)) return { ok: false, reason: "subject must be a player in this game" };
-  if (subject === owner) return { ok: false, reason: "you can't write a note on yourself" };
-  const note = checkNote(raw.note);
-  if (!note.ok) return note;
-  return { ok: true, value: { subject, note: note.value } };
-}
 
 /** A pin list from the client: at most PINS_MAX distinct ids, each PIN_ID_PATTERN. design §15.4 */
 function parsePins(body: unknown): Result<string[]> {
@@ -60,16 +41,6 @@ function parsePins(body: unknown): Result<string[]> {
   if (!pins.every((p): p is string => typeof p === "string" && PIN_ID_PATTERN.test(p))) return { ok: false, reason: "pins must be lead or fact ids" };
   if (new Set(pins).size !== pins.length) return { ok: false, reason: "pins must be distinct" };
   return { ok: true, value: pins };
-}
-
-/** A note: may be empty; otherwise the chat's text rules, at most BOARD_NOTE_MAX_CHARS. */
-function checkNote(input: unknown): Result<string> {
-  if (typeof input !== "string") return { ok: false, reason: "note must be a string" };
-  if (input.trim() === "") return { ok: true, value: "" };
-  const text = checkChatText(input);
-  if (!text.ok) return { ok: false, reason: text.reason.replace(/^message/, "note").replace(/messages are/, "notes are") };
-  if ([...text.value].length > BOARD_NOTE_MAX_CHARS) return { ok: false, reason: `notes are at most ${BOARD_NOTE_MAX_CHARS} characters` };
-  return text;
 }
 
 /** The highest seq in `player`'s view (-1 for an empty one). The ledger and case file share one gap-free seq. */
@@ -102,9 +73,8 @@ function rateLimiter(clock: Clock, limit: { readonly writes: number; readonly wi
 }
 
 export function notesRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Sessions, clock: Clock): void {
-  const boardRate = rateLimiter(clock, BOARD_RATE);
   const seenRate = rateLimiter(clock, SEEN_RATE);
-  const pinRate = rateLimiter(clock, BOARD_RATE);
+  const pinRate = rateLimiter(clock, PIN_RATE);
   /** The caller's seat in a started game, and its state; 401 / 404 otherwise. */
   const seat = async (req: FastifyRequest<{ Params: { id: string } }>): Promise<{ gameId: string; player: PlayerId; state: GameState }> => {
     const user = await s.user(req);
@@ -116,10 +86,6 @@ export function notesRoutes(app: FastifyInstance, db: Db, store: GameStore, s: S
     return { gameId, player, state };
   };
 
-  const boardOf = async (gameId: string, player: PlayerId): Promise<Board> => {
-    const rows = await db.query<{ subject: string; note: string }>("select subject, note from suspicion_marks where game_id = $1 and player_id = $2 order by subject", [gameId, player]);
-    return Object.fromEntries(rows.map((r) => [r.subject, r.note]));
-  };
   const lastSeenOf = async (gameId: string, player: PlayerId): Promise<number> => {
     const [row] = await db.query<{ last_seen_seq: number }>("select last_seen_seq from seats where game_id = $1 and player_id = $2", [gameId, player]);
     return row?.last_seen_seq ?? -1;
@@ -132,7 +98,7 @@ export function notesRoutes(app: FastifyInstance, db: Db, store: GameStore, s: S
 
   app.get<{ Params: { id: string } }>("/games/:id/notes", async (req): Promise<SeatNotes> => {
     const { gameId, player } = await seat(req);
-    return { lastSeen: await lastSeenOf(gameId, player), board: await boardOf(gameId, player), pins: await pinsOf(gameId, player) };
+    return { lastSeen: await lastSeenOf(gameId, player), pins: await pinsOf(gameId, player) };
   });
 
   app.put<{ Params: { id: string } }>("/games/:id/notes/pins", async (req) => {
@@ -156,23 +122,5 @@ export function notesRoutes(app: FastifyInstance, db: Db, store: GameStore, s: S
       [gameId, player, capped],
     );
     return { lastSeen: row?.last_seen_seq ?? capped };
-  });
-
-  app.patch<{ Params: { id: string } }>("/games/:id/notes/board", async (req) => {
-    const { gameId, player, state } = await seat(req);
-    if (!boardRate.allow(`${gameId}\0${player}`)) throw new HttpError(429, "slow down: too many changes to your board");
-    const edit = parseBoardEdit(req.body, state, player);
-    if (!edit.ok) throw new HttpError(400, edit.reason);
-    const { subject, note } = edit.value;
-    if (note === "") {
-      await db.query("delete from suspicion_marks where game_id = $1 and player_id = $2 and subject = $3", [gameId, player, subject]);
-    } else {
-      await db.query(
-        `insert into suspicion_marks (game_id, player_id, subject, note) values ($1, $2, $3, $4)
-         on conflict (game_id, player_id, subject) do update set note = excluded.note, updated_at = now()`,
-        [gameId, player, subject, note],
-      );
-    }
-    return { board: await boardOf(gameId, player) };
   });
 }

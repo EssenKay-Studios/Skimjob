@@ -1,6 +1,7 @@
 // Pure helpers behind the game screen: what the HUD, seats, move panel and alibi
 // pop-up show, read only from the player's own view (and the public timers).
 // docs/m2-plan.md M2-6; design §5, §5.4, §6, §11.5, §13
+import { MEETING_TITLE } from "@skimjob/engine";
 import type { JobDef, RoomId, RulesetDef } from "@skimjob/content";
 import {
   eventsFor,
@@ -12,7 +13,6 @@ import {
   type PlayerId,
   type PlayerView,
 } from "@skimjob/engine";
-import { MEETING_TITLE } from "./meeting";
 
 /** A deadline as the live channel sends it (apps/server scheduler.ts `Timer`). */
 export interface Timer {

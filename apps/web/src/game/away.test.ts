@@ -5,7 +5,7 @@ import { eventsSince, handleCommand, viewFor, type GameConfig, type GameState, t
 import { createGame } from "./deal.testkit";
 import { describe, expect, it } from "vitest";
 import { nextUp, recap, recapItems, RECAP_MAX_LINES, topSeq } from "./away";
-import { describeEvent } from "./describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { namesOf } from "./hud";
 import { BANK_JOB } from "@skimjob/content";
 

@@ -36,7 +36,7 @@ const voted = (s: GameState) => run(s, shake("p1", "p2"), shake("p3", "p2"), sha
 const closed = (s: GameState) => run(voted(s), { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } });
 
 const send = async () => ({ ok: true as const });
-const pins: PinsChannel = { pins: new Set(), ready: true, error: null, toggle: () => {} };
+const pins: PinsChannel = { pins: [], ready: true, error: null, set: () => {} };
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
 const nowOf = (v: PlayerView) => html(createElement(MeetingNow, { view: v, timers: [], offset: 0, send, vote: { open: true, show: () => {}, hide: () => {} } }));
 const resultOf = (v: PlayerView) => html(createElement(ResultDialog, { view: v, pins, dismissed: null, onDismiss: () => {} }));

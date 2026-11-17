@@ -5,9 +5,8 @@ import { describe, expect, it } from "vitest";
 import { viewFor, type GameState, type PlayerView } from "@skimjob/engine";
 import { botRandom, createBot } from "./bot";
 import { PERSONALITIES, type Personality } from "./personalities";
-import { SUSPICION_WEIGHTS } from "./suspicion";
 import { closeResult, game, round } from "./testkit";
-import { opinionOf, whisperFor, whisperText, type Heard, type Whisper } from "./whisper";
+import { opinionOf, WHISPER_WEIGHTS, whisperFor, whisperText, type Heard, type Whisper } from "./whisper";
 
 const ALL = Object.values(PERSONALITIES) as Personality[];
 const LIAR: Personality = { ...PERSONALITIES.greedy, lie: 1, teamSpirit: 0 };
@@ -97,7 +96,7 @@ describe("whispers that don't apply change nothing (design §19.3)", () => {
   it("a caught lie counts in full however little the receiver trusts anyone", () => {
     // Carl was in the Vault with everyone in round 2: "Dee was in the Office" is a lie he can catch.
     const lie: Heard = { from: "ana", whisper: { kind: "seen", round: 3, player: "dee", room: "office" } };
-    for (const p of ALL) expect(opinionOf(view, p, [lie]).suspicion.get("ana")).toBe(SUSPICION_WEIGHTS.lie);
+    for (const p of ALL) expect(opinionOf(view, p, [lie]).suspicion.get("ana")).toBe(WHISPER_WEIGHTS.lie);
   });
 
   it("warnings from several senders add up", () => {

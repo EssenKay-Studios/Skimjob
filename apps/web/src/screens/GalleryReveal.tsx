@@ -63,6 +63,7 @@ const snapCard = (round: number, missing: number, at: Partial<Record<RoomId, { b
     })),
   ),
   card: null,
+  taken: missing + 6,
   missing,
 });
 const CARDS = new Map([

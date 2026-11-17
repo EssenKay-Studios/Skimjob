@@ -1,46 +1,33 @@
 // /dev/gallery sections: the "While you were away" recap with its raccoon
-// narrator, and the case board with the Players strip's private note
-// (design §15.3, §15.4), on a small hand-made view (no server).
+// narrator, and the case board (design §15.3, §15.4): the board, expanded as on
+// a laptop, Who says where and Coins by round, on the mockups' hand-made board (no server).
 import { useState, type ReactNode } from "react";
 import { RaccoonNarrator } from "../art/Raccoon";
+import { AlibiGrid } from "../components/AlibiGrid";
 import { AwayRecap } from "../components/AwayRecap";
 import { Button } from "../components/Button";
 import { BottomSheet } from "../components/BottomSheet";
-import { CaseBoard, kindStyle, LeadBlob } from "../components/CaseBoard";
-import { SeatNote } from "../components/SeatNote";
+import { CaseBoard, kindStyle } from "../components/CaseBoard";
+import { CoinsByRound } from "../components/CoinsByRound";
+import { PanelExpanded } from "../components/GameShell";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
-import { LEAD_KIND_NAMES, togglePin, type LeadKind } from "../game/caseBoard";
+import type { SeatLook } from "../game/board";
+import { LEAD_KIND_NAMES, NO_LEADS, setPin } from "../game/caseBoard";
 import { FIXTURE } from "../game/caseBoard.fixture";
-import { NO_LEADS } from "../game/caseBoard";
-import type { Board, BoardChannel, PinsChannel } from "../game/notes";
+import type { PinsChannel } from "../game/notes";
+import type { LeadKind } from "@skimjob/engine";
 
-const people = [
-  { id: "p2", name: "Ben", look: 1, isBot: false },
-  { id: "p3", name: "Cy", look: 2, isBot: false },
-  { id: "p4", name: "DotB", look: 3, isBot: true },
-];
+const CREW: ReadonlyMap<string, SeatLook> = new Map(
+  ["Ana", "Ben", "Cy", "Dot", "EvB", "Fin"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: name.endsWith("B"), tag: name.slice(0, 2) }]),
+);
+const HONESTY = { reached: 30, taken: 36, line: 2 / 3 };
 
-/** Notes kept in the page (no server); an empty note clears it, as on the server. */
-function useDemoBoard(): BoardChannel {
-  const [board, setBoard] = useState<Board>({ p2: "Said Lobby, but I saw them in the Vault." });
-  const save = async (subject: string, note: string) => {
-    setBoard((b) => {
-      const next = { ...b };
-      if (note === "") delete next[subject];
-      else next[subject] = note;
-      return next;
-    });
-    return null;
-  };
-  return { board, error: null, save };
-}
-
-/** The case board with pins and notes kept in the page (no server): a fixture adapter's data. */
+/** The case board with pins kept in the page (no server), on the fixture board. */
 export function CaseBoardDemo({ empty = false, seed = "g-case" }: { empty?: boolean; seed?: string }) {
-  const [list, setList] = useState<readonly string[]>(["fact:r4.vault.saw"]);
-  const pins: PinsChannel = { pins: new Set(list), ready: true, error: null, toggle: (id) => setList((l) => togglePin(l, id)) };
-  return <CaseBoard seed={seed} data={empty ? NO_LEADS : FIXTURE} people={people} pins={pins} board={useDemoBoard()} />;
+  const [list, setList] = useState<readonly string[]>(["r4.room.office:p2", "r3.room.security:p2", "r4.room.vault"]);
+  const pins: PinsChannel = { pins: list, ready: true, error: null, set: (lead, on) => setList((l) => setPin(l, lead, on)) };
+  return <CaseBoard seed={seed} data={empty ? NO_LEADS : FIXTURE} me="p1" crew={CREW} pins={pins} honesty={HONESTY} shareable={new Set([41])} share={async () => null} />;
 }
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
@@ -60,7 +47,7 @@ function Section({ id, title, note, children }: { id: string; title: string; not
 export function CaseSections() {
   const [away, setAway] = useState(true);
   const [sheet, setSheet] = useState(false);
-  const board = useDemoBoard();
+  const [round, setRound] = useState<number | null>(null);
   return (
     <>
       <Section id="away" title="While you were away" note="M2-10 · §13 recap as feed chirps, raccoon narrator">
@@ -80,7 +67,7 @@ export function CaseSections() {
           <RaccoonNarrator size={72} />
         </div>
       </Section>
-      <Section id="caseboard" title="Case board" note="S3b.5 · §15.4 suspect card, Players strip (tap a seat for its leads and your note), Pinned, Leads; fixture adapter, pins and notes kept in the page">
+      <Section id="caseboard" title="Case board" note="#378 · §15.4 most likely liar with its reasons, player chips (tap one for their alibis and your case on them), Who says where, Pinned by player, Coins by round, Leads; the engine's board, pins kept in the page">
         <CaseBoardDemo />
         <Button variant="secondary" seed="g-case-sheet-open" onClick={() => setSheet(true)}>
           Open as a phone sheet
@@ -90,26 +77,30 @@ export function CaseSections() {
         </BottomSheet>
         <CaseBoardDemo empty seed="g-case-empty" />
       </Section>
-      <Section id="lead-kinds" title="Lead kinds" note="§15.4 per kind: the strong --lead-* swatch (hatched), the --lead-*-l blob with its icon, and the name">
+      <Section id="caseboard-wide" title="Case board, expanded" note="#378 · the laptop side panel's Expand: two columns, the grid fits and the round buttons wrap">
+        <PanelExpanded.Provider value>
+          <CaseBoardDemo seed="g-case-wide" />
+        </PanelExpanded.Provider>
+      </Section>
+      <Section id="alibi-grid" title="Who says where" note="#378 · §15.4 rows of players, columns of rounds; rings, ⚠ and your marks as on the card; your own take in your row">
+        <AlibiGrid rows={FIXTURE.grid} me="p1" crew={CREW} roundCap={12} latest={4} picked={round} onPick={setRound} label="Who says where" />
+        <AlibiGrid rows={FIXTURE.grid.slice(1, 2)} me="p1" crew={CREW} roundCap={4} latest={4} onPick={setRound} label="Ben's alibis" bare />
+      </Section>
+      <Section id="coins-by-round" title="Coins by round" note="#378 · §15.4 green reached the duffel, red never did; the honesty bar and the bank">
+        <CoinsByRound coins={FIXTURE.coins} bank={FIXTURE.bank} honesty={HONESTY} latest={4} />
+        <CoinsByRound coins={Array.from({ length: 12 }, (_, i) => ({ round: i + 1, taken: 4 + (i % 5) * 2, reached: 4 + (i % 3) }))} bank={{ start: 120, now: 6 }} honesty={{ reached: 60, taken: 100, line: 2 / 3 }} latest={12} />
+      </Section>
+      <Section id="lead-kinds" title="Lead kinds" note="§15.4 per kind: the strong --lead-* swatch (hatched), the row's dot, and the name">
         <ul className="g-lead-kinds">
           {(Object.keys(LEAD_KIND_NAMES) as LeadKind[]).map((k) => (
             <li key={k} className="g-lead-kind" style={kindStyle(k)}>
               <span className="g-lead-kind__swatch" />
-              <LeadBlob kind={k} />
-              <span className="cb__kind">
-                <span className="cb__dot" />
-                {LEAD_KIND_NAMES[k]}
-              </span>
+              <span className="cb__dot" />
+              {LEAD_KIND_NAMES[k]}
               <code>--lead-{k}</code>
             </li>
           ))}
         </ul>
-      </Section>
-      <Section id="seat-note" title="Your note on a seat" note="§15.3 the Players strip's private note: with a note, without one, loading and unreachable">
-        <SeatNote seed="g-note-ben" person={people[0]!} board={board} />
-        <SeatNote seed="g-note-cy" person={people[1]!} board={board} />
-        <SeatNote seed="g-note-load" person={people[1]!} board={{ board: null, error: null, save: board.save }} />
-        <SeatNote seed="g-note-err" person={people[1]!} board={{ board: null, error: "Can't reach the hideout.", save: board.save }} />
       </Section>
     </>
   );

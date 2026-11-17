@@ -3,7 +3,7 @@
 // Pure; the switches are exhaustive. design §8
 import { BANK_JOB, BUST_ROLE_TEXT, lineWords, type RoleId, type RoomId } from "@skimjob/content";
 import { roleHandler, type AlibiMark, type PlayerId, type RevealEnding, type RevealItem, type RevealRound, type RevealSummary } from "@skimjob/engine";
-import { describeEvent, roleName, the, type DescribeContext } from "./describeEvent";
+import { describeEvent, roleName, the, type DescribeContext } from "@skimjob/engine";
 
 /** "★ Also wins if the heist is sunk by theft" for the Mole and the Fixer (their handlers, design §8.4), else "". */
 export function starText(role: RoleId): string {

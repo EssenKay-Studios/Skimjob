@@ -1,32 +1,10 @@
-// The case board's data shape and the pure helpers over it (design §15.4). The
-// board shows what the adapter (caseLeads.ts) returns from the player's own view.
+// The case board's UI helpers (design §15.4). The board itself (leads, ⚠, the
+// alibi grid, coins by round and the liar score) comes from the engine's
+// `caseData`, the same board the bots read; this is only how the web shows it
+// and the seat's private pins.
 import { BANK_JOB } from "@skimjob/content";
-import type { PlayerId } from "@skimjob/engine";
+import type { CaseData, Lead, LeadKind, PlayerId } from "@skimjob/engine";
 
-/** Where a fact comes from (§15.4 trust levels), and your own trust marks on alibis (§10). */
-export type Trust = "fact" | "seen" | "shared" | "said" | "mark";
-export const TRUST_LABELS: Readonly<Record<Trust, string>> = { fact: "Fact", seen: "Seen by you", shared: "Shared evidence", said: "Said", mark: "Your mark" };
-
-/** The ⚠ kinds (§15.4). */
-export type WarningKind = "seenElsewhere" | "notSeen" | "tooQuiet" | "tooLoud" | "overClaimed";
-
-export interface Fact {
-  /** Unique across the board and stable between views: it is what a pin remembers. */
-  readonly id: string;
-  readonly text: string;
-  readonly trust: Trust;
-}
-
-export interface Warning {
-  readonly kind: WarningKind;
-  /** One short line: what doesn't add up. */
-  readonly text: string;
-  /** The players it points at (none for "too loud"). */
-  readonly names: readonly PlayerId[];
-}
-
-/** What a lead is about (§15.4): each kind has its own colour and icon on the board. "end" is the game's last lead. */
-export type LeadKind = "room" | "meeting" | "market" | "missing" | "wanted" | "round" | "crew" | "end";
 export const LEAD_KIND_NAMES: Readonly<Record<LeadKind, string>> = {
   room: "Room",
   meeting: "Meeting",
@@ -38,106 +16,52 @@ export const LEAD_KIND_NAMES: Readonly<Record<LeadKind, string>> = {
   end: "The end",
 };
 
-export interface Lead {
-  /** Unique and stable, like a fact's id. */
-  readonly id: string;
-  readonly kind: LeadKind;
-  readonly round: number;
-  readonly title: string;
-  /** The one line under the title, e.g. "rang 1 · 2 inside" or "raid · 3 seized". */
-  readonly summary?: string;
-  /** A bell rang in it (a room, a raid): shows the small bell. */
-  readonly bell: boolean;
-  /** Empty: nothing contradicts. */
-  readonly warnings: readonly Warning[];
-  /** Players the lead mentions. */
-  readonly names: readonly PlayerId[];
-  readonly facts: readonly Fact[];
-}
+/** No leads and nothing played: a game with nothing on the board yet. */
+export const NO_LEADS: CaseData = { leads: [], scores: [], grid: [], coins: [], bank: { start: 0, now: 0 }, roundCap: BANK_JOB.roundCap, played: 0 };
 
-/** The most likely liar and why, or nobody. */
-export interface Suspect {
-  readonly player: PlayerId;
-  /** One line, e.g. "Said Security in R4; you saw Dev in the Vault." */
-  readonly reason: string;
-}
-
-export interface CaseData {
-  readonly leads: readonly Lead[];
-  readonly suspect: Suspect | null;
-  /** The round picker: the job's round cap, and the rounds resolved so far (design §10, §15.4). */
-  readonly roundCap: number;
-  readonly played: number;
-}
-
-/** No leads and no suspect: a game with nothing on the board yet. */
-export const NO_LEADS: CaseData = { leads: [], suspect: null, roundCap: BANK_JOB.roundCap, played: 0 };
-
-/** Newest first: the later round first, and within a round the adapter's order. */
+/** Newest first: the later round first, and within a round the board's order. */
 export const newestFirst = (leads: readonly Lead[]): Lead[] => leads.map((l, i) => ({ l, i })).sort((a, b) => b.l.round - a.l.round || a.i - b.i).map((x) => x.l);
 
-/** The pin list with `id` added, or removed if it was there. */
-export const togglePin = (pins: readonly string[], id: string): string[] => (pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id]);
-
-/** One entry under "Pinned": a whole lead, or one fact with the lead it sits in. */
-export type PinnedItem = { readonly lead: Lead; readonly fact: Fact | null };
-
-/** Everything pinned, newest first. A pinned lead is one entry; its facts are not listed again unless pinned too. */
-export function pinnedItems(leads: readonly Lead[], pins: ReadonlySet<string>): PinnedItem[] {
-  return newestFirst(leads).flatMap((lead) => [
-    ...(pins.has(lead.id) ? [{ lead, fact: null }] : []),
-    ...lead.facts.filter((f) => pins.has(f.id)).map((fact) => ({ lead, fact })),
-  ]);
-}
-
-/** What the Players strip shows for one player. */
-export interface PlayerStat {
-  /** Warnings that name them. */
-  readonly warnings: number;
-  /** Pinned leads that mention them, and pinned facts inside those leads. */
-  readonly pins: number;
-}
-
-export function playerStat(leads: readonly Lead[], pins: ReadonlySet<string>, id: PlayerId): PlayerStat {
-  let warnings = 0;
-  let count = 0;
-  for (const lead of leads) {
-    warnings += lead.warnings.filter((w) => w.names.includes(id)).length;
-    if (lead.names.includes(id)) count += (pins.has(lead.id) ? 1 : 0) + lead.facts.filter((f) => pins.has(f.id)).length;
-  }
-  return { warnings, pins: count };
-}
-
-/** The leads that mention or warn about a player, newest first. */
-export const leadsNaming = (leads: readonly Lead[], id: PlayerId): Lead[] =>
-  newestFirst(leads).filter((l) => l.names.includes(id) || l.warnings.some((w) => w.names.includes(id)));
-
 /**
- * design §15.4 Suspect card: the most likely liar. With 2+ pins it reads only the
- * pinned leads (a lead pinned whole, or holding a pinned fact); otherwise every
- * lead. One point per contradiction that names a player; ties go to the most
- * recent contradiction (the later round, then the later lead), then seat order.
- * The reason quotes their most recent one. Never you; nobody without a contradiction.
+ * A pin (design §15.4): a lead pinned to a player, or to nobody yet. Saved as
+ * "<lead id>" or "<lead id>:<player>" (lead ids never hold a colon). One pin per lead.
  */
-export function suspectOf(leads: readonly Lead[], pins: ReadonlySet<string>, me: PlayerId, seats: readonly PlayerId[]): Suspect | null {
-  const pinned = pinnedItems(leads, pins);
-  const basis = pinned.length >= 2 ? new Set(pinned.map((i) => i.lead.id)) : null;
-  /** How recent a contradiction is: its round, then the lead's place, then the warning's. */
-  const later = (a: readonly number[], b: readonly number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
-  const score = new Map<PlayerId, { points: number; latest: number[]; reason: string }>();
-  leads.forEach((lead, i) => {
-    if (basis && !basis.has(lead.id)) return;
-    lead.warnings.forEach((w, j) => {
-      for (const p of w.names) {
-        if (p === me) continue;
-        const at = [lead.round, i, j];
-        const s = score.get(p);
-        if (!s) score.set(p, { points: 1, latest: at, reason: w.text });
-        else score.set(p, later(at, s.latest) > 0 ? { points: s.points + 1, latest: at, reason: w.text } : { ...s, points: s.points + 1 });
-      }
-    });
+const leadOf = (pin: string) => (pin.includes(":") ? pin.slice(0, pin.indexOf(":")) : pin);
+const onOf = (pin: string): PlayerId | null => (pin.includes(":") ? pin.slice(pin.indexOf(":") + 1) : null);
+
+/** Who `lead` is pinned on: a player, null for nobody yet, undefined when it isn't pinned. */
+export const pinOn = (pins: readonly string[], lead: string): PlayerId | null | undefined => {
+  const pin = pins.find((p) => leadOf(p) === lead);
+  return pin === undefined ? undefined : onOf(pin);
+};
+
+/** The pin list with `lead` pinned on `on` (a player, or null for nobody yet), or unpinned (undefined). */
+export const setPin = (pins: readonly string[], lead: string, on: PlayerId | null | undefined): string[] => {
+  const rest = pins.filter((p) => leadOf(p) !== lead);
+  return on === undefined ? rest : [...rest, on === null ? lead : `${lead}:${on}`];
+};
+
+/** Pinned leads grouped by who they're on (seat order, then "nobody yet"), newest first in each. Pins on gone leads or players are dropped. */
+export function pinnedGroups(leads: readonly Lead[], pins: readonly string[], seats: readonly PlayerId[]): { readonly on: PlayerId | null; readonly leads: Lead[] }[] {
+  const sorted = newestFirst(leads);
+  return [...seats, null].flatMap((on) => {
+    const mine = sorted.filter((l) => pinOn(pins, l.id) === on);
+    return mine.length > 0 ? [{ on, leads: mine }] : [];
   });
-  const ranked = [...score].sort(([a, x], [b, y]) => y.points - x.points || later(y.latest, x.latest) || seats.indexOf(a) - seats.indexOf(b));
-  const top = ranked[0];
-  return top ? { player: top[0], reason: top[1].reason } : null;
+}
+
+/** What a player chip shows (design §15.4): the ⚠ that name them, and your ✓ / ✗ marks on them. */
+export interface PlayerStat {
+  readonly warnings: number;
+  readonly trusted: number;
+  readonly liar: number;
+}
+
+export function playerStat(data: CaseData, id: PlayerId): PlayerStat {
+  const cells = data.grid.find((r) => r.player === id)?.cells ?? [];
+  return {
+    warnings: data.leads.reduce((n, l) => n + l.warnings.filter((w) => w.names.includes(id)).length, 0),
+    trusted: cells.filter((c) => c.mark === "trusted").length,
+    liar: cells.filter((c) => c.mark === "liar").length,
+  };
 }

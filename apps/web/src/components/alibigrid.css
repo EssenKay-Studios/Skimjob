@@ -1,0 +1,126 @@
+/* Who says where (design §15.4): rows of players, columns of rounds. Each cell is a 44 px+ button
+   in its room's wall colour with the card's rings: dashed says, solid no alibi, thick black was
+   with you. The latest column is outlined gold. In the narrow column the grid scrolls sideways
+   (the only sideways scroll on the board); `is-fit` (expanded laptop) shares the width instead. */
+.ag {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 10px 2px 6px;
+}
+.ag.is-fit {
+  overflow-x: visible;
+}
+.ag__table {
+  border-collapse: separate;
+  border-spacing: 6px;
+  margin: -6px;
+}
+.ag.is-fit .ag__table {
+  width: calc(100% + 12px);
+  table-layout: fixed;
+}
+.ag.is-fit:not(.is-bare) .ag__table thead td:first-child {
+  width: 36px;
+}
+.ag__table th {
+  font: 600 13px/1.2 var(--font-ui);
+  color: var(--ink);
+  text-align: center;
+}
+.ag__table th.is-future {
+  color: var(--ink2);
+  opacity: 0.6;
+}
+.ag__table th.is-latest {
+  text-decoration: underline var(--gold) 3px;
+  text-underline-offset: 4px;
+}
+.ag__who {
+  width: 32px;
+}
+.ag__cell {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  width: 84px;
+  min-height: 52px;
+  padding: 4px 3px;
+  border: 1.6px dashed var(--ink);
+  border-radius: var(--radius-chip);
+  background: var(--wall);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ag.is-fit .ag__cell {
+  width: 100%;
+}
+.ag__cell--fact {
+  border-style: solid;
+}
+.ag__cell--none {
+  border-style: dotted;
+  opacity: 0.7;
+}
+.ag__cell.is-with {
+  border: 3.5px solid var(--ink);
+}
+.ag__cell.is-latest {
+  box-shadow: 0 0 0 3px var(--gold);
+}
+.ag__cell.is-picked {
+  outline: var(--line-bold) solid var(--clay-d);
+  outline-offset: 2px;
+}
+.ag__cell svg {
+  width: 16px;
+  height: 16px;
+}
+.ag__room {
+  max-width: 100%;
+  font: 600 12.5px/1.15 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.ag__take {
+  font: 400 11px/1.15 var(--font-ui);
+  color: var(--ink2);
+}
+.ag__warn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--radius-blob);
+  background: var(--gold);
+  font: 700 12px/1 var(--font-ui);
+}
+.ag__mark {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 16px;
+  height: 16px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--radius-blob);
+  background: var(--paper-hi);
+}
+.ag__mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ag__empty {
+  min-width: 84px;
+  height: 52px;
+  border: 1.4px dashed var(--ink-faint);
+  border-radius: var(--radius-chip);
+}
+.ag.is-fit .ag__empty {
+  min-width: 0;
+}

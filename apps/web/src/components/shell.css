@@ -201,6 +201,33 @@
 .shell__seg .btn {
   min-width: 0;
 }
+/* Row 1 Case / Chat, row 2 Crew with Expand right-aligned (#378). */
+.shell__expand {
+  grid-column: 2;
+  justify-self: end;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+.shell__expand svg {
+  width: 22px;
+  height: 22px;
+}
+/* Expanded: the side panel fills the screen, its tabs in one row with Expand at the far right. */
+.shell--wide.is-expanded > .shell__left {
+  grid-column: 1 / -1;
+}
+.shell--wide.is-expanded > .shell__centre,
+.shell--wide.is-expanded > .shell__right {
+  display: none;
+}
+.shell--wide.is-expanded .shell__seg {
+  display: flex;
+  flex-wrap: wrap;
+}
+.shell--wide.is-expanded .shell__expand {
+  margin-left: auto;
+}
 /* The unread count inside a side tab. */
 .shell__seg .shell__count {
   position: static;

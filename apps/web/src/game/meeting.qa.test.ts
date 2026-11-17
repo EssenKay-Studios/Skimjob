@@ -2,7 +2,7 @@
 import { applyEvent, handleCommand, privateTo, viewFor, type GameState, type PlayerCommand, type PlayerView, type SystemCommand, type VoteVisibility } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { createGame, pastAlibi } from "./deal.testkit";
-import { describeEvent } from "./describeEvent";
+import { describeEvent } from "@skimjob/engine";
 import { bailPromptOf, emergencyOf, latestOutcome, openMeetingOf, voteTargets } from "./meeting";
 
 const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Player ${i + 1}`.padEnd(24, "W"), isBot: false }));

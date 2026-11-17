@@ -3,11 +3,13 @@
 // columns (side tabs, the board, "This round"); phones and
 // tablets show the board with a dock and a tab bar, and each panel opens as a
 // bottom sheet. The shell only places things: what goes inside comes from the
-// caller. Each panel is rendered once, for the layout in use.
-import { useEffect, useState, type ReactNode } from "react";
+// caller. Each panel is rendered once, for the layout in use. On laptops the side
+// panel can expand to fill the screen (#378); its panels read that from `PanelExpanded`.
+import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useMedia } from "../game/useMedia";
 import { BottomSheet } from "./BottomSheet";
 import { Button } from "./Button";
+import { Expand } from "./icons";
 import { SketchFrame } from "./SketchFrame";
 
 /** Where a panel lives on laptops. `sheet` panels exist only as phone sheets (pick a room, grab and split). */
@@ -35,6 +37,9 @@ export interface GameShellProps {
   readonly onOpen: (id: string | null) => void;
 }
 
+/** The laptop side panel fills the screen: its panels may use the room (the case board's two columns). */
+export const PanelExpanded = createContext(false);
+
 /** From here the laptop layout takes over. */
 export const SHELL_WIDE_QUERY = "(min-width: 1024px)";
 
@@ -54,8 +59,9 @@ function WideShell({ status, board, panels }: GameShellProps) {
   const left = at(panels, "left");
   const [leftId, setLeftId] = useState(left[0]?.id);
   const shown = left.find((p) => p.id === leftId) ?? left[0];
+  const [expanded, setExpanded] = useState(false);
   return (
-    <div className="shell shell--wide">
+    <div className={expanded ? "shell shell--wide is-expanded" : "shell shell--wide"}>
       <SketchFrame as="header" seed="shell-status" radius={12} shadow={0.4} className="shell__status">
         {status}
       </SketchFrame>
@@ -79,8 +85,13 @@ function WideShell({ status, board, panels }: GameShellProps) {
                 )}
               </Button>
             ))}
+            <Button variant="secondary" seed="shell-expand" className="shell__expand" aria-pressed={expanded} aria-label={expanded ? "Back to the bank" : "Expand the side panel"} onClick={() => setExpanded(!expanded)}>
+              <Expand out={expanded} />
+            </Button>
           </div>
-          <div className="shell__scroll">{shown.node}</div>
+          <div className="shell__scroll">
+            <PanelExpanded.Provider value={expanded}>{shown.node}</PanelExpanded.Provider>
+          </div>
         </SketchFrame>
       )}
       <main className="shell__centre">

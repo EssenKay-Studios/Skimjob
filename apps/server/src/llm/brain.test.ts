@@ -58,6 +58,16 @@ describe("the brain's prompt (design §19.3)", () => {
     expect(req.tools?.map((t) => t.name)).toEqual(["rule"]);
   });
 
+  it("holds its case board as text, as evidence not a verdict, and not again inside the facts (#378, design §15.4, §19.3)", () => {
+    const req = promptFor({ ...input(game()), notes: NOTES });
+    const text = req.messages[0]!.role === "user" ? req.messages[0]!.text : "";
+    const board = text.slice(text.indexOf("# Case board"));
+    expect(board).toMatch(/^# Case board\nLiar scores/);
+    expect(board).toContain("Who says where:");
+    expect(text.slice(text.indexOf("# Facts"), text.indexOf("# Case board"))).not.toContain("Liar scores");
+    expect(req.system).toContain("not a verdict");
+  });
+
   it("planning talk: it reads the crew chat (never DMs), may hold off its move, and is told when it is the last call (#350, design §17.3)", () => {
     const line = (from: string, to: string | null, text: string): ChatMessage => ({ id: text, from, to, at: "2026-11-01T00:00:00.000Z", text, verified: false });
     const chat = [line("p1", null, "let's all hit the Vault"), line("p2", "p0", "SECRET-DM go Lobby")];
@@ -89,6 +99,13 @@ describe("decide (design §19.3)", () => {
     const out = await decide(llm, input(game()), 1_000);
     expect(out?.command).toEqual({ type: "submitMove", player: "p0", move: { room: "lobby", duffel: 1, pocket: 0 } });
     expect(out?.notes.text).toBe("lobby first");
+  });
+
+  it("keeps who it trusts in its notes: other players' ids only, once each (owner ruling, #378)", async () => {
+    const pick = (trusted: unknown) => answer({ plan: "", goal: NOTES.goal, notes: "", trusted, command: "" });
+    expect((await decide(provider(() => pick(["p2", "p0", "p2", "nobody", 7, "p1"])).llm, input(game()), 1_000))?.notes.trusted).toEqual(["p2", "p1"]);
+    // A missing or malformed list is no trust, never a failed pick.
+    expect((await decide(provider(() => pick("p2")).llm, input(game()), 1_000))?.notes.trusted).toEqual([]);
   });
 
   it("an empty command is a wait", async () => {

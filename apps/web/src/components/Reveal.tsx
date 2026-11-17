@@ -22,7 +22,7 @@ import {
   roleName,
   roomName,
   type DescribeContext,
-} from "../game/describeEvent";
+} from "@skimjob/engine";
 import {
   isHidden,
   itemText,

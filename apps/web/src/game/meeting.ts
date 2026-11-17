@@ -15,9 +15,6 @@ import {
 } from "@skimjob/engine";
 import { crewSize, jobOf, setupOf } from "./hud";
 
-/** Each kind of meeting, as the screens name it. design §9.1–§9.3 */
-export const MEETING_TITLE: Readonly<Record<MeetingKind, string>> = { regular: "Regular meeting", briefing: "Police briefing", emergency: "Emergency meeting" };
-
 /**
  * Every other player, in seat order, who you may vote for: not a protected player in a live vote (the engine
  * refuses it); a sealed vote may name one, it counts as a skip if they are still protected at the opening. design §9.5, §9.7

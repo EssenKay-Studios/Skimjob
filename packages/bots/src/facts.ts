@@ -3,9 +3,8 @@
 // of options (`choicesFor`). Facts, not a ranking: nothing here says which
 // option is best. design §19.3, §18
 import type { RoomId } from "@skimjob/content";
-import { jobFor, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
+import { caseData, caseText, jobFor, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
 import { createdOf, ofType } from "./read";
-import { suspicion } from "./suspicion";
 import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
 
 /** One open room this round. design §3.2, §5.2, §5.3 */
@@ -23,8 +22,10 @@ export interface Facts {
   readonly rooms: Readonly<Record<RoomId, RoomFacts>>;
   /** Wanted against the bust line: 1 is one raid from a bust. design §5.4, §5.5 */
   readonly bustDanger: number;
-  /** How suspicious each other player looks from what you have seen and heard (higher is more). design §19.3 */
+  /** Each other player's liar score on your case board (higher is more suspicious): evidence, not a verdict. design §15.4, §19.3 */
   readonly suspicion: Readonly<Record<PlayerId, number>>;
+  /** Your case board as text: the liar scores with their reasons, who says where, coins by round, what doesn't add up. design §15.4, §19.3 */
+  readonly board: string;
   /** Coins in your stash. design §7.6 */
   readonly stash: number;
   /** Coins left in the bank. design §6.1 */
@@ -61,10 +62,12 @@ export function factsFor(view: PlayerView): Facts {
     rooms[room] = { coins, raidRisk: raidRisk(view, job, room, coins), quietGrab: quietGrab(view, job, room, coins) };
   }
   const phase = view.phase;
+  const board = caseData(view);
   return {
     rooms,
     bustDanger: bustDanger(view),
-    suspicion: Object.fromEntries(suspicion(view)),
+    suspicion: Object.fromEntries(board.scores.map((x) => [x.player, x.points])),
+    board: caseText(board, view),
     stash: view.me.stash,
     bank: view.bank,
     // The round cap as the game plays it: its ruleset's numbers, then its overrides (Learn the game has its own).

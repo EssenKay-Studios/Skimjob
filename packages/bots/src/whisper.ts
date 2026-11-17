@@ -8,7 +8,7 @@ import type { Random } from "./bot";
 import type { Personality } from "./personalities";
 import { jobOf, ofType, saidRooms } from "./read";
 import { jobThisRound, openRooms, raidRisk } from "./alarm";
-import { suspicion, SUSPICION_WEIGHTS } from "./suspicion";
+import { suspicion } from "./suspicion";
 
 /** One whisper, sent while planning `round`. A sighting is from the round before it. */
 export type Whisper =
@@ -30,6 +30,9 @@ export interface Opinion {
 }
 
 export const NO_OPINION: Opinion = { suspicion: new Map(), room: null };
+
+/** What a whisper adds to suspicion, on the board's scale (design §15.4: one ⚠ is 1 point): a lie caught counts like a ⚠, a warning three quarters of one, at full belief (two from trusted senders carry Honest to a vote). */
+export const WHISPER_WEIGHTS = { lie: 1, whispered: 0.75 } as const;
 
 /** How far a trusted sender's room suggestion multiplies that room's weight, at full belief (bot setting). */
 const ROOM_PULL = 3;
@@ -88,7 +91,7 @@ export function whisperText(view: PlayerView, w: Whisper): string {
  */
 export function opinionOf(view: PlayerView, p: Personality, heard: readonly Heard[]): Opinion {
   if (heard.length === 0) return NO_OPINION;
-  const w = SUSPICION_WEIGHTS;
+  const w = WHISPER_WEIGHTS;
   const scores = suspicion(view);
   const me = view.me.id;
   const out = new Map<PlayerId, number>();
