@@ -86,7 +86,7 @@ const BRAIN_MS = 20_000;
 const BRAIN_MARGIN_MS = 5_000;
 /** Below this much time left, the mechanical bot acts at once. */
 const BRAIN_MIN_MS = 2_000;
-/** Option types a bot must answer: waiting on one would miss a move, a vote or a Bail call. */
+/** Option types a bot must answer: only a move, while planning and before its last call, may wait (#350). */
 const MUST_ANSWER = new Set(["submitMove", "castVote", "chooseBail"]);
 /** Bot refusals kept for inspection (tests, logs). */
 const MAX_REFUSALS_KEPT = 100;
@@ -163,6 +163,8 @@ export interface Live {
   deadline(gameId: string, key: string, command: SystemCommand): Promise<GameState | typeof DEADLINE_SKIPPED>;
   /** Lets the bots act and pushes views (after the game starts, or a restart). */
   settle(gameId: string): Promise<void>;
+  /** Every bot holding off its move whose deadline is now within one decision gets its last call (each scheduler tick). */
+  lastCalls(): Promise<void>;
   /** Lets the bots of every running game act (on boot: a crash may have cut a settle short). */
   settleRunning(): Promise<void>;
   /** Closes every socket opened with this session token (sign-out). */
@@ -462,6 +464,11 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   };
   /** The current LLM bot decision, by game and seat; a newer view supersedes it (its result is dropped). */
   const thinking = new Map<string, Promise<void>>();
+  /**
+   * Bots holding off locking in their move while the crew talks (`game\0player`).
+   * Memory only: a hold never saves its view as seen, so after a restart the bot decides again.
+   */
+  const holding = new Set<string>();
   /** Every decision still running, superseded ones too, for `botsIdle`. */
   const inFlight = new Set<Promise<void>>();
   /**
@@ -488,16 +495,22 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    * model reads the seat's view, options, notes and the rule text; then, in
    * the lock, its pick goes through the engine like any command if it is
    * still one of the seat's options. A failure, a timeout, an unlisted pick
-   * or a wait on a move, vote or Bail call is the mechanical bot's pick instead.
+   * or a wait on a vote or Bail call is the mechanical bot's pick instead.
+   * While planning, a wait on a move holds off locking in (#350): the bot
+   * decides again on new crew chat and at its last call, when the time left
+   * fits only one more decision; a wait then is the mechanical pick too.
    */
   const think = (gameId: string, llm: LlmProvider, { seat, view, choices, hash }: Thought, budget: number) => {
     const key = `${gameId}\0${seat.player}`;
+    const lastCall = budget < BRAIN_MS;
+    holding.delete(key);
     const job = (async () => {
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
       const notes = await notesOf(gameId, seat.player);
       const heard = await chat.heard(gameId, seat.player);
-      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard }, budget);
+      const { messages } = await chat.history(gameId, seat.player);
+      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, chat: messages, lastCall }, budget);
       return out && { ...out, read: notes?.text ?? "" };
     })()
       .then((out) =>
@@ -513,13 +526,16 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         const command = out?.command ?? null;
         const r = command && listed(state, command) ? await apply(gameId, state, command) : null;
         if (r && !r.ok) recordRefusal(gameId, seat.player, command!, r.reason);
+        const must = choicesFor(state, seat.player).filter((c) => MUST_ANSWER.has(c.type));
+        const holds = !!out && !command && !lastCall && state.phase.kind === "planning" && must.length > 0 && must.every((c) => c.type === "submitMove");
         if (r?.ok) state = r.state;
-        else if (command || !out || choicesFor(state, seat.player).some((c) => MUST_ANSWER.has(c.type))) {
+        else if (holds) holding.add(key);
+        else if (command || !out || must.length > 0) {
           app.log.warn({ gameId, player: seat.player, pick: command?.type ?? null, decided: out !== null, refused: r?.reason }, "LLM bot falls back to its mechanical pick");
           const now = viewFor(state, seat.player);
           state = (await mechanical(gameId, state, seat, now, sha256(JSON.stringify(botTrigger(now))))).state;
         }
-        await saveSeen(gameId, seat.player, hash);
+        if (!holds) await saveSeen(gameId, seat.player, hash);
         await afterChange(gameId, state);
       }),
       )
@@ -698,7 +714,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     );
   };
   /**
-   * A crew message was posted: every other bot is woken, unless a human's
+   * A crew message was posted: every other bot is woken, and every other bot
+   * holding off its move decides again (#350), unless a human's
    * message is off topic (design §15.2): the first in a row gets one canned
    * line in a bot's voice (no LLM call), the next ones silence until they
    * talk about the game again. Bots' own messages skip the gate.
@@ -708,7 +725,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const state = await store.load(gameId);
     if (!state || isOver(state.phase)) return;
     const llm = await talkFor(gameId, state);
-    if (!llm) return;
+    // No talk model (no gate either): bots holding off their move still read what was said.
+    if (!llm) return decideAgain(gameId, (player) => player !== message.from);
     const others = (await botsFor(gameId)).filter((b) => b.player !== message.from);
     if (others.length === 0) return;
     if (!byBot) {
@@ -729,6 +747,17 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       offTopicRun.delete(key);
     }
     for (const seat of others) wake(gameId, seat);
+    await decideAgain(gameId, (player) => player !== message.from);
+  };
+  /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
+  const decideAgain = async (gameId: string, which: (player: PlayerId) => boolean) => {
+    const players = [...holding].filter((k) => k.startsWith(`${gameId}\0`)).map((k) => k.slice(gameId.length + 1)).filter(which);
+    if (players.length === 0) return;
+    for (const p of players) {
+      holding.delete(`${gameId}\0${p}`);
+      botSeen.get(gameId)?.delete(p);
+    }
+    await live.settle(gameId);
   };
   /** A new round's planning or an opened meeting wakes every bot once: bots start conversations too. */
   const wakeForMoment = async (gameId: string, state: GameState) => {
@@ -794,7 +823,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       botSeen.delete(gameId);
       brains.delete(gameId);
       talking.delete(gameId);
-      for (const m of [offTopicRun, lastMoment]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+      for (const m of [offTopicRun, lastMoment, holding]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
     } else await wakeForMoment(gameId, settled);
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
@@ -854,6 +883,12 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         const state = await store.load(gameId);
         if (state) await afterChange(gameId, state);
       }),
+    async lastCalls() {
+      for (const gameId of new Set([...holding].map((k) => k.split("\0")[0]!))) {
+        // Within one decision of the deadline (BRAIN_MS) but not past it: no running deadline (a pause) never calls.
+        if ((await brainBudget(gameId)) < BRAIN_MS) await decideAgain(gameId, () => true).catch((err: unknown) => app.log.error({ err, gameId }, "a bot's last call failed"));
+      }
+    },
     async settleRunning() {
       // Never stops the server from starting: the bots also act at the next change.
       const rows = await db.query<{ id: string }>("select id from games where status = 'running'").catch((err: unknown) => {

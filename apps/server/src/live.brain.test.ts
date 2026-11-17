@@ -120,13 +120,66 @@ describe("LLM bots (design §19.3, #348)", () => {
     for (const p of state.playerOrder.filter((p) => state.players[p]!.isBot)) expect(state.moves[p]).toEqual({ room: "lobby", duffel: 1, pocket: 0 });
   });
 
-  it("a failure, an unlisted pick or a wait on a move falls back: no bot misses its move", async () => {
-    for (const reply of [() => Promise.reject(new Error("down")), () => pick('{"type":"submitMove","move":{"room":"vault","duffel":99,"pocket":0}}'), () => pick("")]) {
+  it("a failure or an unlisted pick falls back: no bot misses its move", async () => {
+    for (const reply of [() => Promise.reject(new Error("down")), () => pick('{"type":"submitMove","move":{"room":"vault","duffel":99,"pocket":0}}')]) {
       answer = reply;
       const { state, bots } = await startGame(true);
       for (const p of bots) expect(state.moves[p]).toBeDefined();
     }
     expect(app.live.botRefusals).toEqual([]);
+  });
+
+  // live.ts BRAIN_MS and BRAIN_MARGIN_MS: the last call comes when the time left fits only one decision.
+  const LAST_CALL_MS = 20_000 + 5_000;
+  const userText = (r: LlmRequest) => r.messages.flatMap((m) => (m.role === "user" ? [m.text] : [])).join("\n");
+  /** The planning deadline: the soonest running timer. */
+  const dueOf = async (id: string) => Math.min(...(await app.scheduler.timers(id)).map((t) => t.dueAt));
+  /** Every bot's move this round (undefined while it holds off). */
+  const movesOf = async (id: string, bots: readonly string[]) => {
+    const s = (await store.load(id))!;
+    return bots.map((p) => s.moves[p]);
+  };
+
+  it("while planning a wait holds off the move; crew chat makes bots decide again, and the last call locks in (#350, design §17.3)", async () => {
+    answer = () => pick("");
+    const { id, host, bots } = await startGame(true);
+    expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
+    // A crew line: every holding bot decides again, reading it, and may hold on.
+    fake.calls.length = 0;
+    const ws = await app.injectWS(`/games/${id}/ws`, { headers: { cookie: `${SESSION_COOKIE}=${host}` } });
+    const replied = new Promise<void>((resolve) => ws.on("message", (d) => String(d).includes('"id":"c1"') && resolve()));
+    ws.send(JSON.stringify({ chat: { text: "let's all hit the Vault" }, id: "c1" }));
+    await replied;
+    await app.live.botsIdle();
+    ws.terminate();
+    expect(fake.calls.length).toBe(3);
+    for (const r of fake.calls) expect(userText(r)).toContain("let's all hit the Vault");
+    expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
+    // No later decision fits before the deadline: the last call says so, and the pick goes in.
+    fake.calls.length = 0;
+    answer = (r) => (r.system?.includes("last call") ? pick(LOBBY) : pick(""));
+    clock.advance((await dueOf(id)) - LAST_CALL_MS + 1_000 - clock.now());
+    await app.scheduler.tick();
+    await app.live.botsIdle();
+    expect(fake.calls.length).toBeGreaterThanOrEqual(3);
+    expect(await movesOf(id, bots)).toEqual(bots.map(() => ({ room: "lobby", duffel: 1, pocket: 0 })));
+    expect((await store.load(id))!.phase).toEqual({ kind: "planning", round: 1 });
+  });
+
+  it("a bot holding off its move with under 2 s of decision time left gets the mechanical pick at once, no LLM call (#350)", async () => {
+    answer = () => pick("");
+    const { id, bots } = await startGame(true);
+    // Earlier tests' games end, so no deadline of theirs makes a call on this tick.
+    for (const g of await db.query<{ id: string }>("select id from games where status = 'running' and id <> $1", [id])) await app.live.abort(g.id);
+    await app.live.botsIdle();
+    fake.calls.length = 0;
+    // A moving clock: 1 s of decision time left (under BRAIN_MIN_MS), the deadline itself not yet due.
+    clock.advance((await dueOf(id)) - 5_000 - 1_000 - clock.now());
+    await app.scheduler.tick();
+    await app.live.botsIdle();
+    expect(fake.calls).toEqual([]);
+    for (const m of await movesOf(id, bots)) expect(m).toBeDefined();
+    expect((await store.load(id))!.phase).toEqual({ kind: "planning", round: 1 });
   });
 
   it("with Talking bots off, the LLM is never called and bots play as before", async () => {

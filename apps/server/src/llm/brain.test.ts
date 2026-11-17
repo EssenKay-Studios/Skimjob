@@ -5,6 +5,7 @@ import { PERSONALITIES } from "@skimjob/bots";
 import { TERMS } from "@skimjob/content";
 import { choicesFor, createGame, viewFor, type GameState } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
+import type { ChatMessage } from "../chat";
 import { decide, promptFor, startGoal, type BotNotes } from "./brain";
 import { fakeAdapter } from "./fake";
 import type { LlmProvider, LlmReply } from "./types";
@@ -35,7 +36,7 @@ function provider(answer: (call: number) => LlmReply | Promise<LlmReply>) {
   return { llm, calls: fake.calls };
 }
 const answer = (json: unknown): LlmReply => ({ message: { role: "assistant", text: JSON.stringify(json), toolCalls: [] }, json, usage: { inputTokens: 1, outputTokens: 1 } });
-const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [] });
+const input = (state: GameState, notes: BotNotes | null = NOTES) => ({ view: viewFor(state, "p0"), choices: choicesFor(state, "p0"), personality: honest, notes, heard: [], chat: [], lastCall: false });
 
 describe("the brain's prompt (design §19.3)", () => {
   it("leaks nothing: another seat's hidden role and stash never change it", () => {
@@ -55,6 +56,22 @@ describe("the brain's prompt (design §19.3)", () => {
     expect(text).toMatch(/## submitMove: Lock in your move/);
     expect(text.slice(text.indexOf("# Your options"))).not.toContain('"player"');
     expect(req.tools?.map((t) => t.name)).toEqual(["rule"]);
+  });
+
+  it("planning talk: it reads the crew chat (never DMs), may hold off its move, and is told when it is the last call (#350, design §17.3)", () => {
+    const line = (from: string, to: string | null, text: string): ChatMessage => ({ id: text, from, to, at: "2026-11-01T00:00:00.000Z", text, verified: false });
+    const chat = [line("p1", null, "let's all hit the Vault"), line("p2", "p0", "SECRET-DM go Lobby")];
+    const req = promptFor({ ...input(game()), chat, notes: NOTES });
+    const text = req.messages[0]!.role === "user" ? req.messages[0]!.text : "";
+    expect(text).toContain("let's all hit the Vault");
+    expect(text).not.toContain("SECRET-DM");
+    // Talk can change its room (raid risk from the facts), and a chat claim against an alibi is a lie.
+    expect(req.system).toContain("raidRisk");
+    expect(req.system).toContain("chat claim about their room differs from their alibi");
+    expect(req.system).toContain('you may send "" to hold off locking in');
+    const last = promptFor({ ...input(game()), chat, notes: NOTES, lastCall: true });
+    expect(last.system).toContain("last call before the deadline: pick a move now");
+    expect(last.system).not.toContain("hold off locking in");
   });
 });
 
