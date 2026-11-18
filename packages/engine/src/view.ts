@@ -162,6 +162,20 @@ export function lockedIn(state: GameState): PlayerId[] {
   return state.phase.kind === "planning" ? state.playerOrder.filter((id) => Object.hasOwn(state.moves, id)) : [];
 }
 
+/** Who has posted an alibi in the open alibi window (design §10.1: alibis are public `said` entries). */
+export function alibisIn(state: GameState): PlayerId[] {
+  const p = state.phase;
+  if (p.kind !== "alibi") return [];
+  const posted = new Set(state.log.flatMap((e) => (e.type === "said" && e.statement.kind === "alibi" && e.statement.round === p.round ? [e.statement.player] : [])));
+  return state.playerOrder.filter((id) => posted.has(id));
+}
+
+/** Who has a ballot in the open meeting, live or sealed (design §9.5). */
+export function voted(state: GameState): PlayerId[] {
+  const m = state.meeting;
+  return state.phase.kind === "meeting" && m ? state.playerOrder.filter((id) => Object.hasOwn(m.votes, id)) : [];
+}
+
 /**
  * Input for the "while you were away" summary (design §13): the events in this
  * view after `seq` (the last one the player saw), oldest first. -1 gives all.

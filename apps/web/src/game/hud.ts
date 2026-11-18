@@ -165,15 +165,16 @@ export function phaseInfo(view: PlayerView): PhaseInfo {
 }
 
 /**
- * The deadline `key` names. A round (`round:<n>`) ends at the earlier of its own
- * deadline and `roundEarly:<n>`, set once the whole crew has locked in (owner
- * decision, 2 Nov; design §4.1).
+ * The deadline `key` names. A round, alibi window or vote window (`round:<n>`,
+ * `alibi:<n>`, `closeMeeting:<id>`) ends at the earlier of its own deadline and
+ * its early end (`roundEarly:<n>` …), set once the whole crew has acted
+ * (owner, 2 Nov and 18 Nov; design §17.3).
  */
 export function timerFor(timers: readonly Timer[], key: string | null): Timer | null {
   if (!key) return null;
   const own = timers.find((t) => t.key === key) ?? null;
-  if (!key.startsWith("round:")) return own;
-  const early = timers.find((t) => t.key === `roundEarly:${key.slice("round:".length)}`) ?? null;
+  const at = key.indexOf(":");
+  const early = timers.find((t) => t.key === `${key.slice(0, at)}Early${key.slice(at)}`) ?? null;
   if (!own || !early) return own ?? early;
   return early.dueAt <= own.dueAt ? early : own;
 }

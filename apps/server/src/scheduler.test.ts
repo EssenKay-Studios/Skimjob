@@ -92,11 +92,12 @@ describe("presets (design §17)", () => {
     expect(tickFor(0.01)).toBe(100);
   });
 
-  it("the round deadline is the session length ÷ the round cap (design §17.1), with §17.3's grace", () => {
+  it("the round deadline is the session length ÷ the round cap (design §17.1), with §17.3's early end", () => {
     const rounds = (k: keyof typeof TIMINGS) => (BANK_JOB.roundCap * TIMINGS[k].roundMs) / 60_000;
     expect([rounds("15m"), rounds("1h"), rounds("3h"), rounds("1d") / 60, rounds("3d") / 60, rounds("1w") / 60]).toEqual([15, 60, 180, 24, 72, 168]);
     expect([TIMINGS["1h"].roundMs, TIMINGS["3h"].roundMs, TIMINGS["1d"].roundMs, TIMINGS["3d"].roundMs, TIMINGS["1w"].roundMs].map((ms) => ms / 60_000)).toEqual([5, 15, 120, 360, 840]);
-    expect(["1h", "3h", "1d", "3d", "1w"].map((k) => TIMINGS[k as keyof typeof TIMINGS].lockInGraceMs / 1000)).toEqual([10, 30, 120, 300, 300]);
+    // §17.3 (owner, 18 Nov): 10 s after the whole crew has acted, in every preset.
+    expect(Object.values(TIMINGS).map((t) => t.earlyEndMs / 1000)).toEqual([10, 10, 10, 10, 10, 10]);
     // §9.4, §17.1: 3 hours or less, meetings open automatically; window lengths in the table's ranges.
     expect([TIMINGS["15m"], TIMINGS["1h"], TIMINGS["3h"]].every((t) => t.autoMeetings)).toBe(true);
     expect(TIMINGS["1h"].meetingMs).toBe(3 * 60_000);

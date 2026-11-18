@@ -95,7 +95,9 @@ function lengthOf(key: string, t: Timing): number {
     case "round":
       return t.roundMs;
     case "roundEarly":
-      return t.lockInGraceMs;
+    case "alibiEarly":
+    case "closeMeetingEarly":
+      return t.earlyEndMs;
     case "alibi":
       return t.alibiMs; // design §10
     case "result":
@@ -265,9 +267,9 @@ describe("rows planned while the host has paused (design §15, §9.3)", () => {
     expect(await app.scheduler.tick()).toBe(0);
     expect((await post(`/games/${id}/resume`, host)).status).toBe(200);
     const rows = new Map((await deadlines(id)).map((r) => [r.key, r]));
-    expect(rows.get("roundEarly:1")).toEqual({ key: "roundEarly:1", due: clock.now() + t.lockInGraceMs, paused: false });
+    expect(rows.get("roundEarly:1")).toEqual({ key: "roundEarly:1", due: clock.now() + t.earlyEndMs, paused: false });
     expect(rows.get("round:1")).toEqual({ key: "round:1", due: clock.now() + t.roundMs - 30_000, paused: false });
-    clock.advance(t.lockInGraceMs - 1);
+    clock.advance(t.earlyEndMs - 1);
     expect(await app.scheduler.tick()).toBe(0);
     clock.advance(1);
     expect(await app.scheduler.tick()).toBe(1);

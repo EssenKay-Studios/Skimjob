@@ -8,12 +8,12 @@ export interface Timing {
   /** Planning time per round, from the moment the round starts: the session length ÷ the round cap. design §17.1 */
   readonly roundMs: number;
   /**
-   * Once the whole crew has locked in a move, the round resolves this long
-   * after the last lock-in (or at its deadline, if that comes first). Moves are
-   * final (design §3.2), so nothing restarts it.
-   * design §17.3 (owner, 6 Nov) [tunable].
+   * Once the whole crew has acted in a window (every move locked in, every
+   * alibi posted, every vote cast), it ends this long after the last one, or at
+   * its own deadline if that comes first. Every act is final (design §3.2,
+   * §9.5, §10.1), so nothing restarts it. design §17.3 (owner, 18 Nov) [tunable].
    */
-  readonly lockInGraceMs: number;
+  readonly earlyEndMs: number;
   /** The alibi window after every round's result: the same in every preset (content's `ALIBI_WINDOW_MS`, owner 13 Nov). design §10 */
   readonly alibiMs: number;
   /**
@@ -54,14 +54,14 @@ const H = 60 * MIN;
 /** design §17.1: the server divides the host's session length by the round cap (§6.2) to get the round deadline. */
 const round = (session: number): number => session / BANK_JOB.roundCap;
 
-/** design §17.1 table and §17.3 grace. "15m" is for playtests and tests. */
+/** design §17.1 table and §17.3 early end. "15m" is for playtests and tests. */
 export const TIMINGS: { readonly [K in SessionLength]: Timing } = {
-  "15m": { roundMs: round(15 * MIN), lockInGraceMs: 5 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 20 * S, meetingMs: 2 * MIN, emergencyNoticeMs: 20 * S, shakedownWindowMs: 15 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 20 * S },
-  "1h": { roundMs: round(1 * H), lockInGraceMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * MIN, meetingMs: 3 * MIN, emergencyNoticeMs: 1 * MIN, shakedownWindowMs: 30 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 2 * MIN },
-  "3h": { roundMs: round(3 * H), lockInGraceMs: 30 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * MIN, meetingMs: 5 * MIN, emergencyNoticeMs: 5 * MIN, shakedownWindowMs: 1 * MIN, autoMeetings: true, meetingLeadMs: 0, extendMs: 5 * MIN },
-  "1d": { roundMs: round(24 * H), lockInGraceMs: 2 * MIN, alibiMs: ALIBI_WINDOW_MS, resultMs: 30 * MIN, meetingMs: 10 * MIN, emergencyNoticeMs: 30 * MIN, shakedownWindowMs: 5 * MIN, autoMeetings: false, meetingLeadMs: 1 * H, extendMs: 30 * MIN },
-  "3d": { roundMs: round(72 * H), lockInGraceMs: 5 * MIN, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 1 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 1 * H },
-  "1w": { roundMs: round(168 * H), lockInGraceMs: 5 * MIN, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 2 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 2 * H },
+  "15m": { roundMs: round(15 * MIN), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 20 * S, meetingMs: 2 * MIN, emergencyNoticeMs: 20 * S, shakedownWindowMs: 15 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 20 * S },
+  "1h": { roundMs: round(1 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * MIN, meetingMs: 3 * MIN, emergencyNoticeMs: 1 * MIN, shakedownWindowMs: 30 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 2 * MIN },
+  "3h": { roundMs: round(3 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * MIN, meetingMs: 5 * MIN, emergencyNoticeMs: 5 * MIN, shakedownWindowMs: 1 * MIN, autoMeetings: true, meetingLeadMs: 0, extendMs: 5 * MIN },
+  "1d": { roundMs: round(24 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 30 * MIN, meetingMs: 10 * MIN, emergencyNoticeMs: 30 * MIN, shakedownWindowMs: 5 * MIN, autoMeetings: false, meetingLeadMs: 1 * H, extendMs: 30 * MIN },
+  "3d": { roundMs: round(72 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 1 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 1 * H },
+  "1w": { roundMs: round(168 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 2 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 2 * H },
 };
 
 /** `t` with every wall time multiplied by `k` (TIME_SCALE, config.ts): fast dev and E2E games. */
@@ -71,7 +71,7 @@ export function scaleTiming(t: Timing, k: number): Timing {
   return {
     ...t,
     roundMs: ms(t.roundMs),
-    lockInGraceMs: ms(t.lockInGraceMs),
+    earlyEndMs: ms(t.earlyEndMs),
     alibiMs: ms(t.alibiMs),
     resultMs: ms(t.resultMs),
     meetingMs: ms(t.meetingMs),

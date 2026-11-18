@@ -19,7 +19,7 @@
 // - The engine refuses a deadline that isn't pending (rounds are named), so
 //   even a stale row can't resolve anything twice. A refused row is dropped
 //   and the game re-planned; any other failure keeps the row for a retry.
-import { isOver, lockedIn, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
+import { alibisIn, isOver, lockedIn, voted, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
 import type { FastifyBaseLogger } from "fastify";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
@@ -39,26 +39,28 @@ const advance = (deadline: Deadline): SystemCommand => ({ type: "advance", deadl
 
 /**
  * The deadlines the host's extend moves on (M2-13, design §15): the round being
- * planned (with its early end, set once everyone locked in), the alibi window
- * (design §10), the result window or the open vote window. None in other phases.
+ * planned, the alibi window (design §10) and the open vote window, each with its
+ * early end (set once everyone has acted, §17.3), or the result window. None in other phases.
  */
 export function extendKeys(s: GameState): readonly string[] {
   switch (s.phase.kind) {
     case "planning":
       return [`round:${s.phase.round}`, `roundEarly:${s.phase.round}`];
     case "alibi":
-      return [`alibi:${s.phase.round}`];
+      return [`alibi:${s.phase.round}`, `alibiEarly:${s.phase.round}`];
     case "result":
       return [`result:${s.phase.round}`];
     case "meeting":
-      return [`closeMeeting:${s.phase.meetingId}`];
+      return [`closeMeeting:${s.phase.meetingId}`, `closeMeetingEarly:${s.phase.meetingId}`];
     default:
       return [];
   }
 }
 
+/** Every seat is in `done` (has locked in its move, posted its alibi or voted). */
+const everyone = (s: GameState, done: readonly string[]): boolean => s.playerOrder.length > 0 && done.length === s.playerOrder.length;
 /** Every seat has locked in a move for the round being planned (public: `moveLocked`, design §5.1). */
-export const allLockedIn = (s: GameState): boolean => s.playerOrder.length > 0 && lockedIn(s).length === s.playerOrder.length;
+export const allLockedIn = (s: GameState): boolean => everyone(s, lockedIn(s));
 
 /** Strict ISO 8601 with a zone (Date.parse alone reads labels like "meeting-1" loosely). */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -73,19 +75,27 @@ type Rule = (s: GameState, t: Timing, now: number) => readonly PlannedDeadline[]
  */
 export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeeting"]: Rule } = {
   // The round being planned. design §4.1
-  // Once every seat has locked in, `roundEarly:<n>` resolves it `lockInGraceMs` later (owner decision,
-  // 2 Nov): set once, so a change during the grace doesn't restart it; whichever row falls due first
-  // resolves the round, and the other one is dropped with it. design §4.1, §5.1
+  // Once every seat has locked in, `roundEarly:<n>` resolves it `earlyEndMs` later (owner, 2 Nov; 10 s in
+  // every preset, owner 18 Nov): set once, so nothing restarts it; whichever row falls due first
+  // resolves the round, and the other one is dropped with it. design §4.1, §5.1, §17.3
   round: (s, t, now) => {
     if (s.phase.kind !== "planning") return [];
     const { round } = s.phase;
     const command = advance({ kind: "round", round });
     const out: PlannedDeadline[] = [{ key: `round:${round}`, command, dueAt: now + t.roundMs }];
-    if (allLockedIn(s)) out.push({ key: `roundEarly:${round}`, command, dueAt: now + t.lockInGraceMs });
+    if (allLockedIn(s)) out.push({ key: `roundEarly:${round}`, command, dueAt: now + t.earlyEndMs });
     return out;
   },
-  // The alibi window after every round's result: planning waits for it. design §4.1, §10
-  alibi: (s, t, now) => (s.phase.kind === "alibi" ? [{ key: `alibi:${s.phase.round}`, command: advance({ kind: "alibi", round: s.phase.round }), dueAt: now + t.alibiMs }] : []),
+  // The alibi window after every round's result: planning waits for it; it ends early, as a round does,
+  // once every seat has posted an alibi (`alibiEarly:<n>`). design §4.1, §10.1, §17.3
+  alibi: (s, t, now) => {
+    if (s.phase.kind !== "alibi") return [];
+    const { round } = s.phase;
+    const command = advance({ kind: "alibi", round });
+    const out: PlannedDeadline[] = [{ key: `alibi:${round}`, command, dueAt: now + t.alibiMs }];
+    if (everyone(s, alibisIn(s))) out.push({ key: `alibiEarly:${round}`, command, dueAt: now + t.earlyEndMs });
+    return out;
+  },
   // The result window, when an emergency can be called; once one is, the next round waits for its meeting. design §9.3
   result: (s, t, now) =>
     s.phase.kind === "result" && !s.pendingEmergency
@@ -119,10 +129,16 @@ export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeetin
     }
     return out;
   },
-  closeMeeting: (s, t, now) =>
-    s.phase.kind === "meeting"
-      ? [{ key: `closeMeeting:${s.phase.meetingId}`, command: advance({ kind: "closeMeeting", meetingId: s.phase.meetingId }), dueAt: now + t.meetingMs }]
-      : [],
+  // The vote window; it ends early, as a round does, once every seat has voted (sealed votes count;
+  // `closeMeetingEarly:<id>`). design §9.5, §17.3
+  closeMeeting: (s, t, now) => {
+    if (s.phase.kind !== "meeting") return [];
+    const { meetingId } = s.phase;
+    const command = advance({ kind: "closeMeeting", meetingId });
+    const out: PlannedDeadline[] = [{ key: `closeMeeting:${meetingId}`, command, dueAt: now + t.meetingMs }];
+    if (everyone(s, voted(s))) out.push({ key: `closeMeetingEarly:${meetingId}`, command, dueAt: now + t.earlyEndMs });
+    return out;
+  },
   // Always the full window: it is set once, here, and a Bail choice doesn't touch it. design §9.6
   resolveShakedown: (s, t, now) =>
     s.phase.kind === "shakedownPending"
