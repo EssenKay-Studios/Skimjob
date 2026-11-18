@@ -64,10 +64,6 @@ It stops at the first failing step, and does nothing at all when only `.md` file
 
 **Theme-token lint.** `scripts/theme-lint.mjs` checks every `.css`, `.ts` and `.tsx` file under `apps/web/src` except `theme.css` and tests: no raw colour (`#hex`, `rgb()`, `hsl()`, ...), `font-family`/`font` only a `--font-*` token or `inherit`, and `border-radius`, `box-shadow` and `text-shadow` only `var(--...)`, `0`, `none` or `inherit`. `scripts/theme-lint.baseline.json` holds the number of violations per file that predate the lint; it can only go down (a file over its count, or any count for a file not listed, fails). When you clean a file up, run `node scripts/theme-lint.mjs --update` to lower it. The baseline only shrinks: reviewers reject a PR whose baseline diff adds a file or raises a number (`--update` does not stop it). New styles use or add a `theme.css` token.
 
-## Known flaky e2e
-
-- `alibi.spec.ts` (desktop), at "I was in the Office" (#390): the alibi pop-up lives on a 20 s wall-clock window (`ALIBI_WINDOW_MS`) that no spec can stretch. On a loaded CI runner the tile click and the confirm button can land after it closed, and the pop-up is gone. 10 of 10 runs pass on an idle machine.
-
 ## Running the suite
 
 Run the suite after any change to rules, numbers or bots. It shows what the change did to balance.
