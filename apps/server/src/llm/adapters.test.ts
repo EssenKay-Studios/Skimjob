@@ -185,6 +185,17 @@ describe("request shapes", () => {
     expect(row!.dollars).toBeCloseTo((2 * (300 * 0.1 + 2_000 * 0.01 + 1_000 * 0.125 + 10 * 0.5)) / 1_000_000, 12);
   });
 
+  it("anthropic: thinking is turned off for Haiku only (Sonnet rejects `disabled`)", async () => {
+    const sent: Sent[] = [];
+    for (const model of ["claude-haiku-5-5", "claude-sonnet-5-5"]) {
+      const config = loadConfig({ LLM_PROVIDER: "anthropic", LLM_MODEL: model, ANTHROPIC_API_KEY: KEY }).llm;
+      const llm = llmLayer({ config, db, fetch: recordedFetch([RECORDED.anthropic!.structured], sent) })(gameId, "decision");
+      await llm.send({ messages: [{ role: "user", text: "Go" }], maxTokens: 50 });
+    }
+    expect(sent[0]!.body.thinking).toEqual({ type: "disabled" });
+    expect(sent[1]!.body).not.toHaveProperty("thinking");
+  });
+
   it("openai: json_schema response format and max_completion_tokens", async () => {
     const [first, second] = await twoCalls("openai");
     expect(first).toMatchObject({ model: "gpt-5-mini", max_completion_tokens: 500, tools: [{ type: "function", function: { name: "rule", parameters: TOOLS[0]!.parameters } }] });

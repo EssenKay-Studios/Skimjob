@@ -34,6 +34,9 @@ export function anthropicAdapter(opts: { apiKey: string; model: string; fetch: F
       const body = {
         model: opts.model,
         max_tokens: req.maxTokens,
+        // Haiku thinks by default: its thinking tokens count against max_tokens (cut-off JSON) and add seconds to a decision with a short budget.
+        // Sonnet doesn't think before it answers, and rejects "disabled".
+        ...(opts.model.includes("haiku") ? { thinking: { type: "disabled" } } : {}),
         // #385: one cache breakpoint at the end of the system text caches the tools and system (render order: tools, system, messages).
         ...(req.system ? { system: req.cachePrefix ? [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }] : req.system } : {}),
         messages: req.messages.map(message),
