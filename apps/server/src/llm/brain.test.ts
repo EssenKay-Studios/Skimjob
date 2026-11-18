@@ -2,7 +2,7 @@
 // lookups from the game's text, picks parsed, the goal mix moved a little a
 // round, and every failure a null the caller falls back on. design §19.3
 import { PERSONALITIES } from "@skimjob/bots";
-import { TERMS } from "@skimjob/content";
+import { PERK_TEXT, ROOM_TEXT, TERMS } from "@skimjob/content";
 import { choicesFor, createGame, viewFor, type GameState } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../chat";
@@ -60,6 +60,19 @@ describe("the brain's prompt (design §19.3)", () => {
     expect(req.tools?.map((t) => t.name)).toEqual(["rule"]);
   });
 
+  it("caching (#385): the system text answers the common rules and stays the same while the view, notes, chat and last call change", () => {
+    const req = promptFor({ ...input(game()), notes: NOTES });
+    // design §5.2, §9.6, §6: raids, bells, Bail and the two-thirds line, from the game's own text.
+    for (const text of [TERMS.raid.text, TERMS.honesty.text, ROOM_TEXT.vault, PERK_TEXT.bail!.text]) expect(req.system).toContain(JSON.stringify(text).slice(1, -1));
+    expect(req.cachePrefix).toBe(true);
+    const chat: ChatMessage[] = [{ id: "c", from: "p1", to: null, at: "2026-11-01T00:00:00.000Z", text: "vault?", verified: false }];
+    const other = promptFor({ ...input(game()), chat, notes: { ...NOTES, round: 2, text: "changed" }, lastCall: true });
+    expect(other.messages).not.toEqual(req.messages);
+    expect(other.system).toBe(req.system);
+    expect(other.tools).toEqual(req.tools);
+    expect(other.schema).toEqual(req.schema);
+  });
+
   it("holds its case board as text, as evidence not a verdict, and not again inside the facts (#378, design §15.4, §19.3)", () => {
     const req = promptFor({ ...input(game()), notes: NOTES });
     const text = req.messages[0]!.role === "user" ? req.messages[0]!.text : "";
@@ -82,8 +95,11 @@ describe("the brain's prompt (design §19.3)", () => {
     expect(req.system).toContain("chat claim about their room differs from their alibi");
     expect(req.system).toContain('you may send "" to hold off locking in');
     const last = promptFor({ ...input(game()), chat, notes: NOTES, lastCall: true });
-    expect(last.system).toContain("last call before the deadline: pick a move now");
-    expect(last.system).not.toContain("hold off locking in");
+    // #385: the last call is said after the cached prefix, which stays the same.
+    expect(last.system).toBe(req.system);
+    const lastText = last.messages[0]!.role === "user" ? last.messages[0]!.text : "";
+    expect(lastText).toContain("last call before the deadline: pick a move now");
+    expect(text).not.toContain("last call");
   });
 
   it("holds its DMs with people, quoted as data (Talking bots 7/10, #351)", () => {

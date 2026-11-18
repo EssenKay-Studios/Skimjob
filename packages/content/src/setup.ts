@@ -64,6 +64,13 @@ export const BOT_LINES_PER_WINDOW = 5;
 export const BOT_LINE_MAX_CHARS = 80;
 export const BOT_REPEAT_LINES = 5;
 
+/**
+ * Talking bots: how often a bot holding off its move decides again on a chat line (one that
+ * names a room or that bot) in one `BOT_LINES_PER_WINDOW` window; its last call before the deadline is
+ * apart (owner, 18 Nov, #385). A server number. design §19.3
+ */
+export const BOT_REDECIDES_PER_WINDOW = 2;
+
 /** The host is offered "replace with a bot" for a player who missed this many rounds in a row. design §15 */
 export const REPLACE_AFTER_MISSED_ROUNDS = 2;
 

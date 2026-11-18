@@ -18,6 +18,7 @@ import { testDb } from "./testkit";
 const LOBBY = '{"type":"submitMove","move":{"room":"lobby","duffel":1,"pocket":0}}';
 // live.ts BRAIN_MS + BRAIN_MARGIN_MS: below this much time to the deadline, only one decision fits.
 const LAST_CALL_MS = 20_000 + 5_000;
+const userText = (r: LlmRequest) => r.messages.flatMap((m) => (m.role === "user" ? [m.text] : [])).join("\n");
 const pick = (command: string): LlmReply => ({ ...fakeReply(""), json: { plan: "p", goal: { crew: 1, few: 0, alone: 0 }, notes: "n", command } });
 
 let db: Db;
@@ -79,7 +80,7 @@ describe("QA: LLM-timed lock-in (#350, design §17.3)", () => {
     await tickAt(g.due - LAST_CALL_MS + 1);
     // Each bot is asked (again when another bot's lock-in changes its view).
     expect(new Set(fake.calls.map((r) => /You play as (\S+?),/.exec(r.system ?? "")?.[1]))).toEqual(new Set(g.bots));
-    for (const r of fake.calls) expect(r.system).toContain("last call before the deadline");
+    for (const r of fake.calls) expect(userText(r)).toContain("last call before the deadline");
     expect(await g.moves()).toEqual(g.bots.map(() => ({ room: "lobby", duffel: 1, pocket: 0 })));
     expect((await store.load(g.id))!.phase).toEqual({ kind: "planning", round: 1 });
   });
@@ -89,7 +90,7 @@ describe("QA: LLM-timed lock-in (#350, design §17.3)", () => {
     fake.calls.length = 0;
     await tickAt(g.due - LAST_CALL_MS + 1_000);
     expect(fake.calls.length).toBeGreaterThanOrEqual(3);
-    for (const r of fake.calls) expect(r.system).toContain("last call before the deadline");
+    for (const r of fake.calls) expect(userText(r)).toContain("last call before the deadline");
     for (const m of await g.moves()) expect(m).toBeDefined();
     expect((await store.load(g.id))!.phase).toEqual({ kind: "planning", round: 1 });
     // Nothing holds on: a later tick asks no one.
