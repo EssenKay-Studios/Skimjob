@@ -3,13 +3,13 @@
 import type { LlmAdapter, LlmReply, LlmRequest } from "./types";
 
 /** Each call runs `answer` with the request; a thrown error is a failed call, like a provider's. */
-export function fakeAdapter(answer: (request: LlmRequest, call: number) => LlmReply | Promise<LlmReply>): LlmAdapter & { readonly calls: LlmRequest[] } {
+export function fakeAdapter(answer: (request: LlmRequest, call: number, signal: AbortSignal) => LlmReply | Promise<LlmReply>): LlmAdapter & { readonly calls: LlmRequest[] } {
   const calls: LlmRequest[] = [];
   return {
     calls,
     async complete(request, signal) {
       calls.push(request);
-      const reply = answer(request, calls.length);
+      const reply = answer(request, calls.length, signal);
       // A reply that never settles stays pending until the layer's timeout aborts it.
       return Promise.race([
         reply,

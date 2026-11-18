@@ -185,13 +185,18 @@ export async function decide(
   llm: LlmProvider,
   input: DecideInput & { notes: BotNotes | null },
   budgetMs: number,
+  /** Aborted when a newer decision supersedes this one. */
+  superseded?: AbortSignal,
 ): Promise<Decision | null> {
+  // A decision dropped (late or superseded) stops its provider call, which counts only the tokens the provider reports.
+  const stop = new AbortController();
+  const signal = superseded ? AbortSignal.any([superseded, stop.signal]) : stop.signal;
   const notes = input.notes ?? { round: input.view.round, goal: startGoal(input.personality), text: "" };
   const request = promptFor({ ...input, notes });
   const ask = async (): Promise<Decision | null> => {
     const messages: LlmMessage[] = [...request.messages];
     for (let lookup = 0; lookup <= MAX_LOOKUPS; lookup++) {
-      const res = await llm.send({ ...request, messages, tools: lookup < MAX_LOOKUPS ? [RULE_TOOL] : [] });
+      const res = await llm.send({ ...request, messages, tools: lookup < MAX_LOOKUPS ? [RULE_TOOL] : [] }, signal);
       if (!res.ok) return null;
       const { message, json } = res.reply;
       if (message.toolCalls.length === 0) {
@@ -211,7 +216,11 @@ export async function decide(
     return null;
   };
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), budgetMs)));
-  // ponytail: a late call is dropped, not aborted (its cost is still counted); pass a signal through the layer if that cost matters.
+  const late = new Promise<null>((resolve) =>
+    (timer = setTimeout(() => {
+      stop.abort();
+      resolve(null);
+    }, budgetMs)),
+  );
   return Promise.race([ask(), late]).finally(() => clearTimeout(timer));
 }

@@ -22,8 +22,8 @@ let db: Db;
 let app: FastifyInstance;
 let store: GameStore;
 let clock: FakeClock;
-let answer: (request: LlmRequest) => LlmReply | Promise<LlmReply>;
-const fake = fakeAdapter((request) => answer(request));
+let answer: (request: LlmRequest, signal: AbortSignal) => LlmReply | Promise<LlmReply>;
+const fake = fakeAdapter((request, _call, signal) => answer(request, signal));
 beforeAll(async () => {
   db = await testDb();
   store = createGameStore(db);
@@ -93,11 +93,15 @@ describe("LLM bots (design §19.3, #348)", () => {
   it("a thought still in flight when a new window opens is superseded: the bot answers the new window", async () => {
     // Every decision before round 2's move is held; round 2's move answers at once.
     const held: (() => void)[] = [];
+    const heldSignals: AbortSignal[] = [];
     const STALE = pick('{"type":"submitMove","move":{"room":"lobby","duffel":0,"pocket":1}}');
-    answer = (request) =>
+    answer = (request, signal) =>
       request.messages.some((m) => m.role === "user" && m.text.includes('"phase":{"kind":"planning","round":2}'))
         ? pick(LOBBY)
-        : new Promise((resolve) => held.push(() => resolve(STALE)));
+        : new Promise((resolve) => {
+            held.push(() => resolve(STALE));
+            heldSignals.push(signal);
+          });
     const host = (await call("/auth/guest", null, { nickname: "Host" })).session!;
     const game = (await call("/games", host, { settings: { talkingBots: true } })).body;
     for (let i = 0; i < 3; i++) await call(`/games/${game.id}/bots`, host, { personality: "honest" });
@@ -110,6 +114,9 @@ describe("LLM bots (design §19.3, #348)", () => {
       await app.scheduler.tick();
     }
     expect(held.length).toBeGreaterThan(0);
+    // Design §19.4: each dropped thought's provider call was aborted, at the drop itself
+    // (also the ones whose newer view gave the seat no options: the phase moved on).
+    expect(heldSignals.map((s) => s.aborted)).toEqual(heldSignals.map(() => true));
     // The old thoughts land late, with a pick that is listed again in round 2: dropped, not sent.
     // (Earlier tests' games tick too; anything they ask from here on answers at once.)
     answer = () => pick(LOBBY);

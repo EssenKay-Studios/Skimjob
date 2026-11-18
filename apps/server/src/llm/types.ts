@@ -68,7 +68,8 @@ export type LlmResult = { readonly ok: true; readonly reply: LlmReply } | { read
 
 /** What bot code talks to: one game, one role (decision or talk). Never throws. */
 export interface LlmProvider {
-  send(request: LlmRequest): Promise<LlmResult>;
+  /** An aborted `signal` stops the provider call (no retry) and gives an error result. */
+  send(request: LlmRequest, signal?: AbortSignal): Promise<LlmResult>;
 }
 
 /** One provider's HTTP API. Throws LlmHttpError (or a network/abort error) on failure. */
