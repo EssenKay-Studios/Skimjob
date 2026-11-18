@@ -30,8 +30,8 @@ const notes = (text: string): BotNotes => ({ round: 1, goal: { crew: 1, few: 0, 
 
 describe("reply guards at their limits (design §15.2)", () => {
   it("drops a reply over the bot line limit, counting characters not UTF-16 units; people's limit is unchanged", () => {
-    expect(cleanSay("🙂".repeat(BOT_LINE_MAX_CHARS), inRoom("lobby"), false)).toHaveLength(BOT_LINE_MAX_CHARS * 2);
-    expect(cleanSay("🙂".repeat(BOT_LINE_MAX_CHARS + 1), inRoom("lobby"), false)).toBeNull();
+    expect(cleanSay(`3${"🙂".repeat(BOT_LINE_MAX_CHARS - 1)}`, inRoom("lobby"), false)).toHaveLength(BOT_LINE_MAX_CHARS * 2 - 1);
+    expect(cleanSay(`3${"🙂".repeat(BOT_LINE_MAX_CHARS)}`, inRoom("lobby"), false)).toBeNull();
     expect(CHAT_MAX_CHARS).toBe(500);
   });
 
@@ -107,13 +107,13 @@ describe("QA: where a bot's message goes (Talking bots 7/10, #351; design §15.2
   const props = (state: GameState, mode: TalkMode) => Object.keys((talkPromptFor(input(state, mode)).schema!.schema as { properties: object }).properties);
 
   it("a DM call always answers in its thread, whatever `dm` the model sets", async () => {
-    expect(await talk(reply({ say: "deal", lie: false, opinion: "o", dm: "p2" }), input(game(), { dm: "p0" }))).toMatchObject({ say: "deal", to: "p0" });
+    expect(await talk(reply({ say: "deal: vault", lie: false, opinion: "o", dm: "p2" }), input(game(), { dm: "p0" }))).toMatchObject({ say: "deal: vault", to: "p0" });
   });
 
   it("a crew call can't DM itself; a blank `dm` means the crew chat", async () => {
-    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: "p1" }), input(game(), crewMode))).toMatchObject({ say: null });
-    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: "  " }), input(game(), crewMode))).toMatchObject({ say: "psst", to: null });
-    expect(await talk(reply({ say: "psst", lie: false, opinion: "o", dm: " p0 " }), input(game(), crewMode))).toMatchObject({ say: "psst", to: "p0" });
+    expect(await talk(reply({ say: "psst, vault", lie: false, opinion: "o", dm: "p1" }), input(game(), crewMode))).toMatchObject({ say: null });
+    expect(await talk(reply({ say: "psst, vault", lie: false, opinion: "o", dm: "  " }), input(game(), crewMode))).toMatchObject({ say: "psst, vault", to: null });
+    expect(await talk(reply({ say: "psst, vault", lie: false, opinion: "o", dm: " p0 " }), input(game(), crewMode))).toMatchObject({ say: "psst, vault", to: "p0" });
   });
 
   it("with no person at the table there is nobody to DM: no `dm` field is offered", () => {

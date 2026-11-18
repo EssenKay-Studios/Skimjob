@@ -111,7 +111,7 @@ describe("what a bot's crew line wakes (design §16, #386)", () => {
     socket.ws.close();
     return { ...g, speaker, woken: wokenBy(LINE) };
   }
-  const LINE = "Psst, quiet one over here.";
+  const LINE = "Psst, quiet one in the Lobby.";
 
   it("a line naming one bot wakes only that bot", async () => {
     const { bots, woken } = await botSpeaks((b) => [b[2]!]);

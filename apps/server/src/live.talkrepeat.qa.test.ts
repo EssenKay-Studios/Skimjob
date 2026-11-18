@@ -57,13 +57,13 @@ describe("repeats never post and don't count toward the cap (design §16, #386)"
     let speaker: string | null = null;
     let calls = 0;
     const REPEATS = 3;
-    // The first bot to talk says "Same line." (posted), then the same line in other casing/punctuation REPEATS times, then new lines.
+    // The first bot to talk says "Same vault line." (posted), then the same line in other casing/punctuation REPEATS times, then new lines.
     talkAnswer = (r) => {
       const me = /You play as (\w+),/.exec(r.system!)![1]!;
       speaker ??= me;
       if (me !== speaker) return say("");
       calls++;
-      return calls === 1 ? say("Same line.") : calls <= 1 + REPEATS ? say(calls % 2 ? "SAME LINE" : "same, line!") : say(`New line ${calls}`);
+      return calls === 1 ? say("Same vault line.") : calls <= 1 + REPEATS ? say(calls % 2 ? "SAME VAULT LINE" : "same, vault line!") : say(`New line ${calls}`);
     };
     await call(`/games/${game.id}/start`, host);
     await app.live.botsIdle();
@@ -82,7 +82,7 @@ describe("repeats never post and don't count toward the cap (design §16, #386)"
 
     const rows = await db.query<{ text: string }>("select text from chat_messages where game_id = $1 and from_player = $2 and whisper is null order by n", [game.id, speaker]);
     expect(calls).toBe(1 + REPEATS + BOT_LINES_PER_WINDOW - 1);
-    expect(rows.map((r) => r.text)).toEqual(["Same line.", ...Array.from({ length: BOT_LINES_PER_WINDOW - 1 }, (_, i) => `New line ${i + 2 + REPEATS}`)]);
+    expect(rows.map((r) => r.text)).toEqual(["Same vault line.", ...Array.from({ length: BOT_LINES_PER_WINDOW - 1 }, (_, i) => `New line ${i + 2 + REPEATS}`)]);
     expect((await store.load(game.id))!.phase.kind).toBe("planning");
   });
 });
