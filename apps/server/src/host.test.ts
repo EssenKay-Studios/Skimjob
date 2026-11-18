@@ -142,7 +142,7 @@ describe("pause and resume (design §15, §4.1)", () => {
     expect([...before.values()].every((r) => !r.paused)).toBe(true);
     // #361: each deadline carries its length (due time minus creation time).
     expect(before.get("round:1")!.length).toBe(H1.roundMs);
-    expect(before.get("roundEarly:1")!.length).toBe(H1.lockInGraceMs);
+    expect(before.get("roundEarly:1")!.length).toBe(H1.earlyEndMs);
 
     clock.advance(1000);
     expect((await req("POST", `/games/${id}/pause`, seats[0]!.who)).status).toBe(200);

@@ -108,7 +108,7 @@ After the round, each player learns **who else was in their room** (none in a bl
 
 ### 4.1 Phases
 
-**Round start** (event card, §13; power-cut announcements) → **Planning** (moves, powers, perks, chat; until everyone has locked in plus a short grace, or the deadline, §17.3) → **Resolution** (§4.2) → the **alibi window** (§10.1) → a meeting if one is due (§9) → the **result window**, when an emergency can be called (§9.3) → the next round, or the end (§6.2).
+**Round start** (event card, §13; power-cut announcements) → **Planning** (moves, powers, perks, chat; until 10 s after everyone has locked in, or the deadline, §17.3) → **Resolution** (§4.2) → the **alibi window** (§10.1) → a meeting if one is due (§9) → the **result window**, when an emergency can be called (§9.3) → the next round, or the end (§6.2).
 
 ### 4.2 End-of-round order *(owner, 4 Nov)*
 
@@ -297,7 +297,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 
 ### 9.5 Voting
 
-- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*.
+- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*. Once everyone has voted, the window ends 10 s later unless it ends sooner (§17.3); that everyone has voted is public in every mode, through the countdown *(owner, 18 Nov)*.
 - **To pass**, a shakedown needs at least **half the crew voting** (every seat, bots included; live or sealed ballots) and **more than half of the votes cast** for that target. *(Owner, 6 Nov.)* A skip counts as a vote cast; the Smooth Talker's ballot, a skip included, counts twice. Bots are players and count in both. The tally shown counts one per ballot *(owner, 6 Nov)*.
 - **Sealed votes:** a player can leave a vote in advance; it counts in the next meeting that opens and is then used up. It is final: it can't be sealed again before it's used, and once sealed it is your vote in that meeting, so you can't vote live there *(owner, 16 Nov)*. A sealed vote naming a player who is protected when the meeting opens counts as a skip *(owner, 6 Nov)*.
 - **Vote visibility** is a host setting: *Hidden then revealed* (default: secret while voting, in the ledger afterwards), *Open* (live), or *Secret* (only the tally, ever; the one exception is the **Check ballot** perk, §12).
@@ -329,7 +329,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 ### 10.1 The alibi window
 
 - **After every round** that doesn't end the game (§4.2 step 8a): resolution → the alibi window → the meeting the round called, the result window or the next round's planning. **Planning starts only when the alibi window ends.**
-- **20 seconds in every preset** [tunable], one value in content. A host pause stops its clock; extending the round also works on it (§16). The engine has no clock: the server closes the window as it closes a round (§17.2).
+- **20 seconds in every preset** [tunable], one value in content; it ends 10 s after everyone has posted an alibi, if that comes first (§17.3). A host pause stops its clock; extending the round also works on it (§16). The engine has no clock: the server closes the window as it closes a round (§17.2).
 - **The pop-up:** it opens for every human player as soon as the round resolves, titled "Psst. Where were you?" with the raccoon: a countdown bar and one tile per room in play that round (a raided room included), each with the room's interior art, icon, name and a short note. "I was in the …" posts the alibi, true or a lie, as a public **said** entry. It can't be changed: **one alibi per player per round.**
 - **Timeout:** the pop-up disappears on its own when the window ends, answered or not. There is no other way to post an alibi, and none for an older round. A player who opens the game while the window is still open sees the pop-up then.
 - **No answer is a fact:** at the window's close the engine emits one public event naming everyone who played the round and posted no alibi, each in the room they were really in. A player who sat the round out (§3.3) was in no room, so has none.
@@ -553,7 +553,7 @@ The engine knows rounds and phases, not time. The server's scheduler calls `adva
 
 ### 17.3 Deadlines and lock-ins
 
-- A round ends at its deadline, or a short **grace** after everyone has locked in, whichever comes first; a move is final (§3.2), so nothing restarts it. Grace [tunable] *(owner, 6 Nov)*: 15 min 5 s (provisional), 1 h 10 s, 3 h 30 s, 1 d 2 min, 3 d 5 min, 1 w 5 min.
+- **Early end:** a round ends at its deadline, or **10 seconds** after everyone has locked in, whichever comes first; so do the alibi window (once everyone has posted an alibi, §10.1) and a vote window (once everyone has voted, sealed votes included, §9.5). Every act is final (§3.2, §9.5, §10.1), so nothing restarts it. 10 s in every preset [tunable] *(owner, 18 Nov; was a per-preset grace of 5 s to 5 min)*. The Bail choice window always runs its full length (§9.6).
 - A missed move is the Lobby, 1 coin, handed in (§3.3).
 - **Lock-ins are public** (who has locked in, never what); **presence is public** (online now, or last seen), from the server and never the log. Bots show as bots.
 

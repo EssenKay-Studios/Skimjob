@@ -147,6 +147,18 @@ describe("seats", () => {
     expect(timerFor([{ ...early, dueAt: 60_000 }, round], "round:2")).toBe(round);
     expect(timerFor([early, { key: "result:2", dueAt: 1, lengthMs: 60_000, pausedAt: null }], "result:2")?.key).toBe("result:2");
   });
+
+  it("the alibi and vote windows show their early end too, once everyone has acted (owner, 18 Nov; design §17.3)", () => {
+    const alibi = { key: "alibi:3", dueAt: 20_000, lengthMs: 20_000, pausedAt: null };
+    const alibiEarly = { key: "alibiEarly:3", dueAt: 12_000, lengthMs: 10_000, pausedAt: null };
+    expect(timerFor([alibi, alibiEarly], "alibi:3")).toBe(alibiEarly);
+    expect(timerFor([alibi, { ...alibiEarly, key: "alibiEarly:2" }], "alibi:3")).toBe(alibi);
+    const close = { key: "closeMeeting:meeting-1", dueAt: 180_000, lengthMs: 180_000, pausedAt: null };
+    const closeEarly = { key: "closeMeetingEarly:meeting-1", dueAt: 40_000, lengthMs: 10_000, pausedAt: null };
+    expect(timerFor([close, closeEarly], "closeMeeting:meeting-1")).toBe(closeEarly);
+    // The bar measures against the window's own length, so the last 10 s show as a sliver.
+    expect(barShare([close, closeEarly], "closeMeeting:meeting-1", 30_000)).toBeCloseTo(10_000 / 180_000);
+  });
 });
 
 describe("move panel", () => {

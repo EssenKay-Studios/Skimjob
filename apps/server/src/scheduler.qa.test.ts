@@ -288,7 +288,7 @@ describe("humans before a deadline (design §5)", () => {
 const byDue = async (id: string) => (await deadlines(id)).sort((a, b) => a.due - b.due);
 
 describe("early round end once the whole crew has locked in (owner decision, 2 Nov; design §4.1, §5.1)", () => {
-  it("the round resolves lockInGraceMs after the last lock-in; a refused second move during the grace doesn't restart it; the result window stays timed", { timeout: 60_000 }, async () => {
+  it("the round resolves earlyEndMs after the last lock-in; a refused second move during the grace doesn't restart it; the result window stays timed", { timeout: 60_000 }, async () => {
     await fresh();
     const { id, host } = await startGame(2, { sessionLength: "15m" });
     const t = TIMINGS["15m"];
@@ -301,10 +301,10 @@ describe("early round end once the whole crew has locked in (owner decision, 2 N
     clock.advance(10_000);
     const room = viewFor(s, hostId).rooms.find((r) => r !== "security")!;
     expect(await send(id, host, { type: "submitMove", move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
-    const early = { key: "roundEarly:1", due: clock.now() + t.lockInGraceMs, paused: false };
+    const early = { key: "roundEarly:1", due: clock.now() + t.earlyEndMs, paused: false };
     expect(await byDue(id)).toEqual([early, round1]);
     // A second move during the grace is refused (design §3.2): still the same due time.
-    clock.advance(t.lockInGraceMs - 1000);
+    clock.advance(t.earlyEndMs - 1000);
     expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
     expect(await byDue(id)).toEqual([early, round1]);
     expect(await app.scheduler.tick()).toBe(0);
@@ -327,10 +327,10 @@ describe("early round end once the whole crew has locked in (owner decision, 2 N
 
   it("the grace scales with TIME_SCALE and never outlasts the round", () => {
     for (const [k, t] of Object.entries(TIMINGS)) {
-      expect(t.lockInGraceMs, k).toBeGreaterThan(0);
-      expect(t.lockInGraceMs, k).toBeLessThan(t.roundMs / 4);
+      expect(t.earlyEndMs, k).toBeGreaterThan(0);
+      expect(t.earlyEndMs, k).toBeLessThan(t.roundMs / 4);
     }
-    expect(scaleTiming(TIMINGS["15m"], 0.1).lockInGraceMs).toBe(TIMINGS["15m"].lockInGraceMs / 10);
+    expect(scaleTiming(TIMINGS["15m"], 0.1).earlyEndMs).toBe(TIMINGS["15m"].earlyEndMs / 10);
   });
 });
 
@@ -418,5 +418,70 @@ describe("transient database errors on a deadline (30c9f9e retry/backoff)", () =
       const log = await playWithFault(fault, at);
       expect(log, String(fault)).toEqual(clean);
     }
+  });
+});
+
+describe("the alibi and vote windows end 10 s after the whole crew has acted (owner, 18 Nov; design §17.3)", () => {
+  it("every alibi in: alibiEarly ends the window; every vote in: closeMeetingEarly ends the meeting; neither restarts", { timeout: 60_000 }, async () => {
+    await fresh();
+    forcedSeed = "qa-early-end";
+    const t = TIMINGS["1h"];
+    const { id, host } = await startGame(2, { sessionLength: "1h" });
+    expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ ok: true });
+    clock.advance(t.earlyEndMs);
+    expect(await app.scheduler.tick()).toBe(1);
+    let s = await load(id);
+    expect(s.phase).toEqual({ kind: "alibi", round: 1 });
+    // design §10.1: the bots have posted theirs; the window runs its full 20 s until the host posts too.
+    expect(s.playerOrder.slice(1).every((p) => s.log.some((e) => e.type === "said" && e.statement.kind === "alibi" && e.statement.player === p))).toBe(true);
+    const alibi = { key: "alibi:1", due: clock.now() + t.alibiMs, paused: false };
+    expect(await byDue(id)).toEqual([alibi]);
+    clock.advance(2_000);
+    expect(await send(id, host, { type: "postAlibi", round: 1, room: "lobby" })).toMatchObject({ ok: true });
+    const alibiEarly = { key: "alibiEarly:1", due: clock.now() + t.earlyEndMs, paused: false };
+    expect(await byDue(id)).toEqual([alibiEarly, alibi]);
+    clock.advance(t.earlyEndMs - 1);
+    expect(await app.scheduler.tick()).toBe(0);
+    clock.advance(1);
+    expect(await app.scheduler.tick()).toBe(1);
+    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+
+    // An emergency meeting: the bots vote as it opens; the window runs full until the host votes too.
+    expect((await send(id, host, { type: "callEmergency" })).ok).toBe(true);
+    const meetingId = (await load(id)).pendingEmergency!.meetingId;
+    clock.advance(t.emergencyNoticeMs);
+    expect(await app.scheduler.tick()).toBe(1);
+    s = await load(id);
+    expect(s.phase).toEqual({ kind: "meeting", meetingId });
+    expect(Object.keys(s.meeting!.votes).sort()).toEqual(s.playerOrder.slice(1).sort());
+    const close = { key: `closeMeeting:${meetingId}`, due: clock.now() + t.meetingMs, paused: false };
+    expect(await byDue(id)).toEqual([close]);
+    clock.advance(5_000);
+    expect(await send(id, host, { type: "castVote", vote: { kind: "skip" } })).toMatchObject({ ok: true });
+    const early = { key: `closeMeetingEarly:${meetingId}`, due: clock.now() + t.earlyEndMs, paused: false };
+    expect(await byDue(id)).toEqual([early, close]);
+    clock.advance(t.earlyEndMs);
+    expect(await app.scheduler.tick()).toBe(1);
+    s = await load(id);
+    expect(s.phase.kind).not.toBe("meeting");
+    expect(count(s, "meetingClosed")).toBe(1);
+    expect((await byDue(id)).some((d) => d.key.startsWith("closeMeeting"))).toBe(false);
+  });
+
+  it("the early end never outlasts what is left: with under 10 s to go the window's own deadline ends it", { timeout: 60_000 }, async () => {
+    await fresh();
+    const t = TIMINGS["1h"];
+    const { id, host } = await startGame(2, { sessionLength: "1h" });
+    expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ ok: true });
+    clock.advance(t.earlyEndMs);
+    expect(await app.scheduler.tick()).toBe(1);
+    clock.advance(t.alibiMs - 4_000);
+    expect(await send(id, host, { type: "postAlibi", round: 1, room: "lobby" })).toMatchObject({ ok: true });
+    const [first] = await byDue(id);
+    expect(first).toEqual({ key: "alibi:1", due: clock.now() + 4_000, paused: false });
+    clock.advance(4_000);
+    expect(await app.scheduler.tick()).toBeGreaterThanOrEqual(1);
+    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect(await byDue(id)).toEqual([{ key: "result:1", due: clock.now() + t.resultMs, paused: false }]);
   });
 });

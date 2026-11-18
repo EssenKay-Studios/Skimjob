@@ -1,4 +1,4 @@
-// QA (PR #44): early round end (`roundEarly:<n>` after `lockInGraceMs`) and
+// QA (PR #44): early round end (`roundEarly:<n>` after `earlyEndMs`) and
 // server-only presence. Owner decisions, 2 Nov. design §4.1, §5.1, §11, §13
 import { BANK_JOB } from "@skimjob/content";
 import { viewFor, type GameState } from "@skimjob/engine";
@@ -125,9 +125,9 @@ describe("early end with 3 and 12 seats (design §4.1)", () => {
         expect(await send(id, h.who, moveFor(s, h.player))).toMatchObject({ ok: true });
       }
       const lastLock = clock.now();
-      expect(await rowOf(id, "roundEarly:1")).toEqual({ key: "roundEarly:1", due: lastLock + t.lockInGraceMs, paused: false });
+      expect(await rowOf(id, "roundEarly:1")).toEqual({ key: "roundEarly:1", due: lastLock + t.earlyEndMs, paused: false });
       expect(await rowOf(id, "round:1")).toEqual({ key: "round:1", due: T0 + t.roundMs, paused: false });
-      clock.advance(t.lockInGraceMs - 1);
+      clock.advance(t.earlyEndMs - 1);
       expect(await app.scheduler.tick()).toBe(0);
       clock.advance(1);
       // The round resolves; a meeting it called may open at once (design §9.1, 15m auto meetings).
@@ -181,12 +181,12 @@ describe("restart mid-grace: no double, no skip", () => {
     const s = await load(id);
     expect(await send(id, humans[0]!.who, moveFor(s, humans[0]!.player))).toMatchObject({ ok: true });
     const before = await deadlines(id);
-    clock.advance(t.lockInGraceMs / 2);
+    clock.advance(t.earlyEndMs / 2);
     await app.close();
     await boot();
     expect(await app.scheduler.tick()).toBe(0);
     expect(await deadlines(id)).toEqual(before);
-    clock.advance(t.lockInGraceMs / 2);
+    clock.advance(t.earlyEndMs / 2);
     expect(await app.scheduler.tick()).toBe(1);
     // Restart again right after it fired: nothing more to send for round 1.
     await app.close();
@@ -226,7 +226,7 @@ describe("restart mid-grace: no double, no skip", () => {
         await boot();
       }
       expect(await send(id, humans[0]!.who, moveFor(s, humans[0]!.player, 1))).toMatchObject({ rejected: true });
-      clock.advance(t.lockInGraceMs);
+      clock.advance(t.earlyEndMs);
       expect(await app.scheduler.tick()).toBeGreaterThanOrEqual(1);
       return (await load(id)).log;
     };
