@@ -311,6 +311,9 @@ describe("facts only, no trash talk (owner, 18 Nov; design §15.2)", () => {
     const rat = { ...view, players: [{ ...name, name: "Rat" }, ...view.players.slice(1)] };
     expect(cleanSay("Rat said Vault.", rat, false)).toBe("Rat said Vault.");
     expect(cleanSay("Rat is a rat.", rat, false)).toBeNull();
+    // Only whole names are skipped: a short name inside a banned word hides nothing.
+    const ro = { ...view, players: [{ ...name, name: "Ro" }, ...view.players.slice(1)] };
+    expect(cleanSay("Rookie mistake, 2 short.", ro, false)).toBeNull();
   });
 
   it("the prompt tells the bot to talk facts only, and no voice sample roasts or carries no fact", () => {

@@ -163,9 +163,9 @@ function factual(text: string, view: PlayerView): boolean {
 }
 /** A banned word, outside the players' own names (a player called "Rat" can still be named). */
 function nameCalling(text: string, view: PlayerView): boolean {
-  let rest = text;
-  for (const p of view.players) rest = rest.split(p.name).join(" ");
-  return BANNED.test(rest);
+  // Whole words written as the name is (so "Rat is a rat." still calls someone a rat).
+  const names = new Set(view.players.flatMap((p) => p.name.split(/[^\p{L}\p{N}]+/u)).filter(Boolean));
+  return BANNED.test(text.split(/([^\p{L}\p{N}]+)/u).map((w) => (names.has(w) ? " " : w)).join(""));
 }
 
 const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|gg|ly|me|app|dev|xyz|ai)\b/i;
