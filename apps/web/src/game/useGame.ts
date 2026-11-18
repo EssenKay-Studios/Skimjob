@@ -201,7 +201,7 @@ export function useCountdown(timers: readonly Timer[], key: string | null, offse
 }
 
 /** `useCountdown` plus the share of the window left, for the countdown bar (design §15.6). */
-export function useCountdownBar(timers: readonly Timer[], key: string | null, offset: number): { text: string; ms: number; share: number } | null {
+export function useCountdownBar(timers: readonly Timer[], key: string | null, offset: number): { text: string; ms: number; share: number; paused: boolean } | null {
   const left = useCountdown(timers, key, offset);
-  return left && { text: left.text, ms: left.ms, share: barShare(timers, key, Date.now() + offset) ?? 0 };
+  return left && { text: left.text, ms: left.ms, share: barShare(timers, key, Date.now() + offset) ?? 0, paused: left.paused };
 }

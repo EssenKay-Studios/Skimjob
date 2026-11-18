@@ -586,8 +586,18 @@
   display: block;
   width: var(--left);
   height: 100%;
-  background: var(--hatch), var(--clay);
+  background: var(--hatch-tile) 0 0 / var(--hatch-tile-size) var(--hatch-tile-size), var(--clay);
   transition: width 0.5s linear;
+  animation: countdown-march 1s linear infinite;
+}
+.countdown__bar.is-paused i {
+  animation: none;
+}
+/* One tile per second: the hatch keeps moving even when the drain is too slow to see. */
+@keyframes countdown-march {
+  to {
+    background-position: var(--hatch-tile-size) 0, 0 0;
+  }
 }
 .countdown__text {
   white-space: nowrap;
@@ -595,5 +605,6 @@
 @media (prefers-reduced-motion: reduce) {
   .countdown__bar i {
     transition: none;
+    animation: none;
   }
 }
