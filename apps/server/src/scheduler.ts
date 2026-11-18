@@ -169,7 +169,9 @@ export interface Scheduler {
   stop(): void;
   /**
    * The game's deadlines as clients may see them (the HUD countdown): every
-   * one comes from public state, so none says anything hidden. Oldest first.
+   * one comes from public state, so none says anything hidden. An early end
+   * shows that the whole crew has acted, which the owner made public (18 Nov,
+   * design §17.3), even where ballots are hidden. Oldest first.
    */
   timers(gameId: string): Promise<readonly Timer[]>;
 }

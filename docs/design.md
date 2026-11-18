@@ -297,7 +297,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 
 ### 9.5 Voting
 
-- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*. Once everyone has voted, the window ends 10 s later unless it ends sooner (§17.3).
+- Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*. Once everyone has voted, the window ends 10 s later unless it ends sooner (§17.3); that everyone has voted is public in every mode, through the countdown *(owner, 18 Nov)*.
 - **To pass**, a shakedown needs at least **half the crew voting** (every seat, bots included; live or sealed ballots) and **more than half of the votes cast** for that target. *(Owner, 6 Nov.)* A skip counts as a vote cast; the Smooth Talker's ballot, a skip included, counts twice. Bots are players and count in both. The tally shown counts one per ballot *(owner, 6 Nov)*.
 - **Sealed votes:** a player can leave a vote in advance; it counts in the next meeting that opens and is then used up. It is final: it can't be sealed again before it's used, and once sealed it is your vote in that meeting, so you can't vote live there *(owner, 16 Nov)*. A sealed vote naming a player who is protected when the meeting opens counts as a skip *(owner, 6 Nov)*.
 - **Vote visibility** is a host setting: *Hidden then revealed* (default: secret while voting, in the ledger afterwards), *Open* (live), or *Secret* (only the tally, ever; the one exception is the **Check ballot** perk, §12).

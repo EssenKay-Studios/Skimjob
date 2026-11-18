@@ -422,7 +422,7 @@ describe("transient database errors on a deadline (30c9f9e retry/backoff)", () =
 });
 
 describe("the alibi and vote windows end 10 s after the whole crew has acted (owner, 18 Nov; design §17.3)", () => {
-  it("every alibi in: alibiEarly ends the window; every vote in, sealed or live: closeMeetingEarly ends the meeting; neither restarts", { timeout: 60_000 }, async () => {
+  it("every alibi in: alibiEarly ends the window; every vote in: closeMeetingEarly ends the meeting; neither restarts", { timeout: 60_000 }, async () => {
     await fresh();
     forcedSeed = "qa-early-end";
     const t = TIMINGS["1h"];

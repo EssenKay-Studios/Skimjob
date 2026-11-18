@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "./auth";
 import { fakeClock, type FakeClock } from "./clock";
 import type { Db } from "./db";
 import type { LobbyView } from "./lobby";
-import { createScheduler, planDeadlines } from "./scheduler";
+import { createScheduler, extendKeys, planDeadlines } from "./scheduler";
 import { buildServer } from "./server";
 import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
@@ -326,5 +326,30 @@ describe("planDeadlines", () => {
     expect(planDeadlines({ ...waiting, scheduledMeeting: null }, TIMINGS["1d"], 0)).toEqual([
       { key: "scheduleMeeting:meeting-1", command: { type: "scheduleMeeting", meetingId: "meeting-1", slot: new Date(TIMINGS["1d"].meetingLeadMs).toISOString() }, dueAt: 0 },
     ]);
+  });
+  it("a meeting that opens with every seat's vote already in (sealed votes count) ends 10 s after it opens (owner, 18 Nov; design §9.5, §17.3)", async () => {
+    const { id } = await startGame(2, { sessionLength: "1h" });
+    const s = await load(id);
+    const meeting = { id: "emergency-1", kind: "emergency" as const, calledBy: s.playerOrder[0]!, votes: {}, ballotGrants: {} };
+    const open: GameState = { ...s, phase: { kind: "meeting", meetingId: "emergency-1" }, meeting };
+    const keys = (st: GameState) => planDeadlines(st, TIMINGS["1h"], 1000).filter((d) => d.key.startsWith("closeMeeting")).map((d) => [d.key, d.dueAt]);
+    expect(keys(open)).toEqual([["closeMeeting:emergency-1", 1000 + TIMINGS["1h"].meetingMs]]);
+    const someIn = { ...open, meeting: { ...meeting, votes: { [s.playerOrder[0]!]: { kind: "skip" as const } } } };
+    expect(keys(someIn)).toEqual([["closeMeeting:emergency-1", 1000 + TIMINGS["1h"].meetingMs]]);
+    const allIn = { ...open, meeting: { ...meeting, votes: Object.fromEntries(s.playerOrder.map((p) => [p, { kind: "skip" as const }])) } };
+    expect(keys(allIn)).toEqual([
+      ["closeMeeting:emergency-1", 1000 + TIMINGS["1h"].meetingMs],
+      ["closeMeetingEarly:emergency-1", 1000 + TIMINGS["1h"].earlyEndMs],
+    ]);
+  });
+});
+
+describe("extendKeys (M2-13, design §15, §17.3)", () => {
+  it("the host's extend moves each window's early end with it", () => {
+    const at = (phase: GameState["phase"]) => extendKeys({ phase } as GameState);
+    expect(at({ kind: "planning", round: 2 })).toEqual(["round:2", "roundEarly:2"]);
+    expect(at({ kind: "alibi", round: 2 })).toEqual(["alibi:2", "alibiEarly:2"]);
+    expect(at({ kind: "meeting", meetingId: "m1" })).toEqual(["closeMeeting:m1", "closeMeetingEarly:m1"]);
+    expect(at({ kind: "result", round: 2 })).toEqual(["result:2"]);
   });
 });
