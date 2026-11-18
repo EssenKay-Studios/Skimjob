@@ -63,9 +63,9 @@ import {
   type Choice,
   type Command,
   type GameState,
+  type Move,
   type PlayerCommand,
   type PlayerId,
-  type Move,
   type PlayerView,
   type SystemCommand,
 } from "@skimjob/engine";
@@ -508,7 +508,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    * Memory only: a hold never saves its view as seen, so after a restart the bot decides again.
    */
   const holding = new Set<string>();
-  /** Per seat, what its last answered decision read (view, options, notes): the same again makes no call (#385). Memory only. */
+  /** Per seat, what its last answered decision read (view, options, notes, chat): the same again makes no call (#385). Memory only. */
   const lastAsked = new Map<string, string>();
   /** Every decision still running, superseded ones too, for `botsIdle`. */
   const inFlight = new Set<Promise<void>>();
@@ -551,13 +551,13 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
       const notes = await notesOf(gameId, seat.player);
-      const asked = sha256(JSON.stringify([botTrigger(view), choices, notes]));
-      // Nothing changed since its last decision: the same answer (a wait), with no call. The last call always asks.
-      if (!lastCall && lastAsked.get(key) === asked) return { command: null, notes: null, read: "", asked };
       const heard = await chat.heard(gameId, seat.player);
       const { messages } = await chat.history(gameId, seat.player);
       // A stand-in's seat is a person's: their DMs aren't the bot's to read.
       const dms = seat.bot ? await chat.dms(gameId, seat.player) : [];
+      const asked = sha256(JSON.stringify([botTrigger(view), choices, notes, heard, dms, messages]));
+      // Nothing changed since its last decision: the same answer (a wait), with no call. The last call always asks.
+      if (!lastCall && lastAsked.get(key) === asked) return { command: null, notes: null, read: "", asked };
       const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget, stop.signal);
       return out && { ...out, read: notes?.text ?? "", asked };
     })()

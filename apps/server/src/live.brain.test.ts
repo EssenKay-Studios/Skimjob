@@ -275,18 +275,25 @@ describe("LLM bots (design §19.3, #348)", () => {
     await app.live.abort(id);
   });
 
-  it("a decision whose view, options and notes are the same as the bot's last one makes no call (#385)", async () => {
-    // The model keeps its notes as they are: the second line finds nothing changed.
+  it("a decision whose view, options, notes and chat are the same as the bot's last one makes no call (#385)", async () => {
+    // The model keeps its notes as they are.
     answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : pick(""));
     const { id, host, bots } = await startGame(true);
     fake.calls.length = 0;
     await say(id, host, "the vault?");
-    expect(fake.calls.length).toBe(3); // the notes changed since the first decision (none yet → SECRET-NOTE)
+    expect(fake.calls.length).toBe(3); // the notes and chat changed since the first decision
+    // A host control re-reads the seats: every holding bot decides again on the same view, notes and chat, with no call.
     fake.calls.length = 0;
-    await say(id, host, "the vault!");
+    await app.live.hostAction(id, async () => {});
+    await app.live.botsIdle();
     expect(fake.calls).toEqual([]);
+    // A new naming line with the same notes is new input: it is read.
+    await say(id, host, "the vault!");
+    expect(fake.calls.length).toBe(3);
+    for (const r of fake.calls) expect(userText(r)).toContain("the vault!");
     // Still holding, and the last call asks anyway.
     expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
+    fake.calls.length = 0;
     clock.advance((await dueOf(id)) - LAST_CALL_MS + 1_000 - clock.now());
     await app.scheduler.tick();
     await app.live.botsIdle();
