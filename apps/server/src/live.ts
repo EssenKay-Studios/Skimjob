@@ -22,6 +22,9 @@
 //   crew message that passes the on-topic gate wakes every other bot, and so
 //   does a new round's planning or a meeting opening; each bot's own talk call
 //   decides whether to post. Outside the game lock, one call per bot at a time.
+//   Each bot posts at most `BOT_LINES_PER_WINDOW` lines (crew chat and DMs to
+//   people together, whispers aside) per phase; at the cap it makes no talk
+//   calls until the phase changes (#383, design §16).
 // - Chat (M2-8a, chat.ts): client `{ chat: { to?, text | evidence }, id? }`,
 //   replied to like a command; the message goes out as `{ chat }` (a DM only to
 //   its two players, others get `{ dmNotice }` if the host left notices on).
@@ -49,7 +52,7 @@ import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { botRandom, createBot, drawBotIdentity, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
-import { REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
+import { BOT_LINES_PER_WINDOW, REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
 import {
   choicesFor,
   isListed,
@@ -670,16 +673,28 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const offTopicRun = new Map<string, number>();
   /** Per game and bot, the planning round or meeting it was last woken for. */
   const lastMoment = new Map<string, string>();
+  /** Per game and bot, the phase (window) it last posted in and its lines there. Memory only. design §16 */
+  const linesIn = new Map<string, { window: string; lines: number }>();
+  /** Whether the bot has posted its `BOT_LINES_PER_WINDOW` lines in this phase. */
+  const capped = (gameId: string, state: GameState, player: PlayerId) => {
+    const seen = linesIn.get(`${gameId}\0${player}`);
+    return !!seen && seen.window === JSON.stringify(state.phase) && seen.lines >= BOT_LINES_PER_WINDOW;
+  };
   /** Per game and bot, its talk call in flight; `again` when something new came in meanwhile. */
   const talkJobs = new Map<string, { again: boolean; byBot: boolean }>();
   const voiceOf = (state: GameState, seat: BotSeat) => {
     const id = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice;
     return VOICES.find((v) => v.id === id)!;
   };
-  /** Posts a bot's crew message or DM to a person (the rate limit and text rules apply as to anyone); the caller holds the lock. */
+  /** Posts a bot's crew message or DM to a person (the rate limit and text rules apply as to anyone) and counts it, unless it is capped; the caller holds the lock. */
   const postAs = async (gameId: string, state: GameState, player: PlayerId, text: string, to: PlayerId | null) => {
+    if (capped(gameId, state, player)) return null;
     const r = await chat.post(gameId, state, player, { to, text }, false);
     if (!r.ok) return app.log.warn({ gameId, player, reason: r.reason }, "bot chat refused"), null;
+    const key = `${gameId}\0${player}`;
+    const window = JSON.stringify(state.phase);
+    const seen = linesIn.get(key);
+    linesIn.set(key, { window, lines: seen?.window === window ? seen.lines + 1 : 1 });
     deliver(gameId, r.value.message, r.value.notice);
     return r.value.message;
   };
@@ -691,7 +706,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    */
   const speak = async (gameId: string, seat: BotSeat, dm: PlayerId | null, byBot: boolean) => {
     const state = await store.load(gameId);
-    if (!state || isOver(state.phase)) return;
+    if (!state || isOver(state.phase) || capped(gameId, state, seat.player)) return;
     const llm = await talkFor(gameId, state, byBot);
     if (!llm) return;
     const personality = PERSONALITIES[seat.personality];
@@ -757,7 +772,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       if ("text" in message && !(await onTopic(llm, message.text, names))) {
         const run = (offTopicRun.get(key) ?? 0) + 1;
         offTopicRun.set(key, run);
-        const deflector = others[0];
+        const deflector = others.find((b) => !capped(gameId, state, b.player));
         if (run === 1 && deflector) {
           await store.withGameLock(gameId, async () => {
             const now = await store.load(gameId);
@@ -768,7 +783,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       }
       offTopicRun.delete(key);
     }
-    for (const seat of others) wake(gameId, seat, dm, byBot);
+    for (const seat of others) if (!capped(gameId, state, seat.player)) wake(gameId, seat, dm, byBot);
     await decideAgain(gameId, heard);
   };
   /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
@@ -845,7 +860,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       botSeen.delete(gameId);
       brains.delete(gameId);
       talking.delete(gameId);
-      for (const m of [offTopicRun, lastMoment, holding]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+      for (const m of [offTopicRun, lastMoment, holding, linesIn]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
     } else await wakeForMoment(gameId, settled);
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
