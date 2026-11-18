@@ -252,15 +252,6 @@ function scrub(state: GameState, viewer: PlayerId): GameState {
           },
     ]),
   );
-  // Others all get a move and a ballot: even whether they've moved or voted is hidden.
-  const keepOwn = <T>(record: Readonly<Record<PlayerId, T>>, fake: T): Record<PlayerId, T> => {
-    const out: Record<PlayerId, T> = {};
-    for (const id of state.playerOrder) {
-      if (id !== viewer) out[id] = fake;
-      else if (Object.hasOwn(record, id)) out[id] = record[id] as T;
-    }
-    return out;
-  };
   // Who has locked in is public (owner decision, 2 Nov: `moveLocked`, design §5.1); what they picked is not.
   const moves: Record<PlayerId, Move> = {};
   for (const id of state.playerOrder) {
@@ -269,8 +260,10 @@ function scrub(state: GameState, viewer: PlayerId): GameState {
   }
   // design §12: others' Check ballots are hidden; the ballots the viewer paid to see stay as they are.
   const seen = state.meeting?.ballotGrants[viewer] ?? [];
+  // Who has voted is public (owner, 18 Nov; design §9.5); what they voted is not.
   const votesSeen = (votes: Readonly<Record<PlayerId, VoteChoice>>): Record<PlayerId, VoteChoice> => {
-    const out = keepOwn(votes, { kind: "shakedown", target: viewer });
+    const out: Record<PlayerId, VoteChoice> = {};
+    for (const id of state.playerOrder) if (Object.hasOwn(votes, id)) out[id] = id === viewer ? (votes[id] as VoteChoice) : { kind: "shakedown", target: viewer };
     for (const id of seen) {
       if (Object.hasOwn(votes, id)) out[id] = votes[id] as VoteChoice;
       else delete out[id];

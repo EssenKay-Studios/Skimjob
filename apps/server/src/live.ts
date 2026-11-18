@@ -314,11 +314,12 @@ const crewSeed = (gameSeed: string) => sha256(`crew\0${gameSeed}`);
 
 /**
  * The part of a bot's view whose change makes it act: all of it but the
- * lock-in marks (`moveLocked`, `lockedIn`; owner decision 2 Nov). Bots don't
+ * lock-in, alibi and vote marks (`moveLocked`, `lockedIn`, `alibisIn`, `voted`; owner 2 and 18 Nov). Bots don't
  * use them, so another player locking in never gives every bot a fresh roll of
  * the dice (a random emergency, say) that it didn't get before lock-ins were public.
+ * The alibi and vote marks are left out, not emptied, so a bot's seeded rolls stay what they were.
  */
-export const botTrigger = (view: PlayerView): unknown => ({
+export const botTrigger = ({ alibisIn: _alibis, voted: _voted, ...view }: PlayerView): unknown => ({
   ...view,
   lockedIn: [],
   ledger: view.ledger.filter((e) => e.event.type !== "moveLocked"),

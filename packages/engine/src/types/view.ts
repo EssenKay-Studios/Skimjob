@@ -114,6 +114,14 @@ export interface PlayerView {
    * Public: the same as this round's `moveLocked` events (owner decision, 2 Nov). design §5.1
    */
   readonly lockedIn: readonly PlayerId[];
+  /** Players who have posted an alibi in the open alibi window, in seat order; empty otherwise. Public: alibis are said entries. design §10.1 */
+  readonly alibisIn: readonly PlayerId[];
+  /**
+   * Players with a ballot in the open meeting (live or sealed), in seat order;
+   * empty otherwise. Public in every vote mode: that you voted, never what
+   * (owner, 18 Nov). design §9.5
+   */
+  readonly voted: readonly PlayerId[];
   /** Open slot proposals for the next regular meeting or briefing (public, design §9.4). */
   readonly proposals: readonly MeetingProposal[];
   /** This game's black market (public): its three perks, each with its cost in coins. design §12 */

@@ -57,11 +57,11 @@ export interface SeatInfo {
   readonly isBot: boolean;
   readonly you: boolean;
   /**
-   * Locked in a move for the round being planned (also while a meeting
-   * interrupts it). Public for everyone (owner decision, 2 Nov: `moveLocked`);
-   * what they picked never is. design §5.1
+   * What they have done in the window now, for the crew card: locked in a move,
+   * posted an alibi or voted; null if not yet (or nothing to do). Public for
+   * everyone (owner, 2 Nov and 18 Nov); what they picked never is. design §5.1, §9.5, §10.1
    */
-  readonly lockedIn: boolean;
+  readonly done: "locked in" | "alibi in" | "voted" | null;
 }
 
 /** A human seat's presence as the live channel sends it (apps/server live.ts `SeatPresence`). */
@@ -105,14 +105,18 @@ export const seatOf = (id: PlayerId): number => Number(id.slice(1)) - 1;
 
 export function seatsOf(view: PlayerView): SeatInfo[] {
   const order = setupOf(view)?.players ?? [...view.players, { id: view.me.id, name: "You", isBot: false }];
-  const locked = new Set(view.lockedIn);
+  const marks = new Map<PlayerId, SeatInfo["done"]>([
+    ...view.lockedIn.map((id) => [id, "locked in"] as const),
+    ...view.alibisIn.map((id) => [id, "alibi in"] as const),
+    ...view.voted.map((id) => [id, "voted"] as const),
+  ]);
   return order.map((p) => ({
     id: p.id,
     seat: seatOf(p.id),
     name: p.name,
     isBot: p.isBot,
     you: p.id === view.me.id,
-    lockedIn: locked.has(p.id),
+    done: marks.get(p.id) ?? null,
   }));
 }
 

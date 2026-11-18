@@ -300,6 +300,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 - Each player votes to shake down one other player, or to skip. You can't vote for yourself or for a **protected** player (§9.7). A vote is final once cast *(owner, 16 Nov)*. Once everyone has voted, the window ends 10 s later unless it ends sooner (§17.3); that everyone has voted is public in every mode, through the countdown *(owner, 18 Nov)*.
 - **To pass**, a shakedown needs at least **half the crew voting** (every seat, bots included; live or sealed ballots) and **more than half of the votes cast** for that target. *(Owner, 6 Nov.)* A skip counts as a vote cast; the Smooth Talker's ballot, a skip included, counts twice. Bots are players and count in both. The tally shown counts one per ballot *(owner, 6 Nov)*.
 - **Sealed votes:** a player can leave a vote in advance; it counts in the next meeting that opens and is then used up. It is final: it can't be sealed again before it's used, and once sealed it is your vote in that meeting, so you can't vote live there *(owner, 16 Nov)*. A sealed vote naming a player who is protected when the meeting opens counts as a skip *(owner, 6 Nov)*.
+- **Who has voted** is public in every mode (a sealed vote shows as soon as the meeting opens); only what each ballot says follows the setting *(owner, 18 Nov)*.
 - **Vote visibility** is a host setting: *Hidden then revealed* (default: secret while voting, in the ledger afterwards), *Open* (live), or *Secret* (only the tally, ever; the one exception is the **Check ballot** perk, §12).
 - Meeting motions register by id (the shakedown is R7's only motion; §19 seam 10).
 
@@ -555,7 +556,7 @@ The engine knows rounds and phases, not time. The server's scheduler calls `adva
 
 - **Early end:** a round ends at its deadline, or **10 seconds** after everyone has locked in, whichever comes first; so do the alibi window (once everyone has posted an alibi, §10.1) and a vote window (once everyone has voted, sealed votes included, §9.5). Every act is final (§3.2, §9.5, §10.1), so nothing restarts it. 10 s in every preset [tunable] *(owner, 18 Nov; was a per-preset grace of 5 s to 5 min)*. The Bail choice window always runs its full length (§9.6).
 - A missed move is the Lobby, 1 coin, handed in (§3.3).
-- **Lock-ins are public** (who has locked in, never what); **presence is public** (online now, or last seen), from the server and never the log. Bots show as bots.
+- **Lock-ins are public** (who has locked in, never what), and so are who has posted an alibi and who has voted, sealed votes included (never how) *(owner, 18 Nov)*; the crew card marks each; **presence is public** (online now, or last seen), from the server and never the log. Bots show as bots.
 
 ### 17.4 Notifications
 
@@ -569,7 +570,7 @@ Every event has one visibility; `viewFor(state, playerId)` returns only what tha
 
 | Level | Who sees it | R7 contents |
 |---|---|---|
-| **Public** | Everyone, live | Every bell (except a hidden one, and a taped-off room's, which is off), rings and raids, taped rooms, Wanted, the bank count; each round's taken / duffel / missing / honesty / share / kitty; lock-in marks; event cards; power-cut announcements (no source); anonymous purchases; meeting slots, results and votes (per the visibility setting); shakedown results; "a shakedown fell through"; who is protected (§9.7); emergencies called, with the caller, and the pool left (§9.3); said entries (alibis, role claims); the "no alibi" facts at each alibi window's close (§10.1) |
+| **Public** | Everyone, live | Every bell (except a hidden one, and a taped-off room's, which is off), rings and raids, taped rooms, Wanted, the bank count; each round's taken / duffel / missing / honesty / share / kitty; lock-in, alibi and vote marks (who has voted, never how, §17.3); event cards; power-cut announcements (no source); anonymous purchases; meeting slots, results and votes (per the visibility setting); shakedown results; "a shakedown fell through"; who is protected (§9.7); emergencies called, with the caller, and the pool left (§9.3); said entries (alibis, role claims); the "no alibi" facts at each alibi window's close (§10.1) |
 | **Private** | One player, until the reveal | Your role, move, split and stash; who was in your room; Security, Lookout, Tail, Detective, Auditor and Priest results; Inside tip; perks you hold; your Bail choice; "already done this round" when another copy of your role used it on the same target first (the Priest learns 0, §11.4); "your sins were absolved"; the Hacker's real bell |
 | **Reveal** | Everyone, at the end | Every private event: roles, every move and split, every stash over time, every power use (the Mole's ring, the Hacker's hide, Plant evidence), every buyer, every Bail choice; the seed |
 | **Secret** | Only that player, forever | Secret-mode ballots (except one seen through Check ballot); trust marks, seen only by the marker (§10.3) |

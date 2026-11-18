@@ -503,7 +503,7 @@ function BankBoard({ view, pick }: { view: PlayerView; pick: Pick | null }) {
 }
 
 /**
- * The crew: who has locked in this round (public, owner decision 2 Nov) and
+ * The crew: who has locked in, posted an alibi or voted in the window now (public, owner 2 and 18 Nov) and
  * each person's presence, online now or last seen; bots show as bots. design §5.1
  */
 function Seats({ view, presence, offset }: { view: PlayerView; presence: Presence | null; offset: number }) {
@@ -528,12 +528,12 @@ function Seats({ view, presence, offset }: { view: PlayerView; presence: Presenc
                 tag={looks.get(s.id)?.tag}
                 size={44}
                 bot={s.isBot}
-                status={s.lockedIn ? "ready" : undefined}
+                status={s.done ? "ready" : undefined}
                 presence={here.kind === "online" ? "online" : here.kind === "seen" || here.kind === "never" ? "offline" : undefined}
               />
               <span className="crew-seat__name">
                 {s.you ? "You" : s.name}
-                {s.lockedIn && <span className="crew-seat__mark">locked in</span>}
+                {s.done && <span className="crew-seat__mark">{s.done}</span>}
                 {here.text && !s.you && <span className={`crew-seat__here crew-seat__here--${here.kind}`}>{here.text}</span>}
               </span>
             </li>

@@ -121,6 +121,8 @@ function buildView(state: GameState, playerId: PlayerId): PlayerView {
     emergencies: state.emergencies,
     protected: state.protected,
     lockedIn: lockedIn(state),
+    alibisIn: alibisIn(state),
+    voted: voted(state),
     proposals: state.proposals,
     shop: state.shop.map((perk) => ({ perk, cost: perkCost(state.config, perk) })),
     roleList: roleListOf(state.log),
@@ -170,7 +172,7 @@ export function alibisIn(state: GameState): PlayerId[] {
   return state.playerOrder.filter((id) => posted.has(id));
 }
 
-/** Who has a ballot in the open meeting, live or sealed (design §9.5). */
+/** Who has a ballot in the open meeting, live or sealed: that you voted is public, never what (owner, 18 Nov; design §9.5, §18). */
 export function voted(state: GameState): PlayerId[] {
   const m = state.meeting;
   return state.phase.kind === "meeting" && m ? state.playerOrder.filter((id) => Object.hasOwn(m.votes, id)) : [];

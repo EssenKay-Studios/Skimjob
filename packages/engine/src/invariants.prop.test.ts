@@ -477,7 +477,12 @@ function scrub(state: GameState, viewer: PlayerId): GameState {
       ...state.meeting,
       // The ballots the viewer bought a Check ballot for are theirs to see (design §12).
       // A granted ballot not yet cast reads null either way, so it is never faked.
-      votes: scrubVotes(state.meeting, viewer, fakeFor(state.meeting.votes, { kind: "shakedown", target: viewer })),
+      // Who has voted is public (owner, 18 Nov; design §9.5): only those who did get a fake ballot.
+      votes: scrubVotes(
+        state.meeting,
+        viewer,
+        Object.fromEntries(Object.keys(state.meeting.votes).map((id) => [id, id === viewer ? (state.meeting!.votes[id] as VoteChoice) : { kind: "shakedown", target: viewer }])),
+      ),
       ballotGrants: fakeFor(state.meeting.ballotGrants, [viewer]),
     },
     log,
