@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { CHAT_MAX_CHARS } from "../settings";
 import { NOTES_MAX, type BotNotes } from "./brain";
 import { PERSONALITIES } from "@skimjob/bots";
-import { VOICES } from "@skimjob/content";
+import { BOT_LINE_MAX_CHARS, VOICES } from "@skimjob/content";
 import { fakeReply } from "./fake";
 import { cleanSay, keepTalkLines, onTopicByWords, talk, talkPromptFor, type TalkMode } from "./talk";
 import type { LlmProvider } from "./types";
@@ -29,9 +29,10 @@ const inRoom = (room: "lobby" | "serverRoom") => {
 const notes = (text: string): BotNotes => ({ round: 1, goal: { crew: 1, few: 0, alone: 0 }, text });
 
 describe("reply guards at their limits (design §15.2)", () => {
-  it("cuts a reply to exactly the chat limit, counting characters not UTF-16 units", () => {
-    expect(cleanSay("x".repeat(CHAT_MAX_CHARS + 1), inRoom("lobby"), false)).toHaveLength(CHAT_MAX_CHARS);
-    expect([...cleanSay("🙂".repeat(CHAT_MAX_CHARS + 5), inRoom("lobby"), false)!]).toHaveLength(CHAT_MAX_CHARS);
+  it("drops a reply over the bot line limit, counting characters not UTF-16 units; people's limit is unchanged", () => {
+    expect(cleanSay("🙂".repeat(BOT_LINE_MAX_CHARS), inRoom("lobby"), false)).toHaveLength(BOT_LINE_MAX_CHARS * 2);
+    expect(cleanSay("🙂".repeat(BOT_LINE_MAX_CHARS + 1), inRoom("lobby"), false)).toBeNull();
+    expect(CHAT_MAX_CHARS).toBe(500);
   });
 
   it("a whitespace-only or control-character reply is never posted", () => {

@@ -56,6 +56,14 @@ export const ALIBI_WINDOW_MS = 20_000;
  */
 export const BOT_LINES_PER_WINDOW = 5;
 
+/**
+ * Talking bots: a bot line over this many characters is dropped, never cut (owner, 18 Nov, #386;
+ * people's limit is unchanged); a line matching one of the bot's last `BOT_REPEAT_LINES` lines
+ * (case and punctuation ignored) is dropped too. design §16
+ */
+export const BOT_LINE_MAX_CHARS = 80;
+export const BOT_REPEAT_LINES = 5;
+
 /** The host is offered "replace with a bot" for a player who missed this many rounds in a row. design §15 */
 export const REPLACE_AFTER_MISSED_ROUNDS = 2;
 

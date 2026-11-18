@@ -23,7 +23,7 @@ import { testDb } from "./testkit";
 
 const LOBBY = { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } };
 const json = (j: unknown): LlmReply => ({ ...fakeReply(""), json: j });
-const say = (text: string, lie = false) => json({ say: text, lie, opinion: "p? seems fine" });
+const say = (text: string, lie = false) => json({ say: text, lie, opinion: "p? seems fine", for: ["everyone"] });
 const userText = (r: LlmRequest) => r.messages.flatMap((m) => (m.role === "user" ? [m.text] : [])).join("\n");
 
 let db: Db;

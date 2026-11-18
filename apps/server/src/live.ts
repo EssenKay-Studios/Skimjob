@@ -19,8 +19,9 @@
 //   Lock-in marks don't count as a change (`botTrigger`).
 // - Commands for a game run one at a time (store.withGameLock), in arrival order.
 // - Bots talk in crew chat (#349, `llm/talk.ts`) when Talking bots is on: a
-//   crew message that passes the on-topic gate wakes every other bot, and so
-//   does a new round's planning or a meeting opening; each bot's own talk call
+//   person's crew message that passes the on-topic gate wakes every bot, a
+//   bot's crew line only the bots it names or all of them when it is for
+//   everyone (#386), and so does a new round's planning or a meeting opening; each bot's own talk call
 //   decides whether to post. Outside the game lock, one call per bot at a time.
 //   Each bot posts at most `BOT_LINES_PER_WINDOW` lines (crew chat and DMs to
 //   people together, whispers aside) per phase; at the cap it makes no talk
@@ -727,7 +728,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       await saveNotes(gameId, seat.player, withLine(await notesOf(gameId, seat.player), out.line, view, personality));
       return out.say ? postAs(gameId, now, seat.player, out.say, out.to) : null;
     });
-    if (posted) await hearChat(gameId, posted, true);
+    if (posted) await hearChat(gameId, posted, true, out.wakes);
   };
   /** Wakes a bot to talk (in the crew chat, or in `dm`'s thread): one call at a time per bot and thread; anything new meanwhile gets one more call after it. */
   const wake = (gameId: string, seat: BotSeat, dm: PlayerId | null = null, byBot = false) => {
@@ -752,7 +753,9 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     );
   };
   /**
-   * A message was posted: a crew message wakes every other bot, a person's DM
+   * A message was posted: a person's crew message wakes every bot, a bot's wakes
+ * only the bots it names or all of them when it is for everyone (`wakes`,
+ * design §16); a person's DM
    * to a bot wakes that bot in its thread; other DMs wake nobody. Each bot
    * woken that is holding off its move decides again (#350). A human's
    * message that is off topic (design §15.2) instead gets one canned line in a
@@ -761,13 +764,13 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    * game again; the run counts crew messages and DMs together. Bots' own
    * messages skip the gate.
    */
-  const hearChat = async (gameId: string, message: ChatMessage, byBot: boolean): Promise<void> => {
+  const hearChat = async (gameId: string, message: ChatMessage, byBot: boolean, wakes: "everyone" | readonly PlayerId[] = "everyone"): Promise<void> => {
     if (byBot && message.to !== null) return;
     const state = await store.load(gameId);
     if (!state || isOver(state.phase)) return;
     const llm = await talkFor(gameId, state);
     const seats = await botsFor(gameId);
-    const others = message.to === null ? seats.filter((b) => b.player !== message.from) : seats.filter((b) => b.bot && b.player === message.to);
+    const others = message.to === null ? seats.filter((b) => b.player !== message.from && (!byBot || wakes === "everyone" || wakes.includes(b.player))) : seats.filter((b) => b.bot && b.player === message.to);
     const heard = (player: PlayerId) => others.some((b) => b.player === player);
     // No talk model (no gate either): bots holding off their move still read what was said.
     if (!llm) return decideAgain(gameId, heard);

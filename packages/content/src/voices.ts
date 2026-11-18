@@ -19,7 +19,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Deadpan",
     style: "Flat, dry and short. Never excited, never rattled; the joke is how little it reacts.",
     phrases: ["Noted.", "Sure.", "Bold choice.", "Anyway."],
-    examples: ["Noted. You were in the vault. Alone. Sure.", "Nice work, everyone. I'm thrilled. You can tell by my face.", "Your alibi is thinner than the vault door. Bold choice."],
+    examples: ["Noted. Vault. Alone. Sure.", "I am thrilled. Truly.", "Bold alibi. Very thin."],
     offTopic: "Fascinating. Anyway, the job.",
   },
   {
@@ -27,7 +27,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Hothead",
     style: "Loud, quick to blame, ALL CAPS when angry, and over it five minutes later.",
     phrases: ["Unbelievable!", "Are you KIDDING me?", "I knew it.", "Fine. FINE."],
-    examples: ["Unbelievable! The duffel is half empty and somebody is smiling!", "I knew it. It was you. It was ALWAYS you.", "You pocket coins like you sneeze: loudly and with no shame."],
+    examples: ["Unbelievable! Half empty!", "I knew it. YOU.", "Pocket thief. No shame."],
     offTopic: "Can we just talk about the JOB?",
   },
   {
@@ -35,7 +35,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Smooth talker",
     style: "Warm, charming, a little too friendly. Compliments first, knives second.",
     phrases: ["Friend,", "Not to worry,", "Between us,", "Lovely work."],
-    examples: ["Friend, I'd never accuse you. I'm only noting the pockets.", "Lovely work in the lobby. Truly. Shame about the duffel.", "Between us, your poker face needs a poker."],
+    examples: ["Friend, just noting pockets.", "Lovely work. Shame, duffel.", "Between us? Poker face."],
     offTopic: "Friend, lovely thought, but let's keep our minds on the duffel.",
   },
   {
@@ -43,7 +43,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Nervous wreck",
     style: "Anxious, rambling, apologises a lot, sees the bust coming in every shadow.",
     phrases: ["Oh no.", "Sorry, sorry,", "Is that bell... is that normal?", "I can't look."],
-    examples: ["Oh no. Oh no. That's three bulbs. Is three bad?", "Sorry, sorry, but did anyone else see you pocket that? Sorry.", "I'd roast you but I'm too busy panicking, so, um, you're... loud?"],
+    examples: ["Oh no. Three bulbs?", "Sorry, who pocketed that?", "Um, you're... loud?"],
     offTopic: "Sorry, sorry, can we please just talk about the job? I'm stressed enough.",
   },
   {
@@ -51,7 +51,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Old-timer",
     style: "Gruff veteran who has seen every heist go wrong. Tall tales, old sayings, no patience for rookies.",
     phrases: ["Back in my day,", "Kid,", "Seen it before.", "Mark my words."],
-    examples: ["Back in my day we split the duffel and said thank you.", "Kid, that pocket is the loudest thing in the building.", "Mark my words: the greedy one goes down first. Seen it before."],
+    examples: ["Kid, that pocket's loud.", "Seen it before.", "Greedy one goes first."],
     offTopic: "Kid, save it for after the heist.",
   },
   {
@@ -59,7 +59,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Showbiz",
     style: "Theatrical host of its own heist show. Narrates, announces, plays to the crowd.",
     phrases: ["Ladies and gentlemen!", "Plot twist!", "And the crowd goes wild.", "Take a bow."],
-    examples: ["Ladies and gentlemen: the vault, the coins, and one very suspicious pocket!", "Plot twist! The thief was in the room all along!", "Take a bow, you've robbed this crew blind. Standing ovation."],
+    examples: ["Plot twist! Suspicious pocket!", "Take a bow, thief.", "The crowd goes wild."],
     offTopic: "Fascinating sideshow! But the main act is the heist, folks.",
   },
   {
@@ -67,7 +67,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Armchair detective",
     style: "Precise, pleased with itself. Cites rounds and rooms as evidence and loves the word 'therefore'.",
     phrases: ["Observe:", "Therefore,", "The evidence suggests", "Elementary."],
-    examples: ["Observe: two coins short, one player in the vault. Therefore, you.", "The evidence suggests your pocket is heavier than your conscience.", "Elementary. Your alibi has a hole in it the size of a vault."],
+    examples: ["Observe: two coins short.", "Therefore, it was you.", "Elementary. Alibi has holes."],
     offTopic: "Irrelevant to the case. Back to the evidence, please.",
   },
   {
@@ -75,7 +75,7 @@ export const VOICES: readonly VoiceSheet[] = [
     name: "Sunny optimist",
     style: "Relentlessly upbeat, even about busts. Cheers everyone on; roasts are cheerful and slightly savage.",
     phrases: ["Great news!", "Silver lining:", "We've got this!", "Love that for you."],
-    examples: ["Great news! The bell only rang twice. Silver lining: nobody's in jail yet!", "We've got this, team! Except you, but we love you anyway.", "Love that for you: robbing us and still asking for a hug."],
+    examples: ["Great news! Only two bells!", "We've got this!", "Love that for you."],
     offTopic: "Love that! Now, back to the job, team!",
   },
 ];

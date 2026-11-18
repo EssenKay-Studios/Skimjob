@@ -22,7 +22,7 @@ const LOBBY = JSON.stringify({ type: "submitMove", move: { room: "lobby", duffel
 // live.ts BRAIN_MS + BRAIN_MARGIN_MS: below this much time to the deadline, a holding bot gets its last call.
 const LAST_CALL_MS = 20_000 + 5_000;
 const json = (j: unknown): LlmReply => ({ ...fakeReply(""), json: j });
-const say = (text: string) => json({ say: text, lie: false, opinion: "o" });
+const say = (text: string) => json({ say: text, lie: false, opinion: "o", for: ["everyone"] });
 const isDm = (r: LlmRequest) => r.system!.includes("private DM with");
 
 let db: Db;
@@ -31,6 +31,7 @@ let store: GameStore;
 const clock = fakeClock(Date.UTC(2026, 10, 1));
 /** The decision's command ("" holds the move while the crew talks). */
 let decision: string;
+let said = 0;
 let talkAnswer: (request: LlmRequest) => LlmReply;
 let onTopicAnswer: boolean;
 const fake = fakeAdapter((request) => {
@@ -109,7 +110,7 @@ const tickAt = async (t: number) => {
 describe("the talk cap (design §16, #383)", () => {
   it("bots replying to each other stop at the cap; no talk call after it; a phase change gives a fresh count", async () => {
     // Every talk call says something, so each line wakes the other bots: without a cap this never ends.
-    talkAnswer = () => say("And another thing about the vault.");
+    talkAnswer = () => say(`And another thing about the vault. ${++said}`);
     const { id, host, bots } = await startGame();
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
     // Capped: a person's message wakes nobody for talk, so no talk call and no reply.
@@ -136,7 +137,7 @@ describe("the talk cap (design §16, #383)", () => {
     // The round's whispers are out (one from the talker) and are no lines of its count.
     expect((await db.query("select 1 from chat_messages where game_id = $1 and from_player = $2 and whisper is not null", [id, talker])).length).toBe(1);
     expect(await linesBy(id, [talker])).toEqual([0]);
-    talkAnswer = (r) => (!r.system!.includes(`You play as ${talker},`) ? say("") : isDm(r) ? say("In the DM: deal.") : say("In the crew: not me."));
+    talkAnswer = (r) => (!r.system!.includes(`You play as ${talker},`) ? say("") : isDm(r) ? say(`In the DM: deal ${++said}.`) : say(`In the crew: not me ${++said}.`));
     const socket = await open(id, host);
     // 1: the canned off-topic line, in the talker's DM.
     onTopicAnswer = false;
@@ -155,10 +156,10 @@ describe("the talk cap (design §16, #383)", () => {
     const lines = await db.query<{ to_player: string | null; text: string }>("select to_player, text from chat_messages where game_id = $1 and from_player = $2 and whisper is null order by n", [id, talker]);
     expect(lines.map((l) => [l.to_player, l.text])).toEqual([
       [hostId, expect.any(String)],
-      [null, "In the crew: not me."],
-      [null, "In the crew: not me."],
-      [hostId, "In the DM: deal."],
-      [hostId, "In the DM: deal."],
+      [null, expect.stringContaining("In the crew: not me")],
+      [null, expect.stringContaining("In the crew: not me")],
+      [hostId, expect.stringContaining("In the DM: deal")],
+      [hostId, expect.stringContaining("In the DM: deal")],
     ]);
     expect(lines).toHaveLength(BOT_LINES_PER_WINDOW);
     socket.ws.close();
@@ -166,7 +167,7 @@ describe("the talk cap (design §16, #383)", () => {
 
   it("a capped bot holding its move still locks in before the deadline (design §17.3)", async () => {
     decision = ""; // every bot holds its move while the crew talks
-    talkAnswer = () => say("Hold on, let's talk the vault through.");
+    talkAnswer = () => say(`Hold on, let's talk the vault through. ${++said}`);
     const { id, bots } = await startGame();
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
     const state = (await store.load(id))!;
