@@ -72,11 +72,11 @@ export const BOT_REPEAT_LINES = 5;
 export const BOT_REDECIDES_PER_WINDOW = 2;
 
 /**
- * Talking bots talk facts, never trash (owner, 18 Nov): a bot line calling anyone one of these
- * words is dropped. The other half of the filter (a line must carry a game fact) is in the server. design §15.2
+ * Talking bots talk facts, never trash (owner, 18 Nov): a bot line containing one of these words
+ * (outside a player's own name) is dropped. The other half of the filter (a line must carry a game fact) is in the server. design §15.2
  */
 export const BOT_BANNED_WORDS: readonly string[] = [
-  "clown", "coward", "dumb", "fool", "idiot", "loser", "moron", "pathetic", "rat", "rookie", "shame", "stupid", "sucker", "thief", "thieves", "trash",
+  "clown", "coward", "dumb", "fool", "idiot", "loser", "moron", "pathetic", "rat", "rookie", "shame", "stupid", "sucker", "trash",
 ];
 
 /** The host is offered "replace with a bot" for a player who missed this many rounds in a row. design §15 */

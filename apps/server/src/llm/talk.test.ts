@@ -66,7 +66,7 @@ describe("the talk prompt (design §19.3, §15.2)", () => {
     const { system } = talkPromptFor(input(game()));
     expect(system).toContain("answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious");
     expect(system).toContain("Ask others where they are heading too, people as well as bots");
-    expect(system).toContain("let's not all hit the Vault");
+    expect(system).toContain("Vault's full, try the Office");
     expect(system).toContain("raidRisk");
     expect(system).toContain("Once your move is locked in");
     expect(system).toContain("a mismatch is a lie caught");
@@ -296,18 +296,28 @@ describe("facts only, no trash talk (owner, 18 Nov; design §15.2)", () => {
   });
 
   it("drops banter and reactions that carry no fact", () => {
-    for (const line of ["Hmm.", "LOL", "Love that for you.", "Bold choice.", "Take a bow.", "Unbelievable!", "Sure thing."]) expect(cleanSay(line, view, false), line).toBeNull();
+    for (const line of ["Hmm.", "LOL", "Love that for you.", "Bold choice.", "Take a bow.", "Unbelievable!", "Sure thing.", "Love you all!", "No one cares lol", "That's all, folks", "Bold move!", "Great game, crew!", "Nobody? Half empty."])
+      expect(cleanSay(line, view, false), line).toBeNull();
   });
 
   it("drops name-calling, even with a fact in it", () => {
-    for (const line of ["Vault thief, no shame.", `${name.name} is a rat.`, "Office? Idiot move.", "Rookie mistake, 2 short."]) expect(cleanSay(line, view, false), line).toBeNull();
-    // A banned word inside another word is fine.
+    for (const line of ["Vault, no shame.", `${name.name} is a rat.`, "Office? Idiot move.", "Rookie mistake, 2 short."]) expect(cleanSay(line, view, false), line).toBeNull();
+    // A banned word inside another word is fine, and a game question about a thief is a fact.
     expect(cleanSay("Rooftop cools the bells.", view, false)).toBe("Rooftop cools the bells.");
+    expect(cleanSay("Who's the thief? 3 coins gone.", view, false)).toBe("Who's the thief? 3 coins gone.");
+  });
+
+  it("a player whose name is a banned word can still be named", () => {
+    const rat = { ...view, players: [{ ...name, name: "Rat" }, ...view.players.slice(1)] };
+    expect(cleanSay("Rat said Vault.", rat, false)).toBe("Rat said Vault.");
+    expect(cleanSay("Rat is a rat.", rat, false)).toBeNull();
   });
 
   it("the prompt tells the bot to talk facts only, and no voice sample roasts or carries no fact", () => {
     const prompt = talkPromptFor({ view, personality: PERSONALITIES.honest, voice: VOICES[0]!, notes: null, chat: [], mode: { dm: null, canDm: false } }).system!;
     expect(prompt).toContain("Talk facts only");
+    // Every sample line the prompt offers passes the filter itself.
+    for (const quoted of prompt.match(/"[^"]+"/g)!.map((q) => q.slice(1, -1)).filter((q) => /^[A-Z]/.test(q) && q.length > 6)) expect(cleanSay(quoted, view, true), quoted).toBe(quoted);
     for (const v of VOICES) for (const line of v.examples) expect(cleanSay(line, view, true), `${v.id}: ${line}`).toBe(line);
   });
 });
