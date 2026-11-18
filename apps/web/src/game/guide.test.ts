@@ -12,6 +12,8 @@ const view = (o: { ruleset?: string; round?: number; phase?: string; lockedIn?: 
     round: o.round ?? 1,
     phase: { kind: o.phase ?? "planning", round: o.round ?? 1 },
     lockedIn: o.lockedIn ? ["p1"] : [],
+    alibisIn: [],
+    voted: [],
     ledger: [{ type: "gameCreated", ruleset: o.ruleset ?? "learn" }, ...(o.events ?? [])].map((event, seq) => ({ seq, event })),
   }) as unknown as PlayerView;
 
