@@ -298,10 +298,10 @@ describe("DMs between people and bots (design §15.2, #351)", () => {
   it("DM notices off: nobody else gets a frame for a person's DM to a bot or the bot's reply", async () => {
     const { id, people, bots } = await startGame(true, 1, false);
     const [a, b] = [await open(id, people[0]!), await open(id, people[1]!)];
-    talkAnswer = (r) => (isDm(r) ? say("Sure thing.") : say(""));
+    talkAnswer = (r) => (isDm(r) ? say("Sure, the Vault.") : say(""));
     const before = b.raw.length;
     await a.chat({ to: bots[0], text: "vault together?" });
-    expect((await dms(id)).map((m) => m.text)).toEqual(["vault together?", "Sure thing."]);
+    expect((await dms(id)).map((m) => m.text)).toEqual(["vault together?", "Sure, the Vault."]);
     expect(b.raw.slice(before).filter((t) => t.includes('"chat"') || t.includes('"dmNotice"'))).toEqual([]);
     a.ws.close();
     b.ws.close();

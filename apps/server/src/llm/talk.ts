@@ -5,7 +5,7 @@
 // may answer privately to one person instead; a DM call reads the crew lines
 // and that one DM thread. A cheap gate keeps the chat on the game: a keyword
 // filter, then a tiny on/off-topic call that sees only the message. Never throws.
-import { aboutFor, BANK_JOB, BOT_LINE_MAX_CHARS, BOT_REPEAT_LINES, ROLES, TOPIC_WORDS, type RoomId, type VoiceSheet } from "@skimjob/content";
+import { aboutFor, BANK_JOB, BOT_BANNED_WORDS, BOT_LINE_MAX_CHARS, BOT_REPEAT_LINES, ROLES, TOPIC_WORDS, type RoomId, type VoiceSheet } from "@skimjob/content";
 import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { factsFor, type Personality } from "@skimjob/bots";
 import { checkChatText, type ChatMessage } from "../chat";
@@ -119,10 +119,11 @@ export function talkPromptFor(input: TalkInput): LlmRequest {
     `Your voice is ${voice.name}: ${voice.style} Phrases you use: ${voice.phrases.join(" ")} Examples: ${voice.examples.join(" ")}`,
     "Your voice changes how you say things, never what you decided.",
     mode.dm === null
-      ? "Decide whether to say anything: reply to someone, start a conversation, ask a question, or stay silent. Mostly talk to the people; answer another bot only when it names you or asks the whole table, and never chat with bots for its own sake. In `for`, list the player ids your line is aimed at, [\"everyone\"] if it is meant for the whole table, or [] if it is for nobody in particular (only the ones you list will answer)."
+      ? "Decide whether to say anything: state a fact, answer a question put to you, ask a question about the game, or stay silent. Mostly talk to the people; answer another bot only when it names you or asks the whole table, and never chat with bots for its own sake. In `for`, list the player ids your line is aimed at, [\"everyone\"] if it is meant for the whole table, or [] if it is for nobody in particular (only the ones you list will answer)."
       : `Decide whether to answer ${mode.dm} in your DM, or stay silent. A side deal, a warning or a lie can all serve you; nobody else reads it.`,
     ...(canDm ? [`When it serves you (a side deal, a private warning, a question), send your message privately to one person instead: set \`dm\` to one of ${peopleOf(view).join(", ")}.`] : []),
     "Your opinions come from real deductions in your facts, case board and view (lies caught, coins missing, who was seen where) and shift with what is said and done.",
+    "Talk facts only: every line carries a game fact (a room, a coin count, a bell, Wanted, an alibi, a vote, a mismatch you caught) or asks a direct question about the game. No banter, insults, name-calling, roasts, jokes, cheering, filler or reactions: if you have no fact to add, stay silent (say \"\"). Lines without a fact, or calling anyone names, are dropped.",
     "Never contradict your own move, alibi or claims unless you choose to lie; if you lie, say so in `lie`.",
     "While planning, when someone asks where people are going, answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious. Ask others where they are heading too, people as well as bots.",
     "If talk piles the crew into one room, you may go along, refuse (\"I'm not hitting it\") or warn (\"let's not all hit the Vault\", \"you go somewhere else\"): a crowd rings its bell, see each room's raidRisk in your facts.",
@@ -145,6 +146,15 @@ export function talkPromptFor(input: TalkInput): LlmRequest {
   return { system, messages: [{ role: "user", text: user }], schema: talkSchema(mode.dm === null, canDm), maxTokens: MAX_TOKENS };
 }
 
+/** Numbers a fact can carry: digits, or a count in words. */
+const NUMBER = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|all|none|nobody|empty)\b/i;
+const BANNED = new RegExp(`\\b(?:${BOT_BANNED_WORDS.join("|")})\\b`, "i");
+/**
+ * Facts only (owner, 18 Nov): a bot line must name a room, a role, a player (name or id), a game
+ * term (`onTopicByWords`) or a number; banter and reactions carry none. design §15.2
+ */
+const factual = (text: string, view: PlayerView) => NUMBER.test(text) || onTopicByWords(text, [view.me.id, ...view.players.flatMap((p) => [p.id, p.name])]);
+
 const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|gg|ly|me|app|dev|xyz|ai)\b/i;
 const SELF_BOT = /\b(?:i['’]?m|i am|as)\s+(?:an?\s+|just\s+an?\s+)?(?:bot|ai|a\.i\.|llm|chatbot|language model)\b/i;
 const ROOM_CLAIM = new RegExp(`\\bI(?:['’]m| am| was| will be|['’]ll be)?(?: going| heading| headed| went| stayed)?\\s+(?:in|to|at)\\s+(?:the\\s+)?(${ROOM_NAMES.join("|")})\\b`, "gi");
@@ -153,12 +163,13 @@ const roomOf = (name: string) => Object.values(BANK_JOB.rooms).find((r) => r.id 
 
 /**
  * The text a bot may post, or null: plain chat text of at most
- * BOT_LINE_MAX_CHARS (a longer line is dropped, not cut), no links, never "I'm a bot", and never a room claim against its own move unless
- * it chose to lie. design §15.2
+ * BOT_LINE_MAX_CHARS (a longer line is dropped, not cut), no links, never "I'm a bot", a game fact in
+ * it, no name-calling, and never a room claim against its own move unless it chose to lie. design §15.2
  */
 export function cleanSay(say: string, view: PlayerView, lie: boolean): string | null {
   const text = checkChatText(say.trim());
   if (!text.ok || [...text.value].length > BOT_LINE_MAX_CHARS || LINK.test(text.value) || SELF_BOT.test(text.value)) return null;
+  if (!factual(text.value, view) || BANNED.test(text.value)) return null;
   // Past tense ("I was in") is about the last resolved round, from its own case file; the rest is about this round's move.
   const now = view.me.move?.room;
   const last = lastMoveRoom(view);

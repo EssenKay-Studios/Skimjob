@@ -118,11 +118,11 @@ describe("short lines, who a line is for, no repeats (design §16, #386)", () =>
   });
 
   it("a repeat of one of its last 5 lines is dropped, case and punctuation ignored; older or others' lines are fine", async () => {
-    const chat = [line("p1", "Not me, I swear!"), ...mine(BOT_REPEAT_LINES - 1)];
-    expect((await talk(say("not me i swear"), input(game(), chat)))?.say).toBeNull();
+    const chat = [line("p1", "Not me, I took 1!"), ...mine(BOT_REPEAT_LINES - 1)];
+    expect((await talk(say("not me i took 1"), input(game(), chat)))?.say).toBeNull();
     expect((await talk(say("Line number 3."), input(game(), chat)))?.say).toBeNull();
-    expect((await talk(say("not me i swear"), input(game(), [...chat, line("p1", "One more.")])))?.say).toBe("not me i swear");
-    expect((await talk(say("Not me, I swear!"), input(game(), [line("p0", "Not me, I swear!")])))?.say).toBe("Not me, I swear!");
+    expect((await talk(say("not me i took 1"), input(game(), [...chat, line("p1", "One more.")])))?.say).toBe("not me i took 1");
+    expect((await talk(say("Not me, I took 1!"), input(game(), [line("p0", "Not me, I took 1!")])))?.say).toBe("Not me, I took 1!");
   });
 });
 
@@ -131,8 +131,8 @@ describe("what a bot may post (design §15.2)", () => {
 
   it("plain text at chat length; no links; never says it is a bot", () => {
     expect(cleanSay("  Who was in the vault?  ", view, false)).toBe("Who was in the vault?");
-    expect(cleanSay("x".repeat(BOT_LINE_MAX_CHARS), view, false)).toHaveLength(BOT_LINE_MAX_CHARS);
-    expect(cleanSay("x".repeat(BOT_LINE_MAX_CHARS + 1), view, false)).toBeNull(); // design §16: dropped, never cut
+    expect(cleanSay("1".repeat(BOT_LINE_MAX_CHARS), view, false)).toHaveLength(BOT_LINE_MAX_CHARS);
+    expect(cleanSay("1".repeat(BOT_LINE_MAX_CHARS + 1), view, false)).toBeNull(); // design §16: dropped, never cut
     expect(cleanSay("see https://example.com", view, false)).toBeNull();
     expect(cleanSay("check skimjob.io", view, false)).toBeNull();
     expect(cleanSay("Fine, I'm a bot. Happy?", view, false)).toBeNull();
@@ -283,5 +283,31 @@ describe("the on-topic gate (design §15.2)", () => {
     expect(await onTopic(provider({ onTopic: true }).llm, "haha nice", [])).toBe(true);
     // An outage never scolds a player.
     expect(await onTopic(provider({}, false).llm, "seen the match?", [])).toBe(true);
+  });
+});
+
+describe("facts only, no trash talk (owner, 18 Nov; design §15.2)", () => {
+  const view = viewFor(lobbyMove(game()), "p1");
+  const name = view.players[0]!;
+
+  it("keeps a line with a room, a role, a player, a game term or a number", () => {
+    for (const line of ["Vault bell at 3.", "Who took the coins?", `${name.name} said Office.`, `${name.id}, where?`, "Two short.", "Noted, 4 left.", "Locksmith here."])
+      expect(cleanSay(line, view, false), line).toBe(line);
+  });
+
+  it("drops banter and reactions that carry no fact", () => {
+    for (const line of ["Hmm.", "LOL", "Love that for you.", "Bold choice.", "Take a bow.", "Unbelievable!", "Sure thing."]) expect(cleanSay(line, view, false), line).toBeNull();
+  });
+
+  it("drops name-calling, even with a fact in it", () => {
+    for (const line of ["Vault thief, no shame.", `${name.name} is a rat.`, "Office? Idiot move.", "Rookie mistake, 2 short."]) expect(cleanSay(line, view, false), line).toBeNull();
+    // A banned word inside another word is fine.
+    expect(cleanSay("Rooftop cools the bells.", view, false)).toBe("Rooftop cools the bells.");
+  });
+
+  it("the prompt tells the bot to talk facts only, and no voice sample roasts or carries no fact", () => {
+    const prompt = talkPromptFor({ view, personality: PERSONALITIES.honest, voice: VOICES[0]!, notes: null, chat: [], mode: { dm: null, canDm: false } }).system!;
+    expect(prompt).toContain("Talk facts only");
+    for (const v of VOICES) for (const line of v.examples) expect(cleanSay(line, view, true), `${v.id}: ${line}`).toBe(line);
   });
 });

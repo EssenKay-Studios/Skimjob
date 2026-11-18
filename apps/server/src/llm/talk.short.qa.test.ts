@@ -30,7 +30,7 @@ const say = (text: string, forWho: unknown = []) => answer({ say: text, lie: fal
 describe("the 80-character cap at its edge (design §16)", () => {
   it("counts the line after trimming: 80 characters with spaces around is kept, 81 is dropped", () => {
     const view = input().view;
-    expect(cleanSay(`  ${"a".repeat(BOT_LINE_MAX_CHARS)}  \n`, view, false)).toBe("a".repeat(BOT_LINE_MAX_CHARS));
+    expect(cleanSay(`  ${"1".repeat(BOT_LINE_MAX_CHARS)}  \n`, view, false)).toBe("1".repeat(BOT_LINE_MAX_CHARS));
     expect(cleanSay(`${"a".repeat(BOT_LINE_MAX_CHARS - 1)} b`, view, false)).toBeNull();
   });
 
@@ -82,17 +82,17 @@ describe("no repeats at the edges (design §16)", () => {
   });
 
   it("a dropped repeat's notes don't claim it was said", async () => {
-    const out = await talk(say("Same again"), input([msg("p1", "same again")]));
+    const out = await talk(say("Same again: 2 short"), input([msg("p1", "same again, 2 short")]));
     expect(out?.say).toBeNull();
     expect(out?.line).not.toContain("I said");
   });
 
   it("in a DM call: its crew lines and that thread block, its DMs to someone else don't", async () => {
-    const chat = [msg("p1", "Crew line"), msg("p1", "Thread line", "p0"), msg("p1", "Other thread", "p3")];
+    const chat = [msg("p1", "Crew line 1"), msg("p1", "Thread line 2", "p0"), msg("p1", "Other thread 3", "p3")];
     const dm: TalkMode = { dm: "p0" };
-    expect((await talk(say("crew line"), input(chat, dm)))?.say).toBeNull();
-    expect((await talk(say("thread line"), input(chat, dm)))?.say).toBeNull();
-    expect((await talk(say("other thread"), input(chat, dm)))?.say).toBe("other thread");
+    expect((await talk(say("crew line 1"), input(chat, dm)))?.say).toBeNull();
+    expect((await talk(say("thread line 2"), input(chat, dm)))?.say).toBeNull();
+    expect((await talk(say("other thread 3"), input(chat, dm)))?.say).toBe("other thread 3");
     expect(JSON.stringify(talkPromptFor(input(chat, dm)).messages)).not.toContain("Other thread");
   });
 });
