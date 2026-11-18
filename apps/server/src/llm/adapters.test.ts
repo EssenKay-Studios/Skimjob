@@ -115,7 +115,7 @@ describe.each(Object.keys(RECORDED))("%s adapter", (provider) => {
     if (!first.ok) return;
     expect(first.reply.message.text).toBe("Checking.");
     expect(first.reply.message.toolCalls).toEqual([{ id: expect.any(String), name: "rule", input: { topic: "vault" } }]);
-    expect(first.reply.usage).toEqual({ inputTokens: 120, outputTokens: 30 });
+    expect(first.reply.usage).toMatchObject({ inputTokens: 120, outputTokens: 30 });
 
     const call = first.reply.message.toolCalls[0]!;
     const followUp: LlmMessage[] = [...ask.messages, first.reply.message, { role: "tool", results: [{ id: call.id, name: "rule", content: "The vault holds 3 coins." }] }];
@@ -163,6 +163,26 @@ describe("request shapes", () => {
       { role: "assistant", content: (RECORDED.anthropic!.toolCall as { content: unknown }).content },
       { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }] },
     ]);
+  });
+
+  it("anthropic caching (#385): a cachePrefix request marks the end of its system text; cache reads and writes are counted at their prices", async () => {
+    const config = loadConfig({ LLM_PROVIDER: "anthropic", LLM_MODEL: "claude-haiku-5-5", ANTHROPIC_API_KEY: KEY }).llm;
+    const sent: Sent[] = [];
+    const reply = { content: [{ type: "text", text: '{"room":"vault"}' }], usage: { input_tokens: 300, output_tokens: 10, cache_read_input_tokens: 2_000, cache_creation_input_tokens: 1_000 } };
+    const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) select host_user_id, 'LLMCACHE' from games where id = $1 returning id", [gameId]);
+    const llm = llmLayer({ config, db, fetch: recordedFetch([reply, reply], sent) })(game!.id, "decision");
+    const res = await llm.send({ system: "Sys", messages: [{ role: "user", text: "Go" }], tools: TOOLS, schema: SCHEMA, maxTokens: 500, cachePrefix: true });
+    expect(res.ok && res.reply.usage).toEqual({ inputTokens: 300, outputTokens: 10, cacheReadTokens: 2_000, cacheWriteTokens: 1_000 });
+    // Tools render before the system text, so the one breakpoint caches both; the per-call user message comes after it.
+    expect(sent[0]!.body.system).toEqual([{ type: "text", text: "Sys", cache_control: { type: "ephemeral" } }]);
+    expect(sent[0]!.body.messages).toEqual([{ role: "user", content: "Go" }]);
+    // Without cachePrefix (talk) nothing is marked.
+    await llm.send({ system: "Sys", messages: [{ role: "user", text: "Go" }], schema: SCHEMA, maxTokens: 500 });
+    expect(sent[1]!.body.system).toBe("Sys");
+    // Haiku 5.5: input $0.1, cache read $0.01, cache write $0.125, output $0.5 per million.
+    const [row] = await db.query<{ tokens_in: number; dollars: number }>("select tokens_in, dollars from llm_costs where game_id = $1", [game!.id]);
+    expect(row!.tokens_in).toBe(2 * 3_300);
+    expect(row!.dollars).toBeCloseTo((2 * (300 * 0.1 + 2_000 * 0.01 + 1_000 * 0.125 + 10 * 0.5)) / 1_000_000, 12);
   });
 
   it("openai: json_schema response format and max_completion_tokens", async () => {

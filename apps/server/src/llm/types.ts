@@ -46,11 +46,18 @@ export interface LlmRequest {
   /** Structured output: the reply's text is JSON matching this schema, parsed into `LlmReply.json`. */
   readonly schema?: { readonly name: string; readonly schema: JsonSchema };
   readonly maxTokens: number;
+  /** The tools, system text and schema are the same on every call of this kind: providers that need it marked (Anthropic) cache them (#385). */
+  readonly cachePrefix?: boolean;
 }
 
 export interface LlmUsage {
+  /** Input tokens at the full price (with Anthropic caching: those not read from or written to the cache). */
   readonly inputTokens: number;
   readonly outputTokens: number;
+  /** Input tokens read from the provider's prompt cache (Anthropic). */
+  readonly cacheReadTokens?: number;
+  /** Input tokens written to the provider's prompt cache (Anthropic). */
+  readonly cacheWriteTokens?: number;
 }
 
 export type LlmAssistantMessage = Extract<LlmMessage, { role: "assistant" }>;

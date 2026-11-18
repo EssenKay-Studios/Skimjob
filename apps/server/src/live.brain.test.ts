@@ -11,11 +11,13 @@ import { fakeAdapter, fakeReply } from "./llm/fake";
 import { llmLayer } from "./llm/layer";
 import type { LlmReply, LlmRequest } from "./llm/types";
 import type { LobbyView } from "./lobby";
+import { choicesFor } from "@skimjob/engine";
 import { buildServer } from "./server";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 
 const LOBBY = '{"type":"submitMove","move":{"room":"lobby","duffel":1,"pocket":0}}';
+const userText = (r: LlmRequest) => r.messages.flatMap((m) => (m.role === "user" ? [m.text] : [])).join("\n");
 const pick = (command: string): LlmReply => ({ ...fakeReply(""), json: { plan: "p", goal: { crew: 1, few: 0, alone: 0 }, notes: "SECRET-NOTE", command } });
 
 let db: Db;
@@ -90,6 +92,60 @@ describe("LLM bots (design §19.3, #348)", () => {
     expect(app.live.botRefusals).toEqual([]);
   });
 
+  it("trust marks and perk buys are the mechanical bot's: never in a prompt, never an LLM pick; perks still go in with the LLM's move (#385, design §19.3)", async () => {
+    // A silent skim each round fills the stash, so a perk is affordable.
+    answer = () => pick('{"type":"submitMove","move":{"room":"lobby","duffel":0,"pocket":1}}');
+    // Earlier tests' games end first, so only this game's windows move with the clock.
+    for (const g of await db.query<{ id: string }>("select id from games where status = 'running'")) await app.live.abort(g.id);
+    await app.live.botsIdle();
+    const host = (await call("/auth/guest", null, { nickname: "Host" })).session!;
+    const game = (await call("/games", host, { settings: { talkingBots: true } })).body;
+    for (let i = 0; i < 3; i++) await call(`/games/${game.id}/bots`, host);
+    // The Random personality shops half the time (packages/bots personalities).
+    await db.query("update seats set bot_personality = 'random' where game_id = $1 and is_bot", [game.id]);
+    await call(`/games/${game.id}/start`, host, { seed: "perks-385" });
+    await app.live.botsIdle();
+    let marksOffered = false;
+    for (let i = 0; i < 40; i++) {
+      const s = (await store.load(game.id))!;
+      if (s.phase.kind !== "planning" || s.phase.round <= 6) marksOffered ||= s.playerOrder.some((p) => choicesFor(s, p).some((c) => c.type === "markAlibi"));
+      if (s.phase.kind === "planning" && s.phase.round === 6) break;
+      const [next] = await app.scheduler.timers(game.id);
+      clock.advance(next!.dueAt - clock.now());
+      await app.scheduler.tick();
+      await app.live.botsIdle();
+    }
+    const state = (await store.load(game.id))!;
+    expect(state.phase).toEqual({ kind: "planning", round: 6 });
+    expect(marksOffered).toBe(true);
+    for (const r of fake.calls.filter((c) => c.schema?.name === "decision")) {
+      const options = userText(r).slice(userText(r).indexOf("# Your options"));
+      expect(options).not.toContain("markAlibi");
+      expect(options).not.toContain("buyPerk");
+    }
+    const bots = state.playerOrder.filter((p) => state.players[p]!.isBot);
+    // Every bot move was the LLM's; some bot still bought a perk with it, by its mechanical pick.
+    expect(state.log.some((e) => e.type === "perkBought" && bots.includes(e.player))).toBe(true);
+    expect(state.log.some((e) => e.type === "alibiMarked")).toBe(false);
+    expect(app.live.botRefusals).toEqual([]);
+    await app.live.abort(game.id);
+    await app.live.botsIdle();
+  });
+
+  it("an LLM pick of a trust mark or a perk is not listed: never sent (#385)", async () => {
+    answer = (r) =>
+      userText(r).includes('"kind":"planning"')
+        ? pick('{"type":"buyPerk","perk":{"kind":"softShoes"}}')
+        : pick('{"type":"markAlibi","round":1,"target":"p1","mark":"liar"}');
+    const { id, bots } = await startGame(true);
+    const state = (await store.load(id))!;
+    // The unlisted pick fell back to the mechanical move.
+    for (const p of bots) expect(state.moves[p]).toBeDefined();
+    expect(state.log.some((e) => e.type === "perkBought" && e.perk.kind === "softShoes")).toBe(false);
+    await app.live.abort(id);
+    await app.live.botsIdle();
+  });
+
   it("a thought still in flight when a new window opens is superseded: the bot answers the new window", async () => {
     // Every decision before round 2's move is held; round 2's move answers at once.
     const held: (() => void)[] = [];
@@ -138,7 +194,6 @@ describe("LLM bots (design §19.3, #348)", () => {
 
   // live.ts BRAIN_MS and BRAIN_MARGIN_MS: the last call comes when the time left fits only one decision.
   const LAST_CALL_MS = 20_000 + 5_000;
-  const userText = (r: LlmRequest) => r.messages.flatMap((m) => (m.role === "user" ? [m.text] : [])).join("\n");
   /** The planning deadline: the soonest running timer. */
   const dueOf = async (id: string) => Math.min(...(await app.scheduler.timers(id)).map((t) => t.dueAt));
   /** Every bot's move this round (undefined while it holds off). */
@@ -164,13 +219,80 @@ describe("LLM bots (design §19.3, #348)", () => {
     expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
     // No later decision fits before the deadline: the last call says so, and the pick goes in.
     fake.calls.length = 0;
-    answer = (r) => (r.system?.includes("last call") ? pick(LOBBY) : pick(""));
+    answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : pick(""));
     clock.advance((await dueOf(id)) - LAST_CALL_MS + 1_000 - clock.now());
     await app.scheduler.tick();
     await app.live.botsIdle();
     expect(fake.calls.length).toBeGreaterThanOrEqual(3);
     expect(await movesOf(id, bots)).toEqual(bots.map(() => ({ room: "lobby", duffel: 1, pocket: 0 })));
     expect((await store.load(id))!.phase).toEqual({ kind: "planning", round: 1 });
+  });
+
+  /** Sends one crew line as the host and waits until every bot is idle. */
+  const say = async (id: string, host: string, text: string) => {
+    const ws = await app.injectWS(`/games/${id}/ws`, { headers: { cookie: `${SESSION_COOKIE}=${host}` } });
+    const replied = new Promise<void>((resolve) => ws.on("message", (d) => String(d).includes('"id":"c1"') && resolve()));
+    ws.send(JSON.stringify({ chat: { text }, id: "c1" }));
+    await replied;
+    await app.live.botsIdle();
+    ws.terminate();
+  };
+  const seatOf = (r: LlmRequest) => /You play as (\S+?),/.exec(r.system ?? "")![1]!;
+
+  it("a holding bot decides again only on a line naming a room or itself, at most twice a window; the last call still locks in (#385, design §19.3)", async () => {
+    let n = 0;
+    // Fresh notes every call, so no decision repeats the last one's input.
+    answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : { ...fakeReply(""), json: { plan: "p", goal: { crew: 1, few: 0, alone: 0 }, notes: `n${++n}`, command: "" } });
+    const { id, host, state, bots } = await startGame(true);
+    const [a, b] = bots.map((p) => state.config.players.find((q) => q.id === p)!);
+    fake.calls.length = 0;
+    await say(id, host, "anyone got a plan?");
+    expect(fake.calls).toEqual([]);
+    // By name: only that bot.
+    await say(id, host, `${a!.name} what are you doing`);
+    expect(fake.calls.map(seatOf)).toEqual([a!.id]);
+    // By seat (its player id): only that bot.
+    fake.calls.length = 0;
+    await say(id, host, `and you ${b!.id}?`);
+    expect(fake.calls.map(seatOf)).toEqual([b!.id]);
+    // A room: every holding bot, but a and b only had one of their two left.
+    fake.calls.length = 0;
+    await say(id, host, "let's all hit the Server room");
+    expect(fake.calls.map(seatOf).sort()).toEqual([...bots].sort());
+    fake.calls.length = 0;
+    await say(id, host, "or the vault");
+    expect(fake.calls.map(seatOf)).toEqual([bots[2]]);
+    fake.calls.length = 0;
+    await say(id, host, "vault vault vault");
+    expect(fake.calls).toEqual([]);
+    expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
+    // The last call is apart from the cap: every move goes in before the deadline.
+    clock.advance((await dueOf(id)) - LAST_CALL_MS + 1_000 - clock.now());
+    await app.scheduler.tick();
+    await app.live.botsIdle();
+    expect(await movesOf(id, bots)).toEqual(bots.map(() => ({ room: "lobby", duffel: 1, pocket: 0 })));
+    expect((await store.load(id))!.phase).toEqual({ kind: "planning", round: 1 });
+    await app.live.abort(id);
+  });
+
+  it("a decision whose view, options and notes are the same as the bot's last one makes no call (#385)", async () => {
+    // The model keeps its notes as they are: the second line finds nothing changed.
+    answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : pick(""));
+    const { id, host, bots } = await startGame(true);
+    fake.calls.length = 0;
+    await say(id, host, "the vault?");
+    expect(fake.calls.length).toBe(3); // the notes changed since the first decision (none yet → SECRET-NOTE)
+    fake.calls.length = 0;
+    await say(id, host, "the vault!");
+    expect(fake.calls).toEqual([]);
+    // Still holding, and the last call asks anyway.
+    expect(await movesOf(id, bots)).toEqual([undefined, undefined, undefined]);
+    clock.advance((await dueOf(id)) - LAST_CALL_MS + 1_000 - clock.now());
+    await app.scheduler.tick();
+    await app.live.botsIdle();
+    expect(fake.calls.length).toBeGreaterThanOrEqual(3);
+    expect(await movesOf(id, bots)).toEqual(bots.map(() => ({ room: "lobby", duffel: 1, pocket: 0 })));
+    await app.live.abort(id);
   });
 
   it("a bot holding off its move with under 2 s of decision time left gets the mechanical pick at once, no LLM call (#350)", async () => {

@@ -52,8 +52,8 @@ import { createHash } from "node:crypto";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
-import { botRandom, createBot, drawBotIdentity, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
-import { BOT_LINES_PER_WINDOW, REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
+import { botRandom, buyPerk, createBot, drawBotIdentity, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
+import { BANK_JOB, BOT_LINES_PER_WINDOW, BOT_REDECIDES_PER_WINDOW, REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
 import {
   choicesFor,
   isListed,
@@ -65,6 +65,7 @@ import {
   type GameState,
   type PlayerCommand,
   type PlayerId,
+  type Move,
   type PlayerView,
   type SystemCommand,
 } from "@skimjob/engine";
@@ -92,6 +93,16 @@ const BRAIN_MARGIN_MS = 5_000;
 const BRAIN_MIN_MS = 2_000;
 /** Option types a bot must answer: only a move, while planning and before its last call, may wait (#350). */
 const MUST_ANSWER = new Set(["submitMove", "castVote", "chooseBail"]);
+/** Owner ruling (18 Nov, #385; design §19.3): trust marks and perk buys are the mechanical bot's, never in an LLM prompt. */
+const MECHANICAL_ONLY = new Set(["markAlibi", "buyPerk"]);
+/** The options an LLM bot decides between. */
+const llmChoices = (state: GameState, player: PlayerId) => choicesFor(state, player).filter((c) => !MECHANICAL_ONLY.has(c.type));
+const words = (text: string) => ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+/** Whether a chat line names a room, or the bot by its name or seat (its player id): only such a line makes a holding bot decide again (#385). */
+const namesRoomOrBot = (text: string, bot: { id: string; name: string }): boolean => {
+  const said = words(text);
+  return [...Object.values(BANK_JOB.rooms).map((r) => r.name), bot.name, bot.id].some((n) => said.includes(words(n)));
+};
 /** Bot refusals kept for inspection (tests, logs). */
 const MAX_REFUSALS_KEPT = 100;
 /**
@@ -411,6 +422,17 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     return { state, changed };
   };
 
+  /** The perk the mechanical bot would buy with `move` (design §12), for an LLM bot's move (#385). */
+  const mechanicalPerk = async (gameId: string, start: GameState, seat: BotSeat, hash: string, move: Move) => {
+    let state = start;
+    for (const command of buyPerk(viewFor(state, seat.player), PERSONALITIES[seat.personality], botRandom(botSeed(state.config.seed, seat.player, `perk\0${hash}`)), move)) {
+      const r = await apply(gameId, state, command);
+      if (r.ok) state = r.state;
+      else recordRefusal(gameId, seat.player, command, r.reason);
+    }
+    return state;
+  };
+
   /** Per game, the host's Talking bots setting (#346). Read once. */
   const talking = new Map<string, boolean>();
   const talkingOn = async (gameId: string): Promise<boolean> => {
@@ -486,6 +508,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
    * Memory only: a hold never saves its view as seen, so after a restart the bot decides again.
    */
   const holding = new Set<string>();
+  /** Per seat, what its last answered decision read (view, options, notes): the same again makes no call (#385). Memory only. */
+  const lastAsked = new Map<string, string>();
   /** Every decision still running, superseded ones too, for `botsIdle`. */
   const inFlight = new Set<Promise<void>>();
   /**
@@ -501,7 +525,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   /** A pick from the model is only sent when it is one of the seat's options; a malformed one isn't. */
   const listed = (state: GameState, command: PlayerCommand) => {
     try {
-      return isListed(choicesFor(state, command.player), command);
+      return isListed(llmChoices(state, command.player), command);
     } catch {
       return false;
     }
@@ -527,12 +551,15 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
       if (budget < BRAIN_MIN_MS) return null;
       const notes = await notesOf(gameId, seat.player);
+      const asked = sha256(JSON.stringify([botTrigger(view), choices, notes]));
+      // Nothing changed since its last decision: the same answer (a wait), with no call. The last call always asks.
+      if (!lastCall && lastAsked.get(key) === asked) return { command: null, notes: null, read: "", asked };
       const heard = await chat.heard(gameId, seat.player);
       const { messages } = await chat.history(gameId, seat.player);
       // A stand-in's seat is a person's: their DMs aren't the bot's to read.
       const dms = seat.bot ? await chat.dms(gameId, seat.player) : [];
       const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget, stop.signal);
-      return out && { ...out, read: notes?.text ?? "" };
+      return out && { ...out, read: notes?.text ?? "", asked };
     })()
       .then((out) =>
         store.withGameLock(gameId, async () => {
@@ -540,7 +567,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         if (thinking.get(key) !== job) return;
         let state = await store.load(gameId);
         if (!state || isOver(state.phase)) return;
-        if (out) {
+        if (out) lastAsked.set(key, out.asked);
+        if (out?.notes) {
           // Lines the bot's chat added while it thought are kept after its rewrite.
           await saveNotes(gameId, seat.player, keepTalkLines(out.notes, out.read, (await notesOf(gameId, seat.player))?.text ?? ""));
         }
@@ -549,8 +577,11 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         if (r && !r.ok) recordRefusal(gameId, seat.player, command!, r.reason);
         const must = choicesFor(state, seat.player).filter((c) => MUST_ANSWER.has(c.type));
         const holds = !!out && !command && !lastCall && state.phase.kind === "planning" && must.length > 0 && must.every((c) => c.type === "submitMove");
-        if (r?.ok) state = r.state;
-        else if (holds) holding.add(key);
+        if (r?.ok) {
+          state = r.state;
+          // design §12: a perk, if any, is the mechanical bot's pick, bought with the LLM's move.
+          if (command!.type === "submitMove") state = await mechanicalPerk(gameId, state, seat, hash, command!.move);
+        } else if (holds) holding.add(key);
         else if (command || !out || must.length > 0) {
           app.log.warn({ gameId, player: seat.player, pick: command?.type ?? null, decided: out !== null, refused: r?.reason }, "LLM bot falls back to its mechanical pick");
           const now = viewFor(state, seat.player);
@@ -606,7 +637,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         // Its provider call stops too, whether or not the new view gets a thought of its own (design §19.4).
         thinking.delete(`${gameId}\0${seat.player}`);
         thinkingStop.get(`${gameId}\0${seat.player}`)?.abort();
-        const choices = brain ? choicesFor(state, seat.player) : [];
+        const choices = brain ? llmChoices(state, seat.player) : [];
         if (brain && choices.length > 0) {
           thoughts.push({ seat, view, choices, hash });
           continue;
@@ -771,7 +802,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const llm = await talkFor(gameId, state);
     const seats = await botsFor(gameId);
     const others = message.to === null ? seats.filter((b) => b.player !== message.from && (!byBot || wakes === "everyone" || wakes.includes(b.player))) : seats.filter((b) => b.bot && b.player === message.to);
-    const heard = (player: PlayerId) => others.some((b) => b.player === player);
+    // A holding bot decides again only on a line that names a room or itself, at most BOT_REDECIDES_PER_WINDOW times a window (#385, design §19.3).
+    const heard = (player: PlayerId) => others.some((b) => b.player === player) && "text" in message && namesRoomOrBot(message.text, { id: player, name: state.config.players.find((p) => p.id === player)?.name ?? player }) && redecide(gameId, state, player);
     // No talk model (no gate either): bots holding off their move still read what was said.
     if (!llm) return decideAgain(gameId, heard);
     if (others.length === 0) return;
@@ -795,6 +827,18 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     }
     for (const seat of others) if (!capped(gameId, state, seat.player)) wake(gameId, seat, dm, byBot);
     await decideAgain(gameId, heard);
+  };
+  /** Per game and bot, the window it last decided again on chat in, and how often there. Memory only. */
+  const redecides = new Map<string, { window: string; n: number }>();
+  /** Counts one re-decision on chat for a holding bot; false once it has had its BOT_REDECIDES_PER_WINDOW in this window. */
+  const redecide = (gameId: string, state: GameState, player: PlayerId) => {
+    const key = `${gameId}\0${player}`;
+    const window = JSON.stringify(state.phase);
+    const seen = redecides.get(key);
+    const n = seen?.window === window ? seen.n : 0;
+    if (n >= BOT_REDECIDES_PER_WINDOW) return false;
+    redecides.set(key, { window, n: n + 1 });
+    return true;
   };
   /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
   const decideAgain = async (gameId: string, which: (player: PlayerId) => boolean) => {
@@ -870,7 +914,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       botSeen.delete(gameId);
       brains.delete(gameId);
       talking.delete(gameId);
-      for (const m of [offTopicRun, lastMoment, holding, linesIn]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+      for (const m of [offTopicRun, lastMoment, holding, linesIn, lastAsked, redecides]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
       // Thoughts still in flight are discarded by the lock: stop their provider calls (design §19.4).
       for (const [k, stop] of thinkingStop) if (k.startsWith(`${gameId}\0`)) { stop.abort(); thinkingStop.delete(k); }
     } else await wakeForMoment(gameId, settled);

@@ -7,7 +7,9 @@ import type { LlmUsage } from "./types";
 function dollarsFor(model: string, usage: LlmUsage): number {
   const price = PRICES[model];
   if (!price) throw new Error(`no price for model ${model}`);
-  return (usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000;
+  // Only Anthropic reports cache tokens, and its models list both cache prices.
+  const { cacheReadTokens: read = 0, cacheWriteTokens: write = 0 } = usage;
+  return (usage.inputTokens * price.input + read * (price.cacheRead ?? price.input) + write * (price.cacheWrite ?? price.input) + usage.outputTokens * price.output) / 1_000_000;
 }
 
 /** botTalk: talk woken by another bot's line (crew chat or a DM). */
@@ -20,7 +22,9 @@ type CostRole = "decision" | "talk" | "botTalk";
  */
 export async function addCost(db: Queryable, gameId: string, model: string, usage: LlmUsage, role: CostRole = "decision"): Promise<void> {
   const dollars = dollarsFor(model, usage);
-  const part = (on: boolean) => (on ? [usage.inputTokens, usage.outputTokens, dollars] : [0, 0, 0]);
+  // Tokens in counts every prompt token, cached or not; the dollars price each kind.
+  const tokensIn = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+  const part = (on: boolean) => (on ? [tokensIn, usage.outputTokens, dollars] : [0, 0, 0]);
   await db.query(
     `insert into llm_costs (game_id, tokens_in, tokens_out, dollars,
        decision_in, decision_out, decision_dollars, talk_in, talk_out, talk_dollars, bot_talk_in, bot_talk_out, bot_talk_dollars)
@@ -39,7 +43,7 @@ export async function addCost(db: Queryable, gameId: string, model: string, usag
        bot_talk_out = llm_costs.bot_talk_out + excluded.bot_talk_out,
        bot_talk_dollars = llm_costs.bot_talk_dollars + excluded.bot_talk_dollars,
        updated_at = now()`,
-    [gameId, usage.inputTokens, usage.outputTokens, dollars, ...part(role === "decision"), ...part(role !== "decision"), ...part(role === "botTalk")],
+    [gameId, tokensIn, usage.outputTokens, dollars, ...part(role === "decision"), ...part(role !== "decision"), ...part(role === "botTalk")],
   );
 }
 
