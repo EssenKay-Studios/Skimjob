@@ -2,7 +2,7 @@
 // and the chat it can see; replies stay plain chat text that never contradicts
 // the bot's move unless it chose to lie; the on-topic gate. design §15.2, §19.3
 import { PERSONALITIES } from "@skimjob/bots";
-import { VOICES } from "@skimjob/content";
+import { BOT_LINE_MAX_CHARS, BOT_REPEAT_LINES, VOICES } from "@skimjob/content";
 import { createGame, handleCommand, viewFor, type GameState } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../chat";
@@ -89,12 +89,50 @@ describe("the talk prompt (design §19.3, §15.2)", () => {
   });
 });
 
+describe("short lines, who a line is for, no repeats (design §16, #386)", () => {
+  const say = (text: string, forWho: unknown = []) => provider({ say: text, lie: false, opinion: "o", for: forWho }).llm;
+  const mine = (n: number) => Array.from({ length: n }, (_, i) => line("p1", `Line number ${i}.`));
+
+  it("every voice's sample lines are 3-8 words", () => {
+    for (const v of VOICES) for (const e of v.examples) expect(e.split(/\s+/).length, e).toBeGreaterThanOrEqual(3), expect(e.split(/\s+/).length, e).toBeLessThanOrEqual(8);
+  });
+
+  it("the prompt asks for a short text-message line, lists its own last lines and no longer invites bot chat", () => {
+    const req = talkPromptFor(input(game(), [...mine(7), line("p0", "hi")]));
+    expect(req.system).toContain(`at most ${BOT_LINE_MAX_CHARS} characters`);
+    expect(req.system).toMatch(/under 8 words/);
+    expect(req.system).not.toContain("bots included");
+    const said = userText(req).split("# You already said")[1]!.split("# Crew chat")[0]!;
+    expect(said).toContain("Line number 6.");
+    expect(said).toContain("Line number 2.");
+    expect(said).not.toContain("Line number 1.");
+    expect(said).not.toContain("hi");
+  });
+
+  it("a crew line is for the players it names, for everyone, or for nobody", async () => {
+    expect((await talk(say("p0, you in?", ["p0"]), input(game())))?.wakes).toEqual(["p0"]);
+    expect((await talk(say("p0 and p2?", ["p0", "p2", "p1", "p9"]), input(game())))?.wakes).toEqual(["p0", "p2"]); // never itself or a stranger
+    expect((await talk(say("Anyone?", ["everyone"]), input(game())))?.wakes).toBe("everyone");
+    expect((await talk(say("Hmm.", []), input(game())))?.wakes).toEqual([]);
+    expect((await talk(say("Hmm."), input(game())))?.wakes).toEqual([]);
+  });
+
+  it("a repeat of one of its last 5 lines is dropped, case and punctuation ignored; older or others' lines are fine", async () => {
+    const chat = [line("p1", "Not me, I swear!"), ...mine(BOT_REPEAT_LINES - 1)];
+    expect((await talk(say("not me i swear"), input(game(), chat)))?.say).toBeNull();
+    expect((await talk(say("Line number 3."), input(game(), chat)))?.say).toBeNull();
+    expect((await talk(say("not me i swear"), input(game(), [...chat, line("p1", "One more.")])))?.say).toBe("not me i swear");
+    expect((await talk(say("Not me, I swear!"), input(game(), [line("p0", "Not me, I swear!")])))?.say).toBe("Not me, I swear!");
+  });
+});
+
 describe("what a bot may post (design §15.2)", () => {
   const view = viewFor(lobbyMove(game()), "p1");
 
   it("plain text at chat length; no links; never says it is a bot", () => {
     expect(cleanSay("  Who was in the vault?  ", view, false)).toBe("Who was in the vault?");
-    expect([...cleanSay("x".repeat(900), view, false)!].length).toBe(500);
+    expect(cleanSay("x".repeat(BOT_LINE_MAX_CHARS), view, false)).toHaveLength(BOT_LINE_MAX_CHARS);
+    expect(cleanSay("x".repeat(BOT_LINE_MAX_CHARS + 1), view, false)).toBeNull(); // design §16: dropped, never cut
     expect(cleanSay("see https://example.com", view, false)).toBeNull();
     expect(cleanSay("check skimjob.io", view, false)).toBeNull();
     expect(cleanSay("Fine, I'm a bot. Happy?", view, false)).toBeNull();
@@ -206,7 +244,7 @@ describe("DMs between people and bots (Talking bots 7/10, #351; design §15.2)",
 
   it("a DM reply goes to its person and its notes say so; a bot reply is cleaned the same way", async () => {
     const out = await talk(provider({ say: "Deal. Vault for both of us?", lie: false, opinion: "p0 wants a side deal." }).llm, dmIn(game(), [toP1("deal?")]));
-    expect(out).toEqual({ say: "Deal. Vault for both of us?", to: "p0", line: 'Round 1 DM with p0: I said "Deal. Vault for both of us?". p0 wants a side deal.' });
+    expect(out).toEqual({ say: "Deal. Vault for both of us?", to: "p0", wakes: [], line: 'Round 1 DM with p0: I said "Deal. Vault for both of us?". p0 wants a side deal.' });
     expect((await talk(provider({ say: "I'm a bot, see https://x.com", lie: false, opinion: "" }).llm, dmIn(game(), [])))?.say).toBeNull();
   });
 
