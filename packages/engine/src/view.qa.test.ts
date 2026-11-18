@@ -127,8 +127,9 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
       const va = viewFor(A, y);
       const vb = viewFor(B, y);
       const from = (lastSeen.get(y) as number) - 1;
+      // Who has voted is public (owner, 18 Nov; design §9.5), so a sealed vote shows as voted the moment the meeting opens.
       const key = (v: PlayerView): string =>
-        JSON.stringify({ ...v, ledger: v.ledger.length, caseFile: v.caseFile.length, recent: eventsSince(v, from), reveal: end && !strict ? null : v.reveal });
+        JSON.stringify({ ...v, ledger: v.ledger.length, caseFile: v.caseFile.length, recent: eventsSince(v, from), reveal: end && !strict ? null : v.reveal, ...(kind === "seal" ? { voted: null } : {}) });
       lastSeen.set(y, seen(va));
       if (key(va) === key(vb) && (!end || JSON.stringify({ ...va, reveal: null }) === JSON.stringify({ ...vb, reveal: null }))) {
         compared++;

@@ -144,6 +144,30 @@ describe("viewFor — the viewer's own data and public state — design §13", (
     expect(JSON.stringify(viewFor(s, "carl"))).not.toContain("shakedown");
   });
 
+  it("who has voted is public in every vote mode, sealed votes included; what they voted is not (owner, 18 Nov) — design §9.5", () => {
+    for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
+      let s = createGame(config(mode));
+      s = run(s, { type: "sealVote", player: "carl", vote: { kind: "skip" } }, ...ROUND_TO_RESULT, { type: "callEmergency", player: "ana" });
+      expect(viewFor(s, "ana").voted).toEqual([]);
+      s = run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId: "emergency-1" } });
+      // carl's sealed vote is cast as the window opens.
+      for (const viewer of VIEWERS) expect(viewFor(s, viewer).voted, `${mode} ${viewer}`).toEqual(["carl"]);
+      s = run(s, { type: "castVote", player: "ben", vote: { kind: "shakedown", target: "ana" } });
+      for (const viewer of VIEWERS) expect(viewFor(s, viewer).voted, `${mode} ${viewer}`).toEqual(["ben", "carl"]);
+      if (mode !== "open") expect(JSON.stringify(viewFor(s, "ana"))).not.toContain('"target":"ana"');
+    }
+  });
+
+  it("who has posted an alibi in the open window is public, and the list empties when it closes — design §10.1", () => {
+    let s = createGame(config());
+    s = run(s, { type: "advance", deadline: { kind: "round", round: 1 } }, { type: "postAlibi", player: "carl", round: 1, room: "lobby" });
+    for (const viewer of VIEWERS) expect(viewFor(s, viewer).alibisIn).toEqual(["carl"]);
+    s = run(s, { type: "postAlibi", player: "ana", round: 1, room: "vault" });
+    expect(viewFor(s, "ben").alibisIn).toEqual(["ana", "carl"]);
+    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } });
+    expect(viewFor(s, "ben").alibisIn).toEqual([]);
+  });
+
   it("refuses a player who isn't seated", () => {
     expect(() => viewFor(createGame(config()), "dora")).toThrow(/unknown player/);
     expect(() => viewFor(createGame(config()), "__proto__")).toThrow(/unknown player/);

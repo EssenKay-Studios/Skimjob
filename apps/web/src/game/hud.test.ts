@@ -95,16 +95,25 @@ describe("seats", () => {
 
   it("lists everyone in seat order and marks who has locked in, for everyone (owner decision, 2 Nov; design §5.1)", () => {
     let s = createGame(config(3));
-    expect(seatsOf(viewFor(s, "p2")).map((x) => [x.id, x.you, x.lockedIn])).toEqual([
-      ["p1", false, false],
-      ["p2", true, false],
-      ["p3", false, false],
+    expect(seatsOf(viewFor(s, "p2")).map((x) => [x.id, x.you, x.done])).toEqual([
+      ["p1", false, null],
+      ["p2", true, null],
+      ["p3", false, null],
     ]);
     s = run(s, { type: "submitMove", player: "p1", move: { room: "office", duffel: 2, pocket: 0 } });
     // p1's lock-in is public; its room and split are not.
-    for (const viewer of ["p1", "p2", "p3"]) expect(seatsOf(viewFor(s, viewer)).map((x) => x.lockedIn)).toEqual([true, false, false]);
+    for (const viewer of ["p1", "p2", "p3"]) expect(seatsOf(viewFor(s, viewer)).map((x) => x.done)).toEqual(["locked in", null, null]);
     expect(viewFor(s, "p2").me.move).toBeNull();
     expect(namesOf(viewFor(s, "p1"))("p2")).toBe("1B");
+  });
+
+  it("marks who has posted an alibi and who has voted, for everyone (owner, 18 Nov; design §9.5, §10.1)", () => {
+    let s = run(createGame(config(3)), round(1), { type: "postAlibi", player: "p3", round: 1, room: "lobby" });
+    expect(seatsOf(viewFor(s, "p1")).map((x) => x.done)).toEqual([null, null, "alibi in"]);
+    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } }, { type: "callEmergency", player: "p1" });
+    const meetingId = s.pendingEmergency!.meetingId;
+    s = run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId } }, { type: "castVote", player: "p2", vote: { kind: "skip" } });
+    expect(seatsOf(viewFor(s, "p3")).map((x) => x.done)).toEqual([null, "voted", null]);
   });
 
   it("presence: online, last seen, not here yet; bots are bots, never online (owner decision, 2 Nov)", () => {
