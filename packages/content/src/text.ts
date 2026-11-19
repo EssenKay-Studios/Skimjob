@@ -73,7 +73,7 @@ export const ROLE_TEXT: Readonly<Record<RoleId, RoleText>> = {
   },
   locksmith: {
     name: "Locksmith",
-    power: "Each of your coins rings one time less.",
+    power: "Your grab rings one time less.",
     win: "crew",
     spot: "A room rang less than its visitors' alibis add up to.",
   },

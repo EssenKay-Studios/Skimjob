@@ -23,7 +23,7 @@ export const openRooms = (view: PlayerView): RoomId[] => view.rooms.filter((r) =
  */
 export function raidRisk(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {
   const power = myPower(view);
-  // design §5.2: the Locksmith's coins each ring one time fewer.
+  // design §5.2: the Locksmith's grab rings one time fewer.
   return ((view.bells[room] ?? 0) + ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0)) / (job.alarm.bulbs + 1);
 }
 

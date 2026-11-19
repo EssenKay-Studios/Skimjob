@@ -105,7 +105,7 @@ export function bellKind(view: PlayerView, room: RoomId): BellKind {
  * The bells as the public sees them: the Rooftop and Security show their icon, no bulbs; a taped-off room has none, a hidden one
  * shows "?" (unless the view carries the real count: the Hacker who hid it).
  * While planning, the room you picked previews the rings your grab would add
- * (the Locksmith's coins ring one fewer, as this game's content has it) unless
+ * (the Locksmith's grab rings one fewer, as this game's content has it) unless
  * you bought Soft shoes last round: then your coins ring nothing and nothing is
  * previewed. A hidden bell shows no preview, since every bulb reads "?". design §5.1, §5.2, §11.1, §12
  */

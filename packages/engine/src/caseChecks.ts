@@ -97,7 +97,7 @@ export function storyChecks(r: RoundFacts, me: PlayerId, name: (p: PlayerId) => 
   return found;
 }
 
-/** The most the Locksmith's muffle takes off each coin, if `role` muffles. */
+/** The most the Locksmith's muffle takes off a grab, if `role` muffles. */
 const muffleOf = (role: RoleId): number => {
   const power = ROLES[role]?.power;
   return power?.kind === "muffle" ? power.fewerRings : 0;

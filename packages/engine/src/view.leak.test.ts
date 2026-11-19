@@ -139,7 +139,8 @@ function playGame(players: number, voteVisibility: VoteVisibility, dark = false)
       if (role === "lookout") move.ability = { kind: "lookout", rooms: [s.rooms[(i + round + 1) % s.rooms.length]] };
       // design §11.1: the Hacker hides the Vault's bell (or the Office's) every third round, when charged; two Hackers collide (§11.4).
       const fresh = s.players[id]?.roleState.usedThisStretch === 0;
-      if (role === "hacker" && round % 3 === 1 && fresh) move.ability = { kind: "hide", room: Object.hasOwn(s.taped, "vault") || s.card?.room === "vault" ? "office" : "vault" };
+      const hidable = ["vault", "office"].find((r) => !Object.hasOwn(s.taped, r) && s.card?.room !== r);
+      if (role === "hacker" && round % 3 === 1 && fresh && hidable) move.ability = { kind: "hide", room: hidable };
       // design §11.1: the Electrician cuts the Office's power for the next round every third round, when charged.
       if (role === "electrician" && round % 3 === 2 && fresh) move.ability = { kind: "blackout", room: "office" };
       if (role === "priest" && round % 3 === 1 && fresh && absolveTarget !== id) move.ability = { kind: "absolve", target: absolveTarget };

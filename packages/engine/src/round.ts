@@ -213,7 +213,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   for (const id of playing) {
     const { room } = moveOf(id);
     const power = powerFor(id);
-    // design §5.2: rings count the coins actually grabbed; the Locksmith's each ring one time fewer.
+    // design §5.2: rings count the coins actually grabbed; the Locksmith's grab rings one time fewer.
     if (!softShoes.has(id)) ring(room, ringsOf(roomDef(job, room), got.get(id) ?? 0, power?.kind === "muffle" ? power.fewerRings : 0));
   }
   // design §11.4: Mole rings stack.

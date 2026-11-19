@@ -13,7 +13,7 @@ export type RoleKind = "eyes" | "shadows";
 export type RolePower =
   /** Lookout: each round, a move may also watch up to `extraRooms` extra room(s). */
   | { readonly kind: "lookout"; readonly extraRooms: number }
-  /** Locksmith (passive): each of your coins rings `fewerRings` time(s) fewer, never below 0. design §5.2 */
+  /** Locksmith (passive): your grab rings `fewerRings` time(s) fewer in all, never below 0. design §5.2 */
   | { readonly kind: "muffle"; readonly fewerRings: number }
   /** Detective: each round (`useAbility`), learn how many coins one player grabbed in the latest resolved round. */
   | { readonly kind: "detect" }

@@ -168,10 +168,10 @@ describe("board scene (M2-9 wiring)", () => {
       }
     });
 
-    it("a Locksmith's Office or Vault grab is silent: nothing to preview (design §5.2)", () => {
+    it("a Locksmith's full grab previews one ring fewer (design §5.2)", () => {
       const v = planning();
       const locksmith: PlayerView = { ...v, me: { ...v.me, role: "locksmith" } };
-      for (const room of ["office", "vault"]) expect(boardScene(locksmith, room).bells[room]).not.toHaveProperty("preview");
+      for (const room of ["office", "vault"]) expect(boardScene(locksmith, room).bells[room]?.preview).toBe(BANK_JOB.rooms[room]!.coins - 1);
     });
 
     it("a Locksmith's muffle follows this game's content overrides: fewerRings 0 rings like anyone's (design §5.2, §11.1)", () => {

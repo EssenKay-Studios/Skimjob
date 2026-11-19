@@ -42,11 +42,12 @@ describe("bot bell reading — design §5", () => {
     expect(ringsLeft(view({ bells: v.bells }, "locksmith"), BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs);
   });
 
-  it("the Locksmith's coins ring one time fewer, so its grab adds no rings and needs no holding back (design §5.2, §11.1)", () => {
+  it("the Locksmith's grab rings one time fewer, so it can take one coin more before a raid (design §5.2, §11.1)", () => {
     const v = view({ bells: { ...view().bells, vault: 3, office: 3 } }, "locksmith");
-    expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(0.5);
-    expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(0.5);
+    expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(5 / 6);
+    expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(4 / 6);
     expect(quietGrab(v, BANK_JOB, "vault", 3)).toBe(3);
+    expect(quietGrab(view({ bells: { ...view().bells, vault: 4 } }, "locksmith"), BANK_JOB, "vault", 3)).toBe(2);
   });
 
   it("bust danger reaches 1 one raid short of the bust line (design §5.5)", () => {
