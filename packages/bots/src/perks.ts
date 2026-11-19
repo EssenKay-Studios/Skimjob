@@ -9,7 +9,7 @@
 // - Check ballot: never (bots don't read others' ballots).
 // - Soft shoes: when silence would let it take at least their price in coins its own rings forbid now.
 // - Blackout: when it skims, the richest open room for next round, where it then goes (bot.ts).
-// - Bail: when it holds none and would still hold more above the share than the Bail costs.
+// - Bail: when its stash is above the share and it holds none.
 // - Plant evidence: when it skims, the crew's top public suspect into its own room's feeds, unless they are dark.
 import type { PerkId } from "@skimjob/content";
 import { roomDef, type Move, type PerkUse, type PlayerCommand, type PlayerView } from "@skimjob/engine";
@@ -40,8 +40,7 @@ function wanted(view: PlayerView, perk: PerkId, cost: number, move: Move): PerkU
     case "blackout":
       return move.pocket > 0 && room !== undefined ? { kind: "blackout", room } : null;
     case "bail":
-      // design §9.6: it protects what the bot holds above the share; worth it when that is more than it costs.
-      return !view.me.roleState.bail && view.me.stash - view.share - cost > cost ? { kind: "bail" } : null;
+      return !view.me.roleState.bail && view.me.stash > view.share ? { kind: "bail" } : null;
     case "plantEvidence": {
       // design §12: the planted player shows on the room's feeds, and a dark room has none.
       if (move.pocket === 0 || view.dark.includes(move.room)) return null;

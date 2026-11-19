@@ -86,7 +86,7 @@ const pick = <T>(items: readonly T[], random: Random): T => items[Math.floor(ran
 const HONESTY_MARGIN = 1.1;
 
 /** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
-const AHEAD_LIES_LOW = 0.25;
+const AHEAD_LIES_LOW = 0.1;
 
 function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);

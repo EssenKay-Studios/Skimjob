@@ -73,10 +73,9 @@ describe("buying a perk — design §12", () => {
     expect(one(["blackout"], { room: "office", duffel: 2, pocket: 2 }, { card: { round: 1, id: "lockdown", room: "vault" } })).toEqual([{ kind: "blackout", room: "depositBoxes" }]);
   });
 
-  it("Bail only when it protects more than it costs; one at a time — design §9.6, §12", () => {
-    // Bail costs 3: with 9 above the share 6 are left to protect; with 6, only 3.
-    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]);
-    expect(one(["bail"], vault(0), {}, 6)).toEqual([]);
+  it("Bail with something above the share, one at a time — design §9.6, §12", () => {
+    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]); // a stash of 9 against a share of 0
+    expect(one(["bail"], vault(0), { share: 9 })).toEqual([]);
     const holding = applyEvent(withStash(withShop(game(5), ["bail"]), "ana", 9), { type: "perkBought", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, perk: { kind: "bail" }, cost: 0 });
     expect(bought(buyPerk(viewFor(holding, "ana"), keen, always, vault(0)))).toEqual([]);
   });
