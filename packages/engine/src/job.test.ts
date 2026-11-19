@@ -26,7 +26,7 @@ describe("rooms in play — design §3.1", () => {
 });
 
 describe("rings — design §3.1, §5.2", () => {
-  it("every coin rings once, the Lobby's too (owner, 19 Nov); the Locksmith's grab rings one fewer (owner, 20 Nov)", () => {
+  it("every coin rings once, the Lobby's too (owner, 19 Nov); the Locksmith's grab rings one fewer", () => {
     const ring = (room: string, coins: number) => ringsOf(roomDef(bank, room), coins);
     expect(ring("lobby", 1)).toBe(1);
     expect([1, 2].map((n) => ring("office", n))).toEqual([1, 2]);

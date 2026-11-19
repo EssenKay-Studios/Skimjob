@@ -58,7 +58,7 @@ describe("crew hunch — design §17.3 (v2 §5)", () => {
   }, 30_000); // 60 full games: about 1 s alone, over the 5 s default on a busy machine
 
   it("with the harness's hidden crewSeed it can't be computed from public data: the same view gives a different hunch per seed (STATUS follow-up, PR #37 review)", () => {
-    // Seeds re-picked when the bots' draws shift (S3a.9; the Locksmith rule, 20 Nov): g-b's first meeting is a regular one, like most of the others'.
+    // Seeds re-picked when the bots' draws shift (S3a.9; the Locksmith's rings): g-b's first meeting is a regular one, like most of the others'.
     const g = meetingViews("g-b");
     const seeds = ["s1", "s2", "s3", "s4", "s5"].map((seed) => crewHunch(g.p2, "p3", seed));
     expect(new Set(seeds).size).toBe(seeds.length);
