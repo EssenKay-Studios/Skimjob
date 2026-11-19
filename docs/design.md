@@ -77,7 +77,7 @@ Each room offers a number of coins **per visitor** per round [tunable]. Visitors
 | **Manager's office** | 2 | As the Office | 9+ players |
 | **Server room** | 2 | As the Office | 5+ players |
 | **Vault** | 3 | Every coin rings once | Always |
-| **Security** | 0 | — Watch one room's cameras: see who was in it this round | Always |
+| **Security** | 0 | — Watch one room's cameras: see who was in it this round and how many coins were taken there *(owner, 19 Nov)* | Always |
 | **Rooftop** | 0 | — Lie low: automatically cools the hottest room (§5.6); the only escape on a bust (§5.5) | Always |
 
 Rooms in play by crew size: 3–4 players 5 rooms; 5–8 players 7 rooms; 9–12 players 8 rooms, so the witnesses per room stay roughly steady.
@@ -100,7 +100,7 @@ A player who hasn't locked in when the round's deadline passes **lies low on the
 
 ### 3.4 Who you see
 
-After the round, each player learns **who else was in their room** (none in a blacked-out room, §11, §12). Security shows who was in one chosen room (cameras offline in a blacked-out room). These results are private to the player.
+After the round, each player learns **who else was in their room** (none in a blacked-out room, §11, §12). Security shows who was in one chosen room and how many coins were taken there, every visitor's grab together, pocketed and seized coins too: an Audit (§13) of one room, counting the whole take *(owner, 19 Nov)*. A blacked-out room's cameras are offline: no names, no count. These results are private to the player.
 
 ---
 
@@ -638,7 +638,7 @@ One-line texts the UI, the rulebook and the tips read from content, so they neve
 | Manager's office | Up to 2 coins. Each coin rings the bell once. |
 | Server room | Up to 2 coins. Each coin rings the bell once. |
 | Vault | Up to 3 coins, and they ring the bell. Big money, big noise. |
-| Security | No coins, but you watch one room's cameras and see who was there. |
+| Security | No coins, but you watch one room's cameras: who was there and how many coins were taken. |
 | Rooftop | No coins. Lie low, cool the hottest bell, and it's the only way out of a bust. |
 
 ### 20.2 Roles

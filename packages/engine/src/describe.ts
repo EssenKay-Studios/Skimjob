@@ -112,7 +112,9 @@ function line(e: GameEvent, ctx: DescribeContext): string {
       // A camera watch is offline when either Security or the watched room is dark; a feed from elsewhere only when its room is.
       const dark = e.source === "security" ? `Security or the ${roomName(e.room)} is dark` : `the ${roomName(e.room)} is dark`;
       if (e.offline) return `Round ${e.round}, ${how.toLowerCase()}: cameras offline (${dark}), nobody seen${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
-      return `Round ${e.round}, ${how.toLowerCase()}: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in the ${roomName(e.room)}${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
+      // design §3.1 (owner, 19 Nov): Security's cameras also count the coins taken there.
+      const taken = e.taken === undefined ? "" : `, ${e.taken} ${e.taken === 1 ? "coin" : "coins"} taken`;
+      return `Round ${e.round}, ${how.toLowerCase()}: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in the ${roomName(e.room)}${taken}${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
     }
     case "roundResolved":
       return `Round ${e.round}: ${e.taken} taken, ${e.missing} ${e.missing === 1 ? "coin" : "coins"} went missing, ${e.bank} coins left in the bank.`;

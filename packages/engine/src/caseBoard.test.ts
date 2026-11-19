@@ -60,7 +60,7 @@ describe("the case board adapter — design §15.4", () => {
     expect(vault.title).toBe("Vault");
     expect(vault.bell).toBe(true);
     expect(vault.facts.map((f) => f.trust)).toEqual(expect.arrayContaining(["fact", "seen", "said"]));
-    expect(vault.facts.map((f) => f.text)).toEqual(expect.arrayContaining(["The bell rang 2 times (2 lit).", "Round 1, on the cameras: Ava and Dev in the Vault."]));
+    expect(vault.facts.map((f) => f.text)).toEqual(expect.arrayContaining(["The bell rang 2 times (2 lit).", "Round 1, on the cameras: Ava and Dev in the Vault, 2 coins taken."]));
     expect(vault.summary).toBe("rang 2 · seen Ava, Dev · claimed Ben");
     expect(vault.names).toEqual(expect.arrayContaining(["p2", "p3", "p5"]));
   });

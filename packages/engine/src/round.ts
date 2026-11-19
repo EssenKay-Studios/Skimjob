@@ -313,6 +313,9 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
     const room = moveOf(id).room;
     events.push({ type: "roomSighting", visibility: privateTo(id), player: id, round, room, others: dark(room) ? [] : others(room, id) });
   }
+  // design §3.1 (owner, 19 Nov): Security's cameras also count the coins taken from the watched room, like an Audit of one room.
+  const takenFrom = (room: RoomId): number =>
+    events.reduce((n, e) => (e.type === "coinsGrabbed" && e.room === room ? n + e.duffel + e.pocket + e.seized : n), 0);
   const watched = (id: PlayerId, source: "security" | "lookout" | "tail", room: RoomId, offline = dark(room)): GameEvent => ({
     type: "roomWatched",
     visibility: privateTo(id),
@@ -322,6 +325,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
     room,
     seen: offline ? [] : onFeed(room, id),
     offline,
+    ...(source === "security" && !offline && { taken: takenFrom(room) }),
   });
   for (const id of playing) {
     const { room, watch } = moveOf(id);

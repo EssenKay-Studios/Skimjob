@@ -246,8 +246,35 @@ describe("resolution — design §3.2, §4.2 step 1", () => {
     const before = run(game(4), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 1 }), submit("p2", { room: "vault", duffel: 1 }));
     const watched = lastEvents(before, run(before, ROUND)).filter((e) => e.type === "roomWatched");
     expect(watched).toEqual([
-      { type: "roomWatched", visibility: { kind: "private", player: "p0" }, player: "p0", round: 1, source: "security", room: "vault", seen: ["p1", "p2"], offline: false },
+      { type: "roomWatched", visibility: { kind: "private", player: "p0" }, player: "p0", round: 1, source: "security", room: "vault", seen: ["p1", "p2"], offline: false, taken: 2 },
     ]);
+  });
+
+  // design §3.1 (owner, 19 Nov): like an Audit of one room, but every coin taken there, pocketed or seized too.
+  it("Security's cameras count the coins taken from the watched room: duffel and pocket together, only to the watcher", () => {
+    const before = run(game(4), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 1, pocket: 2 }), submit("p2", { room: "vault", duffel: 2 }), submit("p3", { room: "office", duffel: 2 }));
+    const after = run(before, ROUND);
+    expect(lastEvents(before, after).find((e) => e.type === "roomWatched")).toMatchObject({ player: "p0", room: "vault", seen: ["p1", "p2"], taken: 5 });
+    // Only the watcher learns the count: nobody else's view carries the feed, and its count reaches no one else's JSON.
+    expect(viewFor(after, "p0").caseFile.some(({ event }) => event.type === "roomWatched" && event.taken === 5)).toBe(true);
+    for (const p of ["p1", "p2", "p3"]) {
+      const v = viewFor(after, p);
+      expect(v.caseFile.some(({ event }) => event.type === "roomWatched"), p).toBe(false);
+      expect(JSON.stringify(v), p).not.toContain('"taken":5');
+    }
+  });
+
+  it("Security counts seized coins as taken; an empty room is 0; the Lookout's feeds carry no count", () => {
+    const raided = run(game(4, [], { alarm: { bulbs: 2 } }), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 3 }), submit("p2", { room: "office", duffel: 1 }), submit("p3", { room: "office", duffel: 1 }));
+    const r = lastEvents(raided, run(raided, ROUND));
+    expect(r.find((e) => e.type === "roomRaided")).toMatchObject({ room: "vault", seized: 3 });
+    expect(r.find((e) => e.type === "roomWatched")).toMatchObject({ room: "vault", taken: 3 });
+    const empty = run(game(4), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "office", duffel: 1 }));
+    expect(lastEvents(empty, run(empty, ROUND)).find((e) => e.type === "roomWatched")).toMatchObject({ seen: [], taken: 0 });
+    const look = run(game(4), submit("p0", { room: "office", duffel: 1, ability: { kind: "lookout", rooms: ["vault"] } }), submit("p1", { room: "vault", duffel: 3 }));
+    const feeds = lastEvents(look, run(look, ROUND)).filter((e) => e.type === "roomWatched");
+    expect(feeds).toHaveLength(1);
+    for (const e of feeds) expect(e).not.toHaveProperty("taken");
   });
 });
 
