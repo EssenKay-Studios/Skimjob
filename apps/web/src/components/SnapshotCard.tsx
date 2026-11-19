@@ -17,6 +17,7 @@ import type { Snapshot, SnapshotCrook, SnapshotRoom } from "../game/snapshot";
 import { useMedia } from "../game/useMedia";
 import { Avatar } from "./Avatar";
 import { AlarmBell, QuietBell } from "./Bell";
+import { PowerNote } from "./PowerNote";
 import { SHELL_WIDE_QUERY } from "./GameShell";
 import { InfoTip } from "./InfoTip";
 import { Close, Coin, Lock, Tick, Warn } from "./icons";
@@ -122,7 +123,7 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
       {snap.floors.map((floor, i) => (
         <div key={i} className="snap__floor">
           {floor.map((r) => (
-            <div key={r.id} className={["snap__room", r.quiet && "is-quiet", r.raided !== null && "is-raided"].filter(Boolean).join(" ")} data-room={r.id} style={{ "--wall": ROOM_WALL[r.id as BankRoomId] ?? "var(--art-wall-roof)" } as CSSProperties}>
+            <div key={r.id} className={["snap__room", r.quiet && "is-quiet", r.raided !== null && "is-raided", r.mark === "dark" && "is-dark", r.mark === "reopened" && "is-reopened"].filter(Boolean).join(" ")} data-room={r.id} style={{ "--wall": ROOM_WALL[r.id as BankRoomId] ?? "var(--art-wall-roof)" } as CSSProperties}>
               <div className="snap__room-head">
                 <span className="snap__room-title">
                   <RoomIcon room={r.id as BankRoomId} size={16} />
@@ -130,6 +131,9 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
                 </span>
                 {r.raided !== null ? <span className="snap__raid">raided −{r.raided}</span> : r.bell !== null && (r.kind === "rings" ? <AlarmBell bulbs={bulbs} lit={r.bell === "hidden" ? 0 : r.bell} hidden={r.bell === "hidden"} size="xs" /> : <QuietBell kind={r.kind} size="xs" />)}
               </div>
+              {/* Owner, 19 Nov: the raid's template for the round's public marks. */}
+              {r.mark === "dark" && <p className="snap__mark">Power cut: nobody seen</p>}
+              {r.mark === "reopened" && <p className="snap__mark">Reopened</p>}
               {r.quiet && !truth && <p className="snap__quiet">rang, nobody says they were here</p>}
               <ul className="snap__crooks" aria-label={`Crew in the ${r.name}`}>
                 {r.crooks.map((c) => crook(c, r.name))}
@@ -184,6 +188,9 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
           </span>
         </p>
       )}
+      {snap.powers.map((line) => (
+        <PowerNote key={line}>{line}</PowerNote>
+      ))}
       {open && (
         <MarkPopover
           hint={hintFor(open.target)}

@@ -60,12 +60,14 @@ const snapCard = (round: number, missing: number, at: Partial<Record<RoomId, { b
       kind: id === "rooftop" ? ("cools" as const) : id === "security" ? ("silent" as const) : ("rings" as const),
       raided: at[id]?.raided ?? null,
       quiet: false,
+      mark: null,
       crooks: (at[id]?.crooks ?? []).map(([player, kind]) => ({ player, kind })),
     })),
   ),
   card: null,
   taken: missing + 6,
   missing,
+  powers: [],
 });
 const CARDS = new Map([
   [1, snapCard(1, 5, { security: { crooks: [["p1", "fact"]] }, office: { bell: 1, crooks: [["p3", "says"]] }, lobby: { crooks: [["p2", "says"]] }, vault: { bell: 4, crooks: [["p4", "fact"]] } })],

@@ -58,6 +58,16 @@ export function Lock() {
   );
 }
 
+/** A role's power (ui-style §6): a lightning bolt with a gold fill. */
+export function Bolt() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M11.4 2.4 4.8 11h4.6l-1 6.6 6.8-9h-4.8z" fill="var(--gold)" transform="translate(.8 .8)" />
+      <path d="M11.4 2.4 4.8 11h4.6l-1 6.6 6.8-9h-4.8z" {...S} strokeWidth={1.7} />
+    </svg>
+  );
+}
+
 /** Countdowns. */
 export function Clock() {
   return (

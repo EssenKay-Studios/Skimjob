@@ -190,6 +190,10 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
     for (const p of names) if (p !== me) d.names.add(p);
   };
   const roomLead = (round: number, room: RoomId) => lead("room", `r${round}.room.${room}`, round, roomName(room));
+  // Owner, 19 Nov: your own power's line replaces the public line about the same thing (a hidden bell,
+  // a power cut, a reopened room), so a lead never says it twice. Keys: "<kind>:<round>:<room>".
+  const publicLine = new Map<string, string>();
+  const mine = new Set<string>();
   const meetingLead = (round: number, meetingId: string) => lead("meeting", `m.${meetingId}`, round, "Meeting");
   const crewLead = (round: number) => lead("crew", `r${round}.crew`, round, "Crew");
 
@@ -247,6 +251,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
       case "powerCut": {
         roomOf(e.round, e.room).dark = true;
         fact(roomLead(e.round, e.room), `${seq}`, text(), trust);
+        publicLine.set(`blackout:${e.round}:${e.room}`, `${roomLead(e.round, e.room).id}:${seq}`);
         break;
       }
       case "coinsGrabbed": {
@@ -279,6 +284,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
           const rr = roomOf(e.round, room);
           rr.hidden = true;
           fact(roomLead(e.round, room), `${seq}.hidden`, "The bell is hidden: it shows ?.", trust);
+          publicLine.set(`hide:${e.round}:${room}`, `${roomLead(e.round, room).id}:${seq}.hidden`);
         }
         for (const [room, lit] of Object.entries(e.bells)) {
           const rr = roomOf(e.round, room);
@@ -311,6 +317,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
       case "roomReopened":
         atZero.add(e.room);
         fact(roomLead(e.round, e.room), `${seq}`, text(), trust);
+        publicLine.set(`reopen:${e.round}:${e.room}`, `${roomLead(e.round, e.room).id}:${seq}`);
         break;
       case "roomSighting": {
         const rr = roomOf(e.round, e.room);
@@ -353,7 +360,12 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
         const a = e.ability;
         if (a.kind === "lookout") break; // its feeds are the roomWatched lines
         if (a.kind === "detect" || a.kind === "absolve") fact(crewLead(a.kind === "detect" ? a.round : e.round), `${seq}`, text(), trust, [a.target]);
-        else fact(roomLead(a.kind === "audit" ? a.round : e.round, a.room), `${seq}`, text(), trust);
+        else {
+          // A blackout darkens the next round: its line sits with that round's room (owner, 19 Nov).
+          const at = a.kind === "audit" ? a.round : a.kind === "blackout" ? e.round + 1 : e.round;
+          fact(roomLead(at, a.room), `${seq}`, text(), trust);
+          if (a.kind === "hide" || a.kind === "blackout" || a.kind === "reopen") mine.add(`${a.kind}:${at}:${a.room}`);
+        }
         break;
       }
       case "abilityAlreadyDone":
@@ -490,6 +502,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
       ].filter((s): s is string => s !== null);
     }
 
+  const superseded = new Set([...publicLine].filter(([key]) => mine.has(key)).map(([, id]) => id));
   const leads: Lead[] = [...drafts.values()].map((d) => ({
     id: d.id,
     kind: d.kind,
@@ -499,7 +512,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
     bell: d.bell,
     warnings: d.warnings,
     names: [...d.names],
-    facts: d.facts,
+    facts: d.facts.filter((f) => !superseded.has(f.id)),
   }));
 
   // design §15.4 Who says where: every seat, every round played, as the card shows them.

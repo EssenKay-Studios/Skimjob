@@ -1,0 +1,45 @@
+/* ---------- Your power, private (owner, 19 Nov): the case board's "only you" band ---------- */
+.power-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--clay-l);
+  color: var(--ink);
+  font: 400 14px/1.35 var(--font-ui);
+  transform: rotate(-0.4deg);
+  overflow-wrap: anywhere;
+}
+.power-note__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-blob);
+  background: var(--ink);
+  color: var(--paper-hi);
+}
+.power-note__icon svg {
+  width: 16px;
+  height: 16px;
+}
+.power-note__body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.power-note__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px/1.2 var(--font-ui);
+  color: var(--mute);
+}
+.power-note__who svg {
+  width: 13px;
+  height: 13px;
+}

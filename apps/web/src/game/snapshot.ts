@@ -3,12 +3,12 @@
 // bells, raids, the event card and the missing coins. Nothing is stored; a round has a card
 // only once its alibi window has closed. Your own trust marks come from your case file.
 import type { EventId, RoomId } from "@skimjob/content";
-import { marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
+import { describeEvent, marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
 import { bankLayout } from "../art/bankLayout";
 import { roomName } from "@skimjob/engine";
 import type { BellKind } from "../components/Bell";
-import { bellKind } from "./board";
-import { seatsOf } from "./hud";
+import { bellKind, roomMarks } from "./board";
+import { namesOf, seatsOf } from "./hud";
 
 /** One crook on the card: what they say (an alibi), or a fact (no alibi, shown in their real room). */
 export interface SnapshotCrook {
@@ -27,6 +27,8 @@ export interface SnapshotRoom {
   readonly raided: number | null;
   /** The room rang this round with nobody saying or shown there. */
   readonly quiet: boolean;
+  /** A public mark this round, on the raid's template (owner, 19 Nov): a power cut, or reopened by the Fixer. design §5.3, §11.1 */
+  readonly mark: "dark" | "reopened" | null;
   readonly crooks: readonly SnapshotCrook[];
 }
 
@@ -40,6 +42,8 @@ export interface Snapshot {
   readonly taken: number;
   /** Coins that went missing this round. */
   readonly missing: number;
+  /** What your own powers did for this round, private to you (owner, 19 Nov). A blackout counts for the round it darkened. */
+  readonly powers: readonly string[];
 }
 
 const inRound = <T extends PublicEvent["type"]>(view: PlayerView, type: T, round: number) =>
@@ -60,18 +64,23 @@ export function snapshotOf(view: PlayerView, round: number): Snapshot | null {
   const before = inRound(view, "bellsCooled", round - 1)[0];
   const hiddenBefore = new Set(inRound(view, "bellsRung", round - 1)[0]?.hidden ?? []);
   const raids = new Map(inRound(view, "roomRaided", round).map((r) => [r.room, r.seized]));
+  const marks = roomMarks(view, round);
   const room = (id: RoomId): SnapshotRoom => {
     const crooks = seats.flatMap((p) => (where.get(p)?.room === id ? [{ player: p, kind: where.get(p)!.kind }] : []));
     const hidden = rung?.hidden.includes(id) ?? false;
     const lit = rung && Object.hasOwn(rung.bells, id) ? rung.bells[id]! : null;
     // It rang when its bulbs went up from where cooling left them (unknown under a hidden bell, then or now).
     const rang = lit !== null && !hiddenBefore.has(id) && lit > (before?.bells[id] ?? 0);
-    return { id, name: roomName(id), bell: hidden ? "hidden" : lit, kind: bellKind(view, id), raided: raids.get(id) ?? null, quiet: rang && crooks.length === 0, crooks };
+    return { id, name: roomName(id), bell: hidden ? "hidden" : lit, kind: bellKind(view, id), raided: raids.get(id) ?? null, quiet: rang && crooks.length === 0, mark: marks.dark.includes(id) ? "dark" : marks.reopened.includes(id) ? "reopened" : null, crooks };
   };
   const floors = bankLayout(view.rooms, "wide").storeys.flatMap((s) => (s.rooms.length ? [s.rooms.map(room)] : []));
   const card = inRound(view, "eventFlipped", round)[0]?.card ?? null;
   const resolved = inRound(view, "roundResolved", round)[0];
-  return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0 };
+  const ctx = { me: view.me.id, name: namesOf(view) };
+  const powers = view.caseFile.flatMap(({ event: e }) =>
+    e.type === "abilityResolved" && e.player === view.me.id && (e.ability.kind === "blackout" ? e.round + 1 : e.round) === round ? [describeEvent(e, ctx)] : [],
+  );
+  return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0, powers };
 }
 
 /** Your own trust marks, by "round/target". Secret to you, from your case file. design §10 */

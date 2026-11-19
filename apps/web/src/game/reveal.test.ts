@@ -22,7 +22,7 @@ describe("reveal lines", () => {
     const hide = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "hide", room: "vault", bulbs: 3 } } as const;
     expect(itemText({ kind: "event", event: hide }, ctx)).toBe("Round 1: Cy hid the Vault's bell; it really shows 3 lit.");
     const cut = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "blackout", room: "vault" } } as const;
-    expect(itemText({ kind: "event", event: cut }, ctx)).toBe("Round 1: Cy cut the power in the Vault for next round.");
+    expect(itemText({ kind: "event", event: cut }, ctx)).toBe("Round 2: Cy cut the power in the Vault: nobody there is seen, its cameras are offline.");
     expect(itemText({ kind: "claim", player: "p2", claimed: "lookout", real: "mole" }, ctx)).toBe("Ben claimed Lookout, but was really the Mole.");
   });
 
@@ -94,10 +94,11 @@ describe("<Reveal>", () => {
     // Round 1's card: Ben says the Lobby (he was in the Vault). Round 2, the last, had no alibi window.
   const card1: Snapshot = {
     round: 1,
-    floors: [[{ id: "lobby", name: "Lobby", bell: 0, kind: "rings", raided: null, quiet: false, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, kind: "rings", raided: null, quiet: false, crooks: [] }]],
+    floors: [[{ id: "lobby", name: "Lobby", bell: 0, kind: "rings", raided: null, quiet: false, mark: null, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, kind: "rings", raided: null, quiet: false, mark: null, crooks: [] }]],
     card: null,
     taken: 11,
     missing: 4,
+    powers: [],
   };
   const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), marks: new Map([["1/p2", "liar" as const]]), cards: new Map([[1, card1]]), bulbs: 5 }));
 

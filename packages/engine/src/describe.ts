@@ -218,7 +218,8 @@ function ability(a: ResolvedAbility, player: PlayerId, round: number, { you, who
     case "hide":
       return `Round ${round}: ${verb(player, "hid", "hid")} the ${roomName(a.room)}'s bell${a.bulbs === null ? "" : `; it really shows ${a.bulbs} lit`}.`;
     case "blackout":
-      return `Round ${round}: ${verb(player, "cut", "cut")} the power in the ${roomName(a.room)} for next round.`;
+      // Owner, 19 Nov: said of the round it darkens, where the case board files it.
+      return `Round ${round + 1}: ${verb(player, "cut", "cut")} the power in the ${roomName(a.room)}: nobody there is seen, its cameras are offline.`;
     case "absolve":
       return a.taken === null
         ? `Round ${round}: ${verb(player, "absolved", "absolved")} ${who(a.target)}, but the bust came first.`

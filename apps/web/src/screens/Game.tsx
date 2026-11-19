@@ -498,6 +498,8 @@ function BankBoard({ view, pick }: { view: PlayerView; pick: Pick | null }) {
         selected={scene.selected}
         closed={scene.closed}
         taped={scene.taped}
+        dark={scene.dark}
+        reopened={scene.reopened}
         bells={scene.bells}
         bulbs={jobOf(view).alarm.bulbs}
         pile={view.bank / bankTotal(view)}

@@ -12,12 +12,13 @@ import { CoinBags } from "../components/CoinBags";
 import { Button } from "../components/Button";
 import { InfoTip } from "../components/InfoTip";
 import { Play } from "../components/icons";
+import { PowerNote } from "../components/PowerNote";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
 import { CountdownBar } from "../components/Countdown";
 import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
 import { defaultRoom, justMissed, namesOf, roomOptions, rulesetOfView, type Timer } from "../game/hud";
-import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, powerControl, shareEach, type PowerControl } from "../game/move";
+import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, powerControl, powerPlan, shareEach, type PowerControl } from "../game/move";
 import { roomName } from "@skimjob/engine";
 
 export interface MovePanelProps {
@@ -100,6 +101,8 @@ function LockedMove({ view, round, timers, offset, send, move }: MovePanelProps 
       <p className="hand move__done" role="status">
         {coins > 0 ? `Grabbed from ${room}: ${move.duffel} to the duffel, ${move.pocket} in your pocket.` : `Grabbed from ${room}: no coins here.`}
       </p>
+      {/* Owner, 19 Nov: what your power will do, private to you. */}
+      {move.ability && <PowerNote>{powerPlan(move.ability, view)}</PowerNote>}
       <div className="move__foot">
         <MarketButton view={view} send={send} />
         {left && <CountdownBar left={left} label="round ends in" />}

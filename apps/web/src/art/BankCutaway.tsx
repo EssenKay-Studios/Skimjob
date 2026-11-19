@@ -96,6 +96,10 @@ export interface BankCutawayProps {
   readonly closed?: readonly string[];
   /** Raided rooms and the rounds each stays taped off: "CLOSED 2", a siren, no bell. design §5.3 */
   readonly taped?: Readonly<Record<string, number>>;
+  /** Rooms with a power cut this round: the raid's template, a night wash and a "POWER CUT" sign. design §11.1 */
+  readonly dark?: readonly string[];
+  /** Rooms reopened this round by the Fixer: the raid's template, torn tape ends and a "REOPENED" sign. design §5.3 */
+  readonly reopened?: readonly string[];
   /** Each open room's bell. design §5.1 */
   readonly bells?: Readonly<Partial<Record<string, RoomBell>>>;
   /** Bulbs on every bell, from content. */
@@ -245,6 +249,30 @@ function Siren({ x, y, reach, clip }: { x: number; y: number; reach: number; cli
   );
 }
 
+/**
+ * The raid's sign (design §5.3), shared by every public mark on a room (owner, 19 Nov): CLOSED, POWER CUT
+ * (with a crossed-out bulb) and REOPENED. It goes over the crooks, so a hat never hides it.
+ */
+function RoomSign({ w, h, text, signW, icon = false }: { w: number; h: number; text: string; signW: number; icon?: boolean }) {
+  return (
+    <g className="bank-room__card">
+      <g transform={`translate(${w / 2} ${h / 2 + 10}) rotate(-4)`} className="bank-room__closed-sign">
+        <rect x={-signW / 2} y="-13" width={signW} height="26" rx="4" fill="url(#sk-hatch)" opacity=".5" transform="translate(2.5 3)" />
+        <rect x={-signW / 2} y="-13" width={signW} height="26" rx="4" fill="var(--paper-hi)" stroke={INK} strokeWidth="1.8" />
+        {icon && (
+          <g transform={`translate(${-signW / 2 + 5} -10.5) scale(1.05)`}>
+            <path d="M7 13.6c-1.5-1-2.4-2.7-2.4-4.4 0-2.8 2.2-5 4.8-5s4.8 2.2 4.8 5c0 1.7-.9 3.4-2.4 4.4M7.4 15.6h4.4M8.2 18h2.8" fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
+            <path d="M3 3.4l13.6 15" stroke="var(--bad)" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        )}
+        <text x={icon ? 11 : 0} y="6" textAnchor="middle" className="bank-closed__text">
+          {text}
+        </text>
+      </g>
+    </g>
+  );
+}
+
 function Room({
   box,
   name,
@@ -253,6 +281,7 @@ function Room({
   selected,
   closed,
   tapedLeft,
+  mark,
   pile,
   occupants,
   pick,
@@ -261,6 +290,8 @@ function Room({
   nameTags,
   pxPerUnit,
 }: {
+  /** A public mark this round, drawn on the raid's template (owner, 19 Nov); a closed room shows CLOSED instead. */
+  mark: "dark" | "reopened" | null;
   figureScale: number;
   nameTags: boolean;
   tags: ReadonlyMap<string, string>;
@@ -284,10 +315,11 @@ function Room({
   const who = occupants.filter((o) => !o.ghost && !o.camera).map((o) => o.name);
   const filmed = occupants.filter((o) => !o.ghost && o.camera).map((o) => o.name);
   const claims = occupants.filter((o) => o.ghost).map((o) => o.name);
+  const shown = closed ? null : mark;
   const label = [
     name,
     selected ? "selected" : "",
-    tapedLeft !== undefined ? `closed ${tapedLeft}` : closed ? "closed" : "",
+    tapedLeft !== undefined ? `closed ${tapedLeft}` : closed ? "closed" : shown === "dark" ? "power cut" : shown === "reopened" ? "reopened" : "",
     who.length ? `here: ${who.join(", ")}` : "",
     filmed.length ? `on camera: ${filmed.join(", ")}` : "",
     claims.length ? `claimed: ${claims.join(", ")}` : "",
@@ -295,7 +327,6 @@ function Room({
     .filter(Boolean)
     .join(", ");
   const tagSize = 15;
-  const signW = tapedLeft === undefined ? 76 : 96;
   const twoRows = slots.some((s) => s.back);
   const tagOf = (o: BankOccupant) => o.tag ?? tags.get(o.id) ?? "?";
   const font = tagFont(slots, occupants.map(tagOf), pxPerUnit);
@@ -326,6 +357,26 @@ function Room({
             {tapedLeft !== undefined && <Siren x={w - 20} y={20} reach={clampN(w * 0.44, 60, 140)} clip={`url(#${uid}-${id}-clip)`} />}
           </g>
         )}
+        {/* The raid's template for this round's public marks: its wash layer and, below, its sign (owner, 19 Nov). */}
+        {shown === "dark" && (
+          <g className="bank-room__dark">
+            <rect width={w} height={h} fill="var(--art-sky-night)" opacity=".75" />
+            <rect width={w} height={h} fill={INK} opacity=".5" />
+          </g>
+        )}
+        {shown === "reopened" && (
+          <g className="bank-room__reopened">
+            <rect width={w} height={h} fill="var(--paper)" opacity=".2" />
+            <clipPath id={`${uid}-${id}-clip`}>
+              <rect width={w} height={h} />
+            </clipPath>
+            {/* What's left of the tape: a torn end at each side. */}
+            <g clipPath={`url(#${uid}-${id}-clip)`}>
+              <path d={`M-4 ${h / 2 - 2}l26 -4 -3 7 5 4 -4 6 -24 4z`} fill={`url(#${uid}-tape)`} stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+              <path d={`M${w + 4} ${h / 2 + 18}l-24 3 4 -6 -5 -5 3 -6 22 -3z`} fill={`url(#${uid}-tape)`} stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         {order.map(({ s, o, i }) => (
           <CrookFigure
             key={o.id}
@@ -346,17 +397,9 @@ function Room({
           />
         ))}
         {/* The CLOSED card goes over the crooks, so a hat never hides it. */}
-        {closed && (
-          <g className="bank-room__card">
-            <g transform={`translate(${w / 2} ${h / 2 + 10}) rotate(-4)`} className="bank-room__closed-sign">
-              <rect x={-signW / 2} y="-13" width={signW} height="26" rx="4" fill="url(#sk-hatch)" opacity=".5" transform="translate(2.5 3)" />
-              <rect x={-signW / 2} y="-13" width={signW} height="26" rx="4" fill="var(--paper-hi)" stroke={INK} strokeWidth="1.8" />
-              <text x="0" y="6" textAnchor="middle" className="bank-closed__text">
-                {tapedLeft === undefined ? "CLOSED" : `CLOSED ${tapedLeft}`}
-              </text>
-            </g>
-          </g>
-        )}
+        {closed && <RoomSign w={w} h={h} text={tapedLeft === undefined ? "CLOSED" : `CLOSED ${tapedLeft}`} signW={tapedLeft === undefined ? 76 : 96} />}
+        {shown === "dark" && <RoomSign w={w} h={h} text="POWER CUT" signW={146} icon />}
+        {shown === "reopened" && <RoomSign w={w} h={h} text="REOPENED" signW={112} />}
         {labels && <RoomTag name={name} room={id} size={tagSize} on={selected} />}
         <rect className="bank-room__focus" x="3" y="3" width={w - 6} height={h - 6} rx="8" />
         {selected && (
@@ -541,6 +584,8 @@ export function BankCutaway({
   onRoomSelect,
   closed = [],
   taped = {},
+  dark = [],
+  reopened = [],
   bells = {},
   bulbs = BANK_JOB.alarm.bulbs,
   pile = 1,
@@ -633,6 +678,7 @@ export function BankCutaway({
             selected={selected === box.id}
             closed={shut.has(box.id)}
             tapedLeft={taped[box.id]}
+            mark={dark.includes(box.id) ? "dark" : reopened.includes(box.id) ? "reopened" : null}
             pile={pile}
             occupants={occupants[box.id] ?? []}
             pick={onRoomSelect}
