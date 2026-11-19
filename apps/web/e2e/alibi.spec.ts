@@ -27,6 +27,8 @@ test("the alibi pop-up posts an alibi, the snapshot card shows says and facts, a
   const popup = page.getByRole("dialog", { name: "Psst. Where were you?" });
   await expect(popup).toBeVisible({ timeout: 60_000 });
   await expect(popup).toContainText("closes in");
+  // The e2e server runs at TIME_SCALE 0.1: the window is 2 s, too short for the clicks below on a loaded runner. The host may extend it (design §10).
+  expect((await page.request.post(`/api/games/${game.id}/extend`, { data: {} })).status()).toBe(200);
   const tiles = popup.getByRole("group", { name: "Where you say you were" });
   await tiles.getByRole("button", { name: /^Office/ }).click();
   await popup.getByRole("button", { name: "I was in the Office" }).click();
