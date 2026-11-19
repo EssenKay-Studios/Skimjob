@@ -434,12 +434,42 @@ describe("role habits — design §11.1, §19.3", () => {
     expect(moves(spent).every((m) => m.ability === undefined)).toBe(true);
   });
 
-  it("the Electrician cuts the power in the richest room next round when it skims", () => {
+  it("the Electrician cuts the power in the richest open room next round when it skims, never a taped-off one", () => {
     const s = game(4, { ana: "electrician" });
     expect(moves(s).some((m) => m.pocket > 0)).toBe(true);
     for (const m of moves(s)) expect(m.ability).toEqual(m.pocket > 0 ? { kind: "blackout", room: "vault" } : undefined);
     const honest = exact(PERSONALITIES.honest, { pocketChance: 0 });
     expect(moves(s, honest).every((m) => m.ability === undefined)).toBe(true);
+    const { vault: _v, ...bells } = s.bells;
+    for (const m of moves({ ...s, bells, taped: { vault: 3 } })) expect(m.ability).toEqual(m.pocket > 0 ? { kind: "blackout", room: "office" } : undefined);
+  });
+
+  it("after its own power cut (the Electrician's, or a Blackout perk) it skims in the darkened room next round — design §11.1, §12", () => {
+    const cut = { room: "lobby", duffel: 2, pocket: 0, ability: { kind: "blackout", room: "office" } };
+    const electrician = closeResult(round(run(game(4, { ana: "electrician" }), { type: "submitMove", player: "ana", move: cut }), { ben: lobby, carl: lobby, dee: lobby }));
+    const stocked = { ...game(4), shop: ["tail", "blackout", "bail"] } satisfies GameState;
+    const rich = { ...stocked, players: { ...stocked.players, ana: { ...stocked.players.ana!, stash: 5 } } } satisfies GameState;
+    const perk = closeResult(round(run(rich, { type: "buyPerk", player: "ana", perk: { kind: "blackout", room: "office" } }), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }));
+    for (const s of [electrician, perk]) {
+      expect(s.dark).toEqual(["office"]);
+      for (const m of moves(s)) {
+        expect(m.room).toBe("office");
+        expect(m.pocket).toBeGreaterThan(0);
+      }
+      // Someone else's power cut draws nobody.
+      expect(moves(s).map((m) => m.room)).not.toEqual(Array.from({ length: 30 }, (_, i) => chooseMove(viewFor(s, "ben"), skimmer, seeded(`m${i}`)).room));
+    }
+  });
+
+  it("Security never watches a room whose cameras are off or that nobody can be in: dark, taped off or locked down — design §3.2, §3.4", () => {
+    const g = game(5);
+    const { vault: _v, ...bells } = g.bells;
+    const s = { ...g, bells, taped: { vault: 3 }, dark: ["office"], card: { round: 1, id: "lockdown", room: "depositBoxes" } } satisfies GameState;
+    const watcher = exact(PERSONALITIES.cautious, { watch: 1 });
+    const watched = new Set(Array.from({ length: 40 }, (_, i) => chooseMove(viewFor(s, "ana"), watcher, seeded(`w${i}`)).watch));
+    expect(watched).toEqual(new Set(["lobby", "serverRoom"]));
+    // A blacked-out Security shows its watcher nothing (§11.1), so it doesn't go.
+    for (let i = 0; i < 20; i++) expect(chooseMove(viewFor({ ...g, dark: ["security"] }, "ana"), watcher, seeded(`w${i}`)).room).not.toBe("security");
   });
 
   it("the Priest absolves its top suspect, never the same player twice in a row", () => {

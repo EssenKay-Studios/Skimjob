@@ -1,4 +1,4 @@
-// Bots buy perks sensibly and choose Bail by their personality. Bot settings,
+// Bots buy a perk only when it is worth its price to them, and choose Bail by their personality. Bot settings,
 // not game rules. design §9.6, §12, §19.3
 import { describe, expect, it } from "vitest";
 import { applyEvent, handleCommand, viewFor, type GameState, type Move, type PlayerCommand } from "@skimjob/engine";
@@ -17,37 +17,73 @@ const bought = (cmds: PlayerCommand[]) => cmds.flatMap((c) => (c.type === "buyPe
 const vault = (pocket: number): Move => ({ room: "vault", duffel: 6 - pocket, pocket });
 
 describe("buying a perk — design §12", () => {
-  it("the first of the game's perks that fits the move and the stash; at most one a round", () => {
-    const s = withStash(withShop(game(5), ["tail", "blackout", "plantEvidence"]), "ana", 9);
-    // The richest coin room other than its own (the testkit's Deposit boxes hold 5).
-    expect(bought(buyPerk(viewFor(s, "ana"), keen, always, vault(0)))).toEqual([{ kind: "tail", room: "depositBoxes" }]);
-    // An empty stash buys nothing, not even the 1-coin Tail.
-    expect(bought(buyPerk(viewFor(withStash(s, "ana", 0), "ana"), keen, always, vault(2)))).toEqual([]);
+  /** Ana's view with a stash of 9 against a share of 0, and coins already missing (so a Tail has someone to catch). */
+  const at = (shop: PerkId[], extra: Partial<GameState> = {}, stash = 9) => {
+    const view = viewFor({ ...withStash(withShop(game(5), shop), "ana", stash), ...extra }, "ana");
+    return { ...view, honesty: { reached: 4, taken: 6 } };
+  };
+  const one = (shop: PerkId[], move: Move, extra: Partial<GameState> = {}, stash = 9) => bought(buyPerk(at(shop, extra, stash), keen, always, move));
+
+  it("pays only with coins above its share, the dearest perk it wants first; at most one a round — design §8.2, §12", () => {
+    const shop: PerkId[] = ["tail", "blackout", "plantEvidence"];
+    // A skim wants all three: Plant evidence (3 coins) goes first.
+    expect(one(shop, vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
+    // With 2 coins above the share it can't pay for it: the Blackout. With 1: the Tail. With none: nothing, whatever its stash.
+    expect(one(shop, vault(3), { share: 7 })).toEqual([{ kind: "blackout", room: "vault" }]);
+    expect(one(shop, vault(3), { share: 8 })).toEqual([{ kind: "tail", room: "vault" }]);
+    expect(one(shop, vault(3), { share: 9 })).toEqual([]);
+    const s = withStash(withShop(game(5), shop), "ana", 9);
     const after = run(s, { type: "buyPerk", player: "ana", perk: { kind: "tail", room: "depositBoxes" } });
-    expect(buyPerk(viewFor(after, "ana"), keen, always, vault(0))).toEqual([]);
+    expect(buyPerk({ ...viewFor(after, "ana"), honesty: { reached: 4, taken: 6 } }, keen, always, vault(3))).toEqual([]);
     // The personality's chance: no draw under it, no purchase.
-    expect(buyPerk(viewFor(s, "ana"), { ...keen, shop: 0 }, always, vault(0))).toEqual([]);
+    expect(buyPerk(at(shop), { ...keen, shop: 0 }, always, vault(3))).toEqual([]);
   });
 
-  it("each perk when it fits: Blackout and Plant evidence on a skim, Bail with something above the share, Soft shoes once Wanted is up; never a Check ballot", () => {
-    const at = (shop: PerkId[], extra: Partial<GameState> = {}) => viewFor({ ...withStash(withShop(game(5), shop), "ana", 9), ...extra }, "ana");
-    const one = (shop: PerkId[], move: Move, extra: Partial<GameState> = {}) => bought(buyPerk(at(shop, extra), keen, always, move));
-    expect(one(["blackout"], vault(0))).toEqual([]);
-    expect(one(["blackout"], vault(3))).toEqual([{ kind: "blackout", room: "vault" }]);
-    expect(one(["plantEvidence"], vault(0))).toEqual([]);
-    expect(one(["plantEvidence"], vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
-    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]); // a stash of 9 against a share of 0
-    expect(one(["bail"], vault(0), { share: 9 })).toEqual([]);
-    expect(one(["softShoes"], vault(0))).toEqual([]);
-    expect(one(["softShoes"], vault(0), { wanted: 1 })).toEqual([{ kind: "softShoes" }]);
+  it("Tail only once coins have gone missing; never a Check ballot — design §7.4, §12", () => {
+    expect(one(["tail"], vault(0))).toEqual([{ kind: "tail", room: "vault" }]);
+    const s = withStash(withShop(game(5), ["tail"]), "ana", 9);
+    expect(buyPerk(viewFor(s, "ana"), keen, always, vault(0))).toEqual([]);
     expect(one(["ballot"], vault(0))).toEqual([]);
   });
 
+  it("Soft shoes only when silence is worth their price: at least 2 coins its own rings forbid — design §5.2, §12", () => {
+    const bells = (b: Record<string, number>) => ({ bells: { ...game(5).bells, ...b } });
+    // Wanted alone is no reason: every bell is cold, so its rings forbid nothing.
+    expect(one(["softShoes"], vault(0), { wanted: 1 })).toEqual([]);
+    // The testkit's bells have 1000 bulbs. 5 rings left in the Vault (6 coins) forbid 1 coin; 2 left forbid 4; a full bell forbids all 6.
+    expect(one(["softShoes"], vault(0), bells({ vault: 995 }))).toEqual([]);
+    expect(one(["softShoes"], vault(0), bells({ vault: 998 }))).toEqual([{ kind: "softShoes" }]);
+    expect(one(["softShoes"], vault(0), bells({ lobby: 1000 }))).toEqual([{ kind: "softShoes" }]);
+  });
+
+  it("Blackout on a skim, in the richest room open this round: never a taped-off or locked-down one — design §3.2, §12", () => {
+    expect(one(["blackout"], vault(0))).toEqual([]);
+    expect(one(["blackout"], vault(3))).toEqual([{ kind: "blackout", room: "vault" }]);
+    const { vault: _v, ...bells } = game(5).bells;
+    expect(one(["blackout"], { room: "office", duffel: 2, pocket: 2 }, { bells, taped: { vault: 3 } })).toEqual([{ kind: "blackout", room: "depositBoxes" }]);
+    expect(one(["blackout"], { room: "office", duffel: 2, pocket: 2 }, { card: { round: 1, id: "lockdown", room: "vault" } })).toEqual([{ kind: "blackout", room: "depositBoxes" }]);
+  });
+
+  it("Bail only when it protects more than it costs; one at a time — design §9.6, §12", () => {
+    // Bail costs 3: with 9 above the share 6 are left to protect; with 6, only 3.
+    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]);
+    expect(one(["bail"], vault(0), {}, 6)).toEqual([]);
+    const holding = applyEvent(withStash(withShop(game(5), ["bail"]), "ana", 9), { type: "perkBought", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, perk: { kind: "bail" }, cost: 0 });
+    expect(bought(buyPerk(viewFor(holding, "ana"), keen, always, vault(0)))).toEqual([]);
+  });
+
+  it("Plant evidence on a skim, unless its room's cameras are dark — design §12", () => {
+    expect(one(["plantEvidence"], vault(0))).toEqual([]);
+    expect(one(["plantEvidence"], vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
+    expect(one(["plantEvidence"], vault(3), { dark: ["vault"] })).toEqual([]);
+  });
+
   it("decide buys with the round's move, and the engine accepts it", () => {
-    const s = withStash(withShop(game(5), ["tail", "softShoes", "plantEvidence"]), "ana", 9);
+    const base = withStash(withShop(game(5), ["tail", "softShoes", "plantEvidence"]), "ana", 9);
+    const s = { ...base, bells: { ...base.bells, vault: 998 } } satisfies GameState;
     const cmds = decide(viewFor(s, "ana"), keen, always, "crew");
     expect(cmds.map((c) => c.type)).toEqual(["submitMove", "buyPerk"]);
-    let t = s;
+    let t: GameState = s;
     for (const c of cmds) {
       const r = handleCommand(t, c);
       expect(r.ok).toBe(true);

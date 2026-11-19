@@ -24,7 +24,7 @@ import { jobOf, lastResolvedRound, myPower, ofType, placedRooms, roomsWhere, sai
 import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
-import { bustDanger, jobInRound, jobThisRound, openRooms, quietGrab, raidRisk, raids } from "./alarm";
+import { bustDanger, jobInRound, jobThisRound, myBlackout, openRooms, quietGrab, raidRisk, raids, richestOpen } from "./alarm";
 import { crewWinOn, lastRound, leaning, ratesSelfTop } from "./forecast";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
@@ -165,10 +165,10 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
   const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random, opinion);
   const def = roomDef(job, room);
   const coins = grabIn(view, job, room);
-  const pocket = choosePocket(view, p, random, coins);
+  const pocket = choosePocket(view, p, random, coins, room === myBlackout(view));
   let move: Move = { room, duffel: coins - pocket, pocket };
-  // design §3.1: Security watches one room; a coin room, more often the richer ones.
-  if (def.info === "watchRoom") move = { ...move, watch: weighted(byCoins(coinRooms), random) ?? room };
+  // design §3.1, §3.4: Security watches one room; an open coin room with its cameras on, more often the richer ones.
+  if (def.info === "watchRoom") move = { ...move, watch: weighted(byCoins(openRooms(view).filter((r) => coinRooms.includes(r) && !view.dark.includes(r))), random) ?? room };
 
   const power = myPower(view);
   const charged = power !== undefined && "perStretch" in power && view.me.roleState.usedThisStretch < power.perStretch;
@@ -181,9 +181,9 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
     // design §11.1: the Hacker hides its own room's bell when it skims there and its coins ring.
     if (pocket > 0 && ringsOf(def, coins) > 0) ability = { kind: "hide", room };
   } else if (power?.kind === "blackout" && charged) {
-    // design §11.1: the Electrician cuts the power in the richest room next round, when it skims.
-    const richest = byCoins(coinRooms).sort((a, b) => b[1] - a[1])[0];
-    if (pocket > 0 && richest !== undefined) ability = { kind: "blackout", room: richest[0] };
+    // design §11.1: the Electrician cuts the power in the richest open room next round, when it skims; then it goes there (`chooseRoom`).
+    const richest = richestOpen(view, job);
+    if (pocket > 0 && richest !== undefined) ability = { kind: "blackout", room: richest };
   } else if (power?.kind === "absolve" && charged) {
     // design §11.1: the Priest absolves its top suspect, never the same player twice in a row. With no suspect it
     // still absolves once coins have gone missing (§7.4): one of the least trusted, drawn with its own dice.
@@ -233,6 +233,9 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   // design §5.3: never a room its own rings would raid even with one coin; a smaller grab covers the rest (`grabIn`).
   const coinRooms = open.filter((r) => roomDef(job, r).coins > 0 && !raids(view, job, r, 1));
   const fallback = open.includes(job.defaultRoom) ? job.defaultRoom : (open.find((r) => roomDef(job, r).lieLow) ?? (open[0] as RoomId));
+  // design §11.1, §12: it darkened a room for this round to skim unseen, so as often as it skims it goes there.
+  const dark = myBlackout(view);
+  if (dark !== undefined && coinRooms.includes(dark) && random() < p.pocketChance) return dark;
   // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
   if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => grabIn(view, job, b) - grabIn(view, job, a))[0] ?? fallback;
   // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait. One raid from
@@ -242,7 +245,7 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   const wary = danger >= 1 && ratesSelfTop(view) ? (1 + p.caution) / 2 : p.caution;
   if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
-  if (watcher && random() < p.watch) return watcher;
+  if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;
   // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
   // a room another bot whispered to try is likelier by how far it believes them (design §19.3).
   const options = coinRooms.map((r) => {
@@ -259,15 +262,16 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
  * - The team-minded keep the crew's joint win while nothing is missing (§8.2), and honesty above the line (§7.5, §8.1):
  *   a heist sunk by theft is won by nobody.
  * - In the last round no meeting follows (§6.2), so a skim risks no shakedown: the greedier the bot, the likelier it skims.
+ * - `unseen`: it is in the room it darkened to skim in (§11.1, §12), so it does.
  */
-function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number): number {
+function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number, unseen: boolean): number {
   if (coins === 0) return 0;
   if (random() < p.noise) return Math.floor(random() * (coins + 1));
   // design §19.3: the Mole or Fixer leaning toward theft skims all it can.
   if (leaning(view) !== null) return coins;
   const team = random() < p.teamSpirit;
   if (team && crewWinOn(view)) return 0;
-  if (random() >= (lastRound(view) ? p.pocketChance + (1 - p.pocketChance) * p.greed : p.pocketChance)) return 0;
+  if (!unseen && random() >= (lastRound(view) ? p.pocketChance + (1 - p.pocketChance) * p.greed : p.pocketChance)) return 0;
   const pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
   if (!team) return pocket;
   // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.

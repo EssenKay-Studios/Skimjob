@@ -21,6 +21,23 @@ export function jobInRound(view: PlayerView, round: number, job: JobDef = jobOf(
 /** The rooms open this round: in play, not taped off (design §5.3) and not closed by Lockdown (§13). */
 export const openRooms = (view: PlayerView): RoomId[] => view.rooms.filter((r) => Object.hasOwn(view.bells, r) && view.card?.room !== r);
 
+/** The open room with the most coins this round, if any has coins. design §3.1 */
+export const richestOpen = (view: PlayerView, job: JobDef): RoomId | undefined =>
+  openRooms(view)
+    .filter((r) => roomDef(job, r).coins > 0)
+    .sort((a, b) => roomDef(job, b).coins - roomDef(job, a).coins)[0];
+
+/**
+ * The room the bot itself darkened for this round, if any: its Blackout perk or its Electrician's cut
+ * the round before, announced as this round started (design §11.1, §12). Nobody there is seen.
+ */
+export function myBlackout(view: PlayerView): RoomId | undefined {
+  const last = view.round - 1;
+  const perk = ofType(view.caseFile, "perkBought").flatMap((e) => (e.round === last && e.perk.kind === "blackout" ? [e.perk.room] : []));
+  const power = ofType(view.caseFile, "abilityResolved").flatMap((e) => (e.round === last && e.ability.kind === "blackout" ? [e.ability.room] : []));
+  return [...perk, ...power].find((r) => view.dark.includes(r));
+}
+
 /** Whether the bot wears Soft shoes this round: it bought them the round before. design §12 */
 const softShoes = (view: PlayerView): boolean => ofType(view.caseFile, "perkBought").some((e) => e.round === view.round - 1 && e.perk.kind === "softShoes");
 
