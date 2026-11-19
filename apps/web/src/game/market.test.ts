@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PERKS, PERK_TEXT, type PerkId } from "@skimjob/content";
 import { handleCommand, viewFor, type GameConfig, type GameEvent, type GameState, type PlayerState } from "@skimjob/engine";
 import { createGame } from "./deal.testkit";
+import { pocketOf } from "./hud";
 import { latestSales, marketOf, perkUse } from "./market";
 
 const config = (extra: Partial<GameConfig> = {}): GameConfig => ({
@@ -55,6 +56,20 @@ describe("the black market's offers — design §12, §20.3", () => {
   it("you pay from your stash: a perk you can't afford is blocked, with its price", () => {
     const m = marketOf(viewFor(game(["tail", "softShoes", "bail"], 1), "p1"));
     expect(m.offers.map((o) => o.blocked)).toEqual([null, "It costs 2 coins; your stash holds 1.", "It costs 3 coins; your stash holds 1."]);
+  });
+
+  it("a perk comes out of your pocket first, then your share (owner, 19 Nov; design §12)", () => {
+    const cost = PERKS.bail.cost;
+    // Share 6: a stash of 6 + cost holds a pocket of exactly the price, 6 + 1 a pocket short of it.
+    const at = (stash: number) => {
+      const s = game(["tail", "softShoes", "bail"], stash);
+      return { ...s, share: 6 };
+    };
+    const full = run(at(6 + cost), buy("p1", { kind: "bail" }));
+    expect(pocketOf(viewFor(at(6 + cost), "p1"))).toBe(cost);
+    expect([viewFor(full, "p1").me.stash, pocketOf(viewFor(full, "p1"))]).toEqual([6, 0]);
+    const short = run(at(7), buy("p1", { kind: "bail" }));
+    expect([viewFor(short, "p1").me.stash, pocketOf(viewFor(short, "p1"))]).toEqual([7 - cost, 0]);
   });
 
   it("one perk a round: after a purchase every offer is blocked until the next round", () => {

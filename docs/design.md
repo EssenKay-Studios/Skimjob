@@ -417,7 +417,7 @@ Every role has a one-sentence power, a "How you win" line and a "How to spot it"
 - **There are no tokens.** Perks are bought with coins **from your own stash**, which lowers your score. The coins **leave the game** (paid to fixers and cops); buying doesn't change the duffel or honesty.
 - **The shop:** each game deals **one perk per tier** (3 items), picked with the game's seed. In Open vote mode the Check ballot is never dealt, since ballots are already public there *(owner, 9 Nov)*, so tier 1 is always Tail. *(Owner, 13 Nov.)* No perk verifies an alibi: holding or using one would draw attention to the player. The "This game" rulebook lists only those.
 - **Stock** *(owner, 6 Nov)*: each of the 3 items has unlimited stock, and any player may buy any item, again in later rounds.
-- **One perk per player per round**, each single-use, bought and used while planning, except **Bail**, the one held item: you keep it until a shakedown passes against you and you choose to use it (§9.6). You can hold only one Bail at a time *(owner, 6 Nov)*. *(Owner, 6 Nov.)* You pay from your stash as it stood at the start of the round; this round's pocket can't pay.
+- **One perk per player per round**, each single-use, bought and used while planning, except **Bail**, the one held item: you keep it until a shakedown passes against you and you choose to use it (§9.6). You can hold only one Bail at a time *(owner, 6 Nov)*. *(Owner, 6 Nov.)* You pay from your stash as it stood at the start of the round; this round's pocket can't pay. A perk comes out of your **pocket first, then your share** *(owner, 19 Nov)*: the top bar's Pocket drops by the price, down to 0, and only the rest comes out of your share of the stash.
 - **Every purchase is logged without a name:** "🛒 Someone bought Soft shoes (2 coins)". A round's purchases are logged together as planning closes, in the black market's order, so neither their order nor their timing shows who bought. Who bought it opens at the reveal.
 - **Laundering is allowed:** coins spent on perks can't be taken by a shakedown or the Priest, but they no longer count toward winning.
 
@@ -720,7 +720,7 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 | Who says where | Where everyone says they were, round by round, with the card's rings, ⚠ and your marks. Tap a box for that round's card. |
 | Coins by round | Each round's coins taken from the bank: green reached the duffel, red never did. |
 | Black market | Perks cost coins from your stash; they leave the game. Every purchase is logged without a name. |
-| Paying from your stash | You pay from your stash as it stood when the round began. This round's pocket can't pay. |
+| Paying from your stash | You pay from your stash as it stood when the round began: your pocket first, then your share. This round's grab can't pay. |
 
 ### 20.6 Teaching pop-ups
 

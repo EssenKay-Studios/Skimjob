@@ -189,7 +189,7 @@ export const TIPS = {
   alibiGrid: { name: "Who says where", text: "Where everyone says they were, round by round, with the card's rings, ⚠ and your marks. Tap a box for that round's card." },
   coinsByRound: { name: "Coins by round", text: "Each round's coins taken from the bank: green reached the duffel, red never did." },
   market: { name: "Black market", text: "Perks cost coins from your stash; they leave the game. Every purchase is logged without a name." },
-  marketStash: { name: "Paying from your stash", text: "You pay from your stash as it stood when the round began. This round's pocket can't pay." },
+  marketStash: { name: "Paying from your stash", text: "You pay from your stash as it stood when the round began: your pocket first, then your share. This round's grab can't pay." },
 } as const satisfies Record<string, InfoText>;
 
 /** The teaching pop-ups, shown once per player the first time each thing happens (design §15.6, §20.6). */
