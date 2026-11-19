@@ -104,7 +104,8 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
 
     // The host reloads mid-meeting: the ballot is still theirs, and nothing opens by itself (#344).
     await host.reload();
-    await expect(host.getByText(/^(Voted: Guest 2|Your vote: shake down Guest 2\.)$/).first()).toBeVisible({ timeout: 10_000 });
+    // Every ballot is in, so the window may close (10 s after the last vote) before the reload ends: then the result is up.
+    await expect(host.getByText(/^(Voted: Guest 2|Your vote: shake down Guest 2\.)$/).first().or(host.getByRole("dialog", { name: /shaken down|A tie for the most votes/ }))).toBeVisible({ timeout: 10_000 });
     await expect(hd).toBeHidden();
     await expect(host.getByRole("button", { name: "Vote now" })).toHaveCount(0);
 

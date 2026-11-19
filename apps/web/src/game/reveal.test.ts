@@ -22,7 +22,7 @@ describe("reveal lines", () => {
     const hide = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "hide", room: "vault", bulbs: 3 } } as const;
     expect(itemText({ kind: "event", event: hide }, ctx)).toBe("Round 1: Cy hid the Vault's bell; it really shows 3 lit.");
     const cut = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "blackout", room: "vault" } } as const;
-    expect(itemText({ kind: "event", event: cut }, ctx)).toBe("Round 2: Cy cut the power in the Vault: nobody there is seen, its cameras are offline.");
+    expect(itemText({ kind: "event", event: cut }, ctx)).toBe("Round 1: Cy cut the power in the Vault for round 2: nobody there is seen, its cameras are offline.");
     expect(itemText({ kind: "claim", player: "p2", claimed: "lookout", real: "mole" }, ctx)).toBe("Ben claimed Lookout, but was really the Mole.");
   });
 

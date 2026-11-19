@@ -1,6 +1,6 @@
 // Crew meetings and votes: regular meetings at the bank's thirds, police
 // briefings after raids, the crew's emergency pool in the result window,
-// scheduling, ballots and their visibility, sealed votes, quorum and majority,
+// scheduling, ballots and their visibility, sealed votes, the most votes winning,
 // shakedowns against the share and their protection. design §9, §4.2, §6.2
 import { MAX_SLOT_LENGTH, type PerkId } from "@skimjob/content";
 import { describe, expect, it } from "vitest";
@@ -399,7 +399,7 @@ describe("ballots — design §9.5", () => {
     s = run(s, emergency("p1"), OPEN);
     expect(s.log.at(-1)).toEqual({ type: "voteCast", visibility: { kind: "private", player: "p2" }, meetingId: "emergency-1", player: "p2", vote: { kind: "shakedown", target: "p0" }, sealed: true });
     expect(s.players.p2?.sealedVote).toBeNull();
-    // design §9.5: a live vote doesn't override it; it is the player's vote in this meeting and counts toward quorum.
+    // design §9.5: a live vote doesn't override it; it is the player's vote in this meeting.
     expect(reason(s, vote("p2", null))).toBe("your vote in this meeting is final");
     // Used up, a new one can be sealed for the meeting after.
     s = run(s, seal("p2", null), CLOSE);

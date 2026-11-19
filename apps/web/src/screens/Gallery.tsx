@@ -29,6 +29,7 @@ import { MaskMark, Wordmark } from "../components/Wordmark";
 import { Clock, Lock } from "../components/icons";
 import { BANK_JOB } from "@skimjob/content";
 import { AlarmBell, BellKindIcon, QuietBell, WantedStars } from "../components/Bell";
+import { PowerNote } from "../components/PowerNote";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { CoinBags } from "../components/CoinBags";
 import { bagCoins, MoneyArt, safeCoins } from "../components/MoneyBag";
@@ -401,6 +402,10 @@ function GameKitSamples() {
         <BellKindIcon kind="cools" />
         <BellKindIcon kind="silent" />
         <span className="meta">the Rooftop cools the hottest bell · Security never rings · narrow · the rulebook's room icons</span>
+      </div>
+      <div className="g-row">
+        <PowerNote>Cutting the lights in the Vault next round: nobody there is seen, its cameras go dark.</PowerNote>
+        <span className="meta">your power, private to you: at lock-in, on the round's card</span>
       </div>
       <div className="g-row g-row--center">
         {Array.from({ length: bustStars + 1 }, (_, n) => (

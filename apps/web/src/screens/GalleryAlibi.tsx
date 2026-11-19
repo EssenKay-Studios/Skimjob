@@ -39,7 +39,7 @@ const SNAP: Snapshot = {
   card: "shiftChange",
   taken: 11,
   missing: 4,
-  powers: ["Round 4: you cut the power in the Manager's office: nobody there is seen, its cameras are offline."],
+  powers: ["Round 3: you cut the power in the Manager's office for round 4: nobody there is seen, its cameras are offline."],
 };
 
 export function AlibiSection() {

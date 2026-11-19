@@ -124,16 +124,11 @@ describe("the win rule (design §8)", () => {
   });
 });
 
-describe("one vote rule for every crew size, 3..12 (design §9.5; owner, 19 Nov)", () => {
-  it("the most votes alone carries it, whatever the crew size; a tie for the most shakes nobody down", () => {
-    for (let n = 3; n <= 12; n++) {
-      const top = Math.ceil(n / 3) + 1;
-      const rest = n - top;
-      expect(meetingResult(0, new Map([["x", top], ["y", Math.min(rest, top - 1)]])), `n=${n} on top`).toEqual({ kind: "shakedown", target: "x" });
-      expect(meetingResult(0, new Map([["x", 1]])), `n=${n} one vote`).toEqual({ kind: "shakedown", target: "x" });
-      expect(meetingResult(1, new Map([["x", 1]])).kind, `n=${n} tie with skip`).toBe("noMajority");
-    }
+describe("one vote rule for every crew size (design §9.5; owner, 19 Nov)", () => {
+  it("the most votes alone carries it; a tie for the most, Skip included, shakes nobody down", () => {
+    expect(meetingResult(0, new Map([["x", 1]]))).toEqual({ kind: "shakedown", target: "x" });
     expect(meetingResult(2, new Map([["x", 5], ["y", 3], ["z", 2]]))).toEqual({ kind: "shakedown", target: "x" });
+    expect(meetingResult(1, new Map([["x", 1]])).kind).toBe("noMajority");
     expect(meetingResult(1, new Map([["x", 4], ["y", 4]])).kind).toBe("noMajority");
   });
 });

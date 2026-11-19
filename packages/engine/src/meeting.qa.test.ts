@@ -1,6 +1,6 @@
 // QA (PR #6, S3a.5): full games with every kind of meeting (briefings,
 // regular meetings at the bank's thirds, emergencies from the crew's pool) at
-// 3, 7 and 12 players; quorum, ties, absentees and sealed votes at the
+// 3, 7 and 12 players; ties, absentees and sealed votes at the
 // boundaries; emergency timing; stale and wrong-id deadlines; shakedowns at the
 // share; ballot visibility per mode; determinism.
 // design §9, §4.2, §6.2

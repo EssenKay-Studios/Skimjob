@@ -169,6 +169,18 @@ const seatsOf = (view: PlayerView): readonly { readonly id: PlayerId; readonly n
  * design §15.4: the case board for `view`'s seat. `slot` shows a meeting slot
  * to people (the engine's slots are opaque labels); bots read it as is.
  */
+/**
+ * The round a power's result belongs to (owner, 19 Nov): the round an Audit or a Detective looked at, the
+ * round a blackout darkened (only once its power cut is announced: a game can end first), else the round
+ * it was used. The case board and the round's card file it there.
+ */
+export function abilityRound(e: Extract<GameEvent, { type: "abilityResolved" }>, view: Pick<PlayerView, "ledger">): number {
+  const a = e.ability;
+  if (a.kind === "audit" || a.kind === "detect") return a.round;
+  if (a.kind === "blackout" && view.ledger.some(({ event: p }) => p.type === "powerCut" && p.round === e.round + 1 && p.room === a.room)) return e.round + 1;
+  return e.round;
+}
+
 export function caseData(view: PlayerView, slot: (s: string) => string = (x) => x): CaseData {
   const me = view.me.id;
   const seats = seatsOf(view);
@@ -359,10 +371,10 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
       case "abilityResolved": {
         const a = e.ability;
         if (a.kind === "lookout") break; // its feeds are the roomWatched lines
-        if (a.kind === "detect" || a.kind === "absolve") fact(crewLead(a.kind === "detect" ? a.round : e.round), `${seq}`, text(), trust, [a.target]);
+        if (a.kind === "detect" || a.kind === "absolve") fact(crewLead(abilityRound(e, view)), `${seq}`, text(), trust, [a.target]);
         else {
           // A blackout darkens the next round: its line sits with that round's room (owner, 19 Nov).
-          const at = a.kind === "audit" ? a.round : a.kind === "blackout" ? e.round + 1 : e.round;
+          const at = abilityRound(e, view);
           fact(roomLead(at, a.room), `${seq}`, text(), trust);
           if (a.kind === "hide" || a.kind === "blackout" || a.kind === "reopen") mine.add(`${a.kind}:${at}:${a.room}`);
         }

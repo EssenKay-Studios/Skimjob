@@ -3,7 +3,7 @@
 // bells, raids, the event card and the missing coins. Nothing is stored; a round has a card
 // only once its alibi window has closed. Your own trust marks come from your case file.
 import type { EventId, RoomId } from "@skimjob/content";
-import { describeEvent, marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
+import { abilityRound, describeEvent, marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
 import { bankLayout } from "../art/bankLayout";
 import { roomName } from "@skimjob/engine";
 import type { BellKind } from "../components/Bell";
@@ -78,7 +78,7 @@ export function snapshotOf(view: PlayerView, round: number): Snapshot | null {
   const resolved = inRound(view, "roundResolved", round)[0];
   const ctx = { me: view.me.id, name: namesOf(view) };
   const powers = view.caseFile.flatMap(({ event: e }) =>
-    e.type === "abilityResolved" && e.player === view.me.id && (e.ability.kind === "blackout" ? e.round + 1 : e.round) === round ? [describeEvent(e, ctx)] : [],
+    e.type === "abilityResolved" && e.player === view.me.id && abilityRound(e, view) === round ? [describeEvent(e, ctx)] : [],
   );
   return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0, powers };
 }
