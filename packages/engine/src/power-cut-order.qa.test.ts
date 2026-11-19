@@ -12,6 +12,7 @@ import { applyEvent, replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { fullGrab } from "./grab.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
 
@@ -22,6 +23,8 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
+    // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: OLD_NUMBERS,
     ...extra,
   };
 }

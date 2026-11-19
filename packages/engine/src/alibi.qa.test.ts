@@ -7,6 +7,7 @@ import { createGame } from "./setup";
 import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { fullGrab } from "./grab.testkit";
+import { lobbyCoins } from "./oldNumbers.testkit";
 
 function config(players: number, seed = "qa-alibi"): GameConfig {
   return {
@@ -76,7 +77,8 @@ describe("QA alibis — design §10", () => {
     expect(refused(s, alibi("p1", "lobby"))).toMatch(/alibi window for round 1 is not open/);
     const r = handleCommand(s, alibi("p2", "lobby", { round: 2 }));
     expect(r.ok && r.events).toEqual([{ type: "said", visibility: PUBLIC, statement: { kind: "alibi", player: "p2", round: 2, room: "lobby" } }]);
-    let m = run(createGame({ ...config(3), contentOverrides: SMALL_BANK }), ROUND, alibi("p0", "rooftop"), ALIBI);
+    const small = createGame({ ...config(3), contentOverrides: SMALL_BANK });
+    let m = run(small, ...lobbyCoins(small), ROUND, alibi("p0", "rooftop"), ALIBI);
     expect(m.phase.kind).toBe("awaitingMeeting");
     expect(refused(m, alibi("p1", "lobby"))).toMatch(/not open/);
     m = run(m, { type: "scheduleMeeting", meetingId: "meeting-1", slot: "now" }, { type: "advance", deadline: { kind: "openMeeting", meetingId: "meeting-1" } });
@@ -139,7 +141,8 @@ describe("QA round-named deadline — design §5", () => {
   });
 
   it("a round's deadline can't be repeated while the meeting it called is awaited", () => {
-    const s = run(createGame({ ...config(3), contentOverrides: SMALL_BANK }), ROUND);
+    const small = createGame({ ...config(3), contentOverrides: SMALL_BANK });
+    const s = run(small, ...lobbyCoins(small), ROUND);
     expect(s.phase.kind).toBe("alibi");
     for (const round of [1, 2]) refused(s, deadline(round));
     const awaiting = run(s, ALIBI);

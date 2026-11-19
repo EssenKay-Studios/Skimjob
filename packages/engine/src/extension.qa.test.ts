@@ -11,6 +11,7 @@ import { outcomeFor, ranking } from "./end";
 import { meetingResult } from "./meeting";
 import { R6_COINS } from "./v01-numbers.testkit";
 import { fullGrab } from "./grab.testkit";
+import { lobbyCoins, withOldNumbers } from "./oldNumbers.testkit";
 
 function config(n: number, extra: Partial<GameConfig> = {}): GameConfig {
   return {
@@ -20,7 +21,8 @@ function config(n: number, extra: Partial<GameConfig> = {}): GameConfig {
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
     ...extra,
-    contentOverrides: { ...R6_COINS, ...extra.contentOverrides }, // R6 room yields as coins (the scripts' numbers)
+    // R6 room yields as coins (the scripts' numbers), on the old bell numbers (the Lobby is their filler).
+    contentOverrides: withOldNumbers({ ...R6_COINS, ...extra.contentOverrides }),
   };
 }
 
@@ -79,7 +81,8 @@ function withEmergency(s: GameState, p: string): GameState {
 const closeMeeting = (s: GameState) => run(s, { type: "advance", deadline: { kind: "closeMeeting", meetingId: s.meeting?.id } });
 /** Rounds until a regular meeting is due (a third of the bank gone, design §9.1); the server schedules and opens it. */
 const toRegularMeeting = (s: GameState): GameState => {
-  while (s.phase.kind === "planning") s = run(s, ROUND);
+  // Lobby coins take the bank down (missed moves take nothing since 19 Nov).
+  while (s.phase.kind === "planning") s = run(s, ...lobbyCoins(s), ROUND);
   const meetingId = s.phase.kind === "awaitingMeeting" ? s.phase.meetingId : null;
   return run(s, { type: "scheduleMeeting", meetingId, slot: "x" }, { type: "advance", deadline: { kind: "openMeeting", meetingId } });
 };

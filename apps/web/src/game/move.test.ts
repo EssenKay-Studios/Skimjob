@@ -54,12 +54,12 @@ describe("the grab and the two bags (design §3.2)", () => {
 });
 
 describe("the bell preview (design §5.2, §5.3)", () => {
-  it("lights the rings of the grab: every Office and Vault coin rings, the Lobby is silent", () => {
+  it("lights the rings of the grab: every coin rings, the Lobby's too (owner, 19 Nov)", () => {
     const v = viewAs("detective");
     expect(bellPreview(v, option(v, "office"), 1)).toMatchObject({ bulbs: 5, lit: 0, adds: 1, raid: false });
     expect(bellPreview(v, option(v, "office"), 2)).toMatchObject({ adds: 2 });
     expect(bellPreview(v, option(v, "vault"), 3)).toMatchObject({ adds: 3, raid: false });
-    expect(bellPreview(v, option(v, "lobby"), 1)).toMatchObject({ adds: 0 });
+    expect(bellPreview(v, option(v, "lobby"), 1)).toMatchObject({ adds: 1, raid: false });
   });
 
   it("shows the bulbs already lit and caps what the grab adds at the last bulb", () => {
@@ -68,20 +68,22 @@ describe("the bell preview (design §5.2, §5.3)", () => {
     expect(bellPreview(lit, option(lit, "vault"), 3)).toMatchObject({ lit: 2, adds: 3 });
   });
 
-  it("warns of a raid when your grab alone lights the last bulb", () => {
+  it("warns of a raid when your grab alone rings past the last bulb; all of them lit is still safe (owner, 19 Nov)", () => {
     const v = viewAs("detective");
     // The Vault's 3 coins ring 3 times: two short of 5 bulbs, unless the job's bell has fewer.
     expect(bellPreview(v, option(v, "vault"), 3).raid).toBe(false);
     const three = viewFor(createGame({ ...config(), contentOverrides: { alarm: { bulbs: 3 } } }, ["detective"]), "p1");
-    expect(bellPreview(three, option(three, "vault"), 3)).toMatchObject({ bulbs: 3, adds: 3, raid: true });
+    expect(bellPreview(three, option(three, "vault"), 3)).toMatchObject({ bulbs: 3, adds: 3, raid: false });
+    const two = viewFor(createGame({ ...config(), contentOverrides: { alarm: { bulbs: 2 } } }, ["detective"]), "p1");
+    expect(bellPreview(two, option(two, "vault"), 3)).toMatchObject({ bulbs: 2, adds: 2, raid: true });
   });
 
-  it("warns of a raid when the bulbs already lit plus your rings reach the last one (design §5.3: lit + rings >= bulbs)", () => {
+  it("warns of a raid when the bulbs already lit plus your rings pass the last one (design §5.3: lit + rings > bulbs; owner, 19 Nov)", () => {
     const v = viewAs("detective");
     const at = (lit: number) => ({ ...v, bells: { ...v.bells, vault: lit } });
-    expect(bellPreview(at(2), option(v, "vault"), 3)).toMatchObject({ lit: 2, adds: 3, raid: true }); // 2 + 3 >= 5
+    expect(bellPreview(at(3), option(v, "vault"), 3)).toMatchObject({ lit: 3, adds: 2, raid: true }); // 3 + 3 > 5
+    expect(bellPreview(at(2), option(v, "vault"), 3)).toMatchObject({ lit: 2, adds: 3, raid: false }); // 2 + 3 = 5: all lit, safe
     expect(bellPreview(at(1), option(v, "vault"), 2)).toMatchObject({ raid: false }); // 1 + 2 < 5
-    expect(bellPreview(at(2), option(v, "vault"), 3)).toMatchObject({ raid: true });
     // A hidden bell's count is unknown: only the grab counts.
     const { vault: _hidden, ...bells } = v.bells;
     expect(bellPreview({ ...v, bells, hiddenBells: ["vault"] }, option(v, "vault"), 3).raid).toBe(false);

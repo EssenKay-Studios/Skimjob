@@ -202,10 +202,11 @@ describe("alibis — design §11.3", () => {
 });
 
 describe("votes — design §11.2, §17.3", () => {
-  // Ben pockets in the Vault in front of Ana and claims the Lobby, twice: two caught lies.
+  // Ben pockets in the Vault in front of Ana and claims the Rooftop, twice: two caught lies. (A Lobby claim
+  // would now be caught by everyone: the Lobby rings, and its bell stayed dark.)
   function liar(): GameState {
     let s = game(3);
-    for (let r = 1; r <= 2; r++) s = round(s, { ana: { room: "vault" }, ben: { room: "vault", pocket: 3, alibi: "lobby" }, carl: { room: "office" } });
+    for (let r = 1; r <= 2; r++) s = round(s, { ana: { room: "vault" }, ben: { room: "vault", pocket: 3, alibi: "rooftop" }, carl: { room: "office" } });
     return s;
   }
 

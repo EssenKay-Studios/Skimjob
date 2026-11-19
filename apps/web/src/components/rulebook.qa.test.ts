@@ -37,7 +37,7 @@ describe("QA: the rulebook follows content overrides — design §17.4, §20", (
     const t = text(v);
     expect(t).toContain("100 coins (20 a player)");
     expect(t).toContain("up to 9");
-    expect(t).toContain("6 bulbs; the 6th is a raid");
+    expect(t).toContain("6 bulbs; a ring past the 6th is a raid");
     expect(t).toContain("closed 3 rounds");
     expect(t).toContain("4 stars is a bust");
     for (const [i, p] of shop.entries()) {
@@ -53,7 +53,7 @@ describe("QA: the rulebook follows content overrides — design §17.4, §20", (
     const t = text(view(config({ contentOverrides: { perks: { [shop[0]!]: { cost: 1 } } } })));
     expect(t).toMatch(/\b1 coin\b(?!s)/);
     for (const [bulbs, line] of [[1, "1st"], [2, "2nd"], [3, "3rd"], [11, "11th"], [12, "12th"], [13, "13th"], [21, "21st"], [22, "22nd"]] as const)
-      expect(text(view(config({ contentOverrides: { alarm: { bulbs } } })))).toContain(`${bulbs} bulbs; the ${line} is a raid`);
+      expect(text(view(config({ contentOverrides: { alarm: { bulbs } } })))).toContain(`${bulbs} bulbs; a ring past the ${line} is a raid`);
     // design §5: the shop's prices are the content prices without overrides.
     const plain = viewFor(replay(config(), setupEvents(config())), "p1");
     for (const s of plain.shop) expect(s.cost).toBe(PERKS[s.perk]!.cost);
@@ -107,8 +107,8 @@ describe("QA: the Bail chip's InfoTip — design §12, §15.6", () => {
 describe("QA: no plain-string numbers in the §20.5 lines — design §20.5", () => {
   const { bulbs, bustStars } = BANK_JOB.alarm;
   it("the bell, raid, Wanted, bust and honesty lines carry content's numbers", () => {
-    expect(TIPS.bell.text).toContain(`the ${bulbs}th`);
-    expect(TERMS.raid.text).toContain(`${bulbs}th bulb`);
+    expect(TIPS.bell.text).toContain(`All ${["zero","one","two","three","four","five","six"][bulbs]} lit is still safe`);
+    expect(TERMS.raid.text).toContain(`past the ${bulbs}th bulb`);
     expect(TERMS.bust.text).toContain(`Wanted ${bustStars}`);
     expect(TERMS.honesty.text).toContain(BANK_JOB.honestyLine === 2 / 3 ? "⅔" : "%");
   });
@@ -125,10 +125,10 @@ describe("QA round 3: the Terms read the game's own alarm numbers — design §2
     for (const [bulbs, bustStars, ord, word] of [[6, 4, "6th", "Four"], [1, 1, "1st", "One"], [12, 2, "12th", "Two"]] as const) {
       const t = text(view(config({ contentOverrides: { alarm: { bulbs, bustStars } } })));
       const terms = t.slice(t.indexOf("Terms"));
-      expect(terms).toContain(`The ${ord} bulb lights`);
+      expect(terms).toContain(`A ring past the ${ord} bulb`);
       expect(terms).toContain(`One star per raid. ${word} is a bust.`);
       expect(terms).toContain(`Wanted ${bustStars}. Only the Rooftop`);
-      expect(terms).not.toContain(`The ${ordinal(BANK_JOB.alarm.bulbs)} bulb`);
+      expect(terms).not.toContain(`past the ${ordinal(BANK_JOB.alarm.bulbs)} bulb`);
       expect(terms).not.toContain(`Wanted ${BANK_JOB.alarm.bustStars}.`);
     }
   });

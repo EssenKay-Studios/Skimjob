@@ -205,8 +205,9 @@ describe("the shakedown window and results (design §9.6)", () => {
   });
 
   it("a regular meeting at a third of the bank goes straight on: no checkpoint (design §6.2, §9.1)", () => {
-    // A small bank: round 1's default moves take a third of it.
+    // A small bank: round 1's Lobby coins take a third of it.
     let s = newGame(config("open", { contentOverrides: { bank: { coinsPerPlayer: 3 } } }));
+    for (const player of s.playerOrder) s = run(s, { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0 } } as never);
     s = run(s, ...RESULT_WINDOW);
     expect(s.phase).toMatchObject({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
     s = run(s, { type: "scheduleMeeting", meetingId: "meeting-1", slot: "meeting-1" }, open("meeting-1"), skip("p1"), skip("p2"), skip("p3"), close("meeting-1"));

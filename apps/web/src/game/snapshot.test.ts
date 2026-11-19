@@ -31,6 +31,7 @@ function played(): GameState {
     { type: "submitMove", player: "p1", move: { room: "office", duffel: 1, pocket: 1 } },
     { type: "submitMove", player: "p2", move: { room: "vault", duffel: 3, pocket: 0 } },
     { type: "submitMove", player: "p3", move: { room: "vault", duffel: 3, pocket: 0 } },
+    { type: "submitMove", player: "p4", move: { room: "lobby", duffel: 1, pocket: 0 } },
     { type: "advance", deadline: { kind: "round", round: 1 } },
     { type: "postAlibi", player: "p1", round: 1, room: "lobby" },
     { type: "postAlibi", player: "p2", round: 1, room: "vault" },

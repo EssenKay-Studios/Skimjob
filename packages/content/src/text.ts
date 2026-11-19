@@ -35,7 +35,7 @@ export interface InfoText {
 
 /** Room text by room id (the name is the room's own). design §20.1 */
 export const ROOM_TEXT: Readonly<Record<RoomId, string>> = {
-  lobby: "1 coin, and not a sound. The safe choice.",
+  lobby: "1 coin. It rings the bell once: the safe choice, not a silent one.",
   office: "Up to 2 coins. Each coin rings the bell once.",
   depositBoxes: "Up to 2 coins. Each coin rings the bell once.",
   managersOffice: "Up to 2 coins. Each coin rings the bell once.",
@@ -150,7 +150,7 @@ export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" 
   shakedown: { name: "Shakedown", text: "A vote that opens one stash; what's above the share goes into the next split." },
   protected: { name: "Protected", text: "Shaken down already: safe until the next regular meeting." },
   wanted: { name: "Wanted", text: `One star per raid. ${word(alarm.bustStars)} is a bust.` },
-  raid: { name: "Raid", text: `The ${ordinal(alarm.bulbs)} bulb lights: grabs there are seized.` },
+  raid: { name: "Raid", text: `A ring past the ${ordinal(alarm.bulbs)} bulb: grabs there are seized.` },
   bust: { name: "Bust", text: `Wanted ${alarm.bustStars}. Only the Rooftop gets away.` },
   honesty: { name: "Honesty", text: `Coins that reached the duffel ÷ coins taken. Line: ${lineText(honestyLine)}.` },
   endings: {
@@ -172,7 +172,7 @@ export const TERMS = termsFor(BANK_JOB);
 
 /** The InfoTips that are not glossary words. design §20.5 */
 export const TIPS = {
-  bell: { name: "Bell", text: `Every noisy coin lights a bulb. Light the ${ordinal(bulbs)} and the police raid the room.` },
+  bell: { name: "Bell", text: `Every coin lights a bulb. All ${word(bulbs).toLowerCase()} lit is still safe; one ring more and the police raid the room.` },
   bank: { name: "Bank", text: "Coins left to steal. The game ends when it's empty, or after the last round." },
   moveDuffel: { name: "Duffel", text: "Coins here are shared equally by the whole crew." },
   movePocket: { name: "Pocket", text: "Coins here are yours alone. Nobody sees them, unless you're shaken down or absolved." },
@@ -204,13 +204,13 @@ export interface Lesson {
 export const LESSONS = {
   bell: {
     title: "A bell rang",
-    happened: "Someone's noisy coin lit a bulb on a room's bell.",
+    happened: "Someone's coin lit a bulb on a room's bell.",
     means: TIPS.bell.text,
-    canDo: "Pick quiet rooms, or share the noise. The Rooftop cools the hottest bell.",
+    canDo: "Take fewer coins or spread out. The Rooftop cools the hottest bell.",
   },
   raid: {
     title: "Raid!",
-    happened: `A room's ${ordinal(bulbs)} bulb lit and the police raided it.`,
+    happened: `A room was rung past its ${ordinal(bulbs)} bulb and the police raided it.`,
     means: "Every grab there was seized, the room is taped off for a couple of rounds, and Wanted went up by one star.",
     canDo: `Go somewhere else while the tape is up. ${word(bustStars)} stars is a bust.`,
   },

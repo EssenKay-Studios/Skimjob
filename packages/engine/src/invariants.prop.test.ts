@@ -708,7 +708,7 @@ describe("engine invariants under fuzzing — design §17.2", () => {
 
   it("a game at Wanted 2 with a hot Vault ends as a bust, with the end invariants holding (design §5.5)", () => {
     const start = createGame({ ...threeSeats, seed: "bust-end" });
-    const moved = handleCommand({ ...start, wanted: 2, bells: { ...start.bells, vault: 4 } }, { type: "submitMove", player: "p1", move: { room: "vault", duffel: 1, pocket: 0 } });
+    const moved = handleCommand({ ...start, wanted: 2, bells: { ...start.bells, vault: 5 } }, { type: "submitMove", player: "p1", move: { room: "vault", duffel: 1, pocket: 0 } });
     if (!moved.ok) throw new Failure(moved.reason);
     let state: GameState = moved.state;
     for (let steps = 0; state.phase.kind !== "ended"; steps++) {
@@ -717,7 +717,8 @@ describe("engine invariants under fuzzing — design §17.2", () => {
       if (!next || !next.ok) throw new Failure("no deadline accepted");
       state = next.state;
     }
-    expect(state.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "bust", escapees: [], winners: [] } });
+    // The seats that never moved lay low on the Rooftop (design §3.3), so they escape.
+    expect(state.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "bust", escapees: ["p2", "p3"], winners: ["p2", "p3"] } });
     checkEnd(state);
   });
 

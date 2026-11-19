@@ -11,6 +11,7 @@ import { handleCommand, type CommandResult } from "./handle";
 import { viewFor } from "./view";
 import { closeAlibiWindow, closeResultWindow } from "./result.testkit";
 import { fullGrab } from "./grab.testkit";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
   return {
@@ -25,7 +26,7 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
 
 /** A new game where seat i holds roles[i] (a Lookout past the list: it acts only when used). */
 function game(players: number, roles: string[], overrides: ContentOverrides | null = null, extra: Partial<GameConfig> = {}): GameState {
-  const cfg = config(players, { ...extra, contentOverrides: overrides });
+  const cfg = config(players, { ...extra, contentOverrides: withOldNumbers(overrides) });
   let seat = 0;
   return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)));
 }
@@ -197,9 +198,9 @@ describe("QA charges are per holder — design §11.3, §19.2 seam 9", () => {
   });
 
   it("two Fixers: one reopening a room leaves the other's once-per-game charge whole", () => {
-    // Bells of 1 bulb: a single Vault coin raids it.
+    // Bells of 1 bulb: two coins ring past it and raid the room.
     let s = game(12, ["fixer", "fixer"], { alarm: { bulbs: 1, bustStars: 9 } });
-    s = nextRound(resolve(s, mv("p2", "vault", 0, { duffel: 1, pocket: 0 }), mv("p3", "office", 0, { duffel: 2, pocket: 0 }), ...lobbyAll(12, ["p2", "p3"])));
+    s = nextRound(resolve(s, mv("p2", "vault", 0, { duffel: 2, pocket: 0 }), mv("p3", "office", 0, { duffel: 2, pocket: 0 }), ...lobbyAll(12, ["p2", "p3"])));
     expect(Object.keys(s.taped).sort()).toEqual(["office", "vault"]);
     s = resolve(s, withAbility("p0", "lobby", { kind: "reopen", room: "vault" }), ...lobbyAll(12, ["p0"]));
     expect([roleState(s, "p0").usedThisGame, roleState(s, "p1").usedThisGame]).toEqual([1, 0]);
@@ -255,14 +256,14 @@ describe("QA copies acting on the same target — design §11.4", () => {
 
   it("a second Fixer on an already reopened room keeps its charge for later", () => {
     const s = twelve(["fixer", "fixer"], "qa-fix", { alarm: { bulbs: 1, bustStars: 9 } });
-    let x = nextRound(resolve(s, mv("p2", "vault", 0, { duffel: 1, pocket: 0 }), ...lobbyAll(12, ["p2"])));
+    let x = nextRound(resolve(s, mv("p2", "vault", 0, { duffel: 2, pocket: 0 }), ...lobbyAll(12, ["p2"])));
     if (x.phase.kind !== "planning") throw new Error("expected planning");
     const r = resolve(x, withAbility("p0", "lobby", { kind: "reopen", room: "vault" }), withAbility("p1", "lobby", { kind: "reopen", room: "vault" }), ...lobbyAll(12, ["p0", "p1"]));
     const events = since(x, r);
     expect(ofType(events, "roomReopened")).toHaveLength(1);
     const second = ofType(events, "abilityAlreadyDone")[0]?.player as string;
     expect(roleState(r, second).usedThisGame).toBe(0);
-    x = nextRound(resolve(nextRound(r), mv("p2", "vault", 0, { duffel: 1, pocket: 0 }), ...lobbyAll(12, ["p2"])));
+    x = nextRound(resolve(nextRound(r), mv("p2", "vault", 0, { duffel: 2, pocket: 0 }), ...lobbyAll(12, ["p2"])));
     const again = resolve(x, withAbility(second, "lobby", { kind: "reopen", room: "vault" }), ...lobbyAll(12, [second]));
     expect(ofType(since(x, again), "roomReopened")).toHaveLength(1);
   });
@@ -353,7 +354,7 @@ describe("QA each power at its edges; invalid and out-of-phase uses — design �
     for (const rooms of [[], ["office", "vault"], ["vault", "vault"], "vault", undefined, ["serverRoom"]]) {
       expect(reason(s, withAbility("p0", "lobby", { kind: "lookout", rooms }))).toMatch(/Lookout/);
     }
-    const x = nextRound(resolve(s, mv("p1", "vault", 0, { duffel: 1, pocket: 0 }), mv("p2", "lobby")));
+    const x = nextRound(resolve(s, mv("p1", "vault", 0, { duffel: 2, pocket: 0 }), mv("p2", "lobby")));
     expect(x.taped).toHaveProperty("vault");
     const r = resolve(x, withAbility("p0", "lobby", { kind: "lookout", rooms: ["vault"] }), mv("p1", "lobby"), mv("p2", "lobby"));
     expect(ofType(since(x, r), "roomWatched")).toMatchObject([{ player: "p0", source: "lookout", room: "vault", seen: [], offline: false }]);
@@ -396,16 +397,14 @@ describe("QA each power at its edges; invalid and out-of-phase uses — design �
     expect(reason(meet, withAbility("p0", "lobby", { kind: "hide", room: "vault" }))).toMatch(/while a round is being planned/);
   });
 
-  it("the Priest absolves from planning only; an absolve of a sitting-out player still takes what's above the share", () => {
-    // Lobby taped off: missed moves sit the round out (design §3.3). p1 pockets 2 in round 1.
-    const s = game(3, ["priest"], { alarm: { bulbs: 1, bustStars: 9 }, rooms: { lobby: { quietCoins: 0 }, office: { quietCoins: 1 } } });
-    // p0's Lobby coin rings (quietCoins 0) and raids it; p1's Office coin is made silent, so it isn't seized.
+  it("the Priest absolves from planning only; an absolve of a player who missed their move still takes what's above the share", () => {
+    // p1 pockets 1 in round 1, then misses round 2's move: it lies low on the Rooftop (design §3.3, owner 19 Nov).
+    const s = game(3, ["priest"]);
     const x = nextRound(resolve(s, mv("p0", "lobby"), mv("p1", "office", 0, { duffel: 0, pocket: 1 }), mv("p2", "rooftop")));
-    expect(x.taped).toHaveProperty("lobby");
     const above = stash(x, "p1") - x.share;
     expect(above).toBeGreaterThan(0);
     const r = resolve(x, withAbility("p0", "rooftop", { kind: "absolve", target: "p1" }), mv("p2", "rooftop"));
-    expect(ofType(since(x, r), "defaultMoveAssigned")).toMatchObject([{ player: "p1", move: null }]);
+    expect(ofType(since(x, r), "defaultMoveAssigned")).toMatchObject([{ player: "p1", move: { room: "rooftop" } }]);
     expect(ofType(since(x, r), "sinsAbsolved")).toMatchObject([{ player: "p1", taken: above }]);
   });
 });
@@ -450,7 +449,7 @@ describe("QA the Mole's and Fixer's win through played games — design §8.4, �
 
   it("their own rule never applies to a bust or a success", () => {
     // Bust at 1 star: the Mole holds the biggest stash but isn't on the Rooftop.
-    let s = game(3, ["mole", "fixer", "lookout"], { alarm: { bulbs: 3, bustStars: 1 } });
+    let s = game(3, ["mole", "fixer", "lookout"], { alarm: { bulbs: 2, bustStars: 1 } });
     s = nextRound(run(s, mv("p0", "office", 2), mv("p1", "lobby"), mv("p2", "lobby"), ROUND));
     s = run(s, mv("p0", "lobby"), mv("p1", "rooftop"), mv("p2", "vault"), ROUND);
     expect(outcome(s)).toMatchObject({ result: "failed", reason: "bust", winners: ["p1"] });
@@ -464,7 +463,7 @@ describe("QA the Mole's and Fixer's win through played games — design §8.4, �
 
 describe("QA determinism with copies — CLAUDE.md engine rules, design §11.4", () => {
   const play = (seed: string): GameState => {
-    let s = game(12, ["hacker", "hacker", "priest", "priest", "mole", "mole", "electrician", "electrician", "fixer", "detective"], { alarm: { bulbs: 5, tapedRounds: 2, bustStars: 9 } }, { seed });
+    let s = game(12, ["hacker", "hacker", "priest", "priest", "mole", "mole", "electrician", "electrician", "fixer", "detective"], { alarm: { bulbs: 4, tapedRounds: 2, bustStars: 9 } }, { seed });
     s = resolve(
       s,
       withAbility("p0", "lobby", { kind: "hide", room: "vault" }),
@@ -531,7 +530,7 @@ describe("QA viewFor leaks: two games differing only in a hidden fact look the s
   });
 
   it("a blacked-out room: who else was there doesn't reach its occupants or a Security feed into it", () => {
-    // Round 1: p0 cuts the Rooftop; every bell stays at 0 (Lobby is silent).
+    // Round 1: p0 cuts the Rooftop; every bell stays at 0.
     const s = nextRound(resolve(game(4, ["electrician"]), withAbility("p0", "lobby", { kind: "blackout", room: "rooftop" }), ...lobbyAll(4, ["p0"])));
     expect(s.dark).toEqual(["rooftop"]);
     // Everyone posts the same alibi, so the closed window shows no real room (design §10).

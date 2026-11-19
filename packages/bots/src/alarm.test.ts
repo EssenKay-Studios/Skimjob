@@ -16,35 +16,36 @@ describe("bot bell reading — design §5", () => {
     expect(openRooms(v)).toEqual(["vault", "lobby", "rooftop"]);
   });
 
-  it("raid risk is the lit bulbs plus the grab's own rings, ÷ the bell (design §5.2, §5.3)", () => {
-    const v = view({ bells: { ...view().bells, vault: 2, office: 3 } });
+  it("raid risk is the lit bulbs plus the grab's own rings, ÷ one more than the bell: all 5 lit is safe (owner, 19 Nov; design §5.2, §5.3)", () => {
+    const v = view({ bells: { ...view().bells, vault: 3, office: 4 } });
     expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(1);
-    expect(raidRisk(v, BANK_JOB, "office", 1)).toBe(0.8);
+    expect(raidRisk(v, BANK_JOB, "office", 1)).toBe(5 / 6);
     expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(1);
-    expect(raidRisk(v, BANK_JOB, "lobby", 1)).toBe(0);
+    // The Lobby's coin rings too (owner, 19 Nov).
+    expect(raidRisk(v, BANK_JOB, "lobby", 1)).toBe(1 / 6);
   });
 
   it("a quiet grab is the most coins that don't raid the room alone, at least 1", () => {
-    const v = view({ bells: { ...view().bells, vault: 2, office: 3 } });
+    const v = view({ bells: { ...view().bells, vault: 3, office: 4 } });
     expect(quietGrab(v, BANK_JOB, "vault", 3)).toBe(2);
     expect(quietGrab(v, BANK_JOB, "office", 2)).toBe(1);
-    expect(quietGrab({ ...v, bells: { ...v.bells, vault: 4 } }, BANK_JOB, "vault", 3)).toBe(3);
+    expect(quietGrab({ ...v, bells: { ...v.bells, vault: 5 } }, BANK_JOB, "vault", 3)).toBe(3);
   });
 
-  it("rings left is the whole room's share before a raid: the unlit bulbs less one, whoever grabs (owner, 19 Nov; design §5.2)", () => {
-    const v = view({ bells: { ...view().bells, vault: 0, office: 3, lobby: 4 } });
-    // A fresh 5-bulb Vault takes 4 rings: two crooks grabbing 3 each (6) raid it; 2 each (4) don't.
-    expect(ringsLeft(v, BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs - 1);
-    expect(ringsLeft(v, BANK_JOB, "office")).toBe(BANK_JOB.alarm.bulbs - 4);
+  it("rings left is the whole room's share before a raid: the unlit bulbs, whoever grabs (owner, 19 Nov; design §5.2)", () => {
+    const v = view({ bells: { ...view().bells, vault: 0, office: 3, lobby: 5 } });
+    // A fresh 5-bulb Vault takes 5 rings: two crooks grabbing 3 each (6) raid it; 2 each (4) don't.
+    expect(ringsLeft(v, BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs);
+    expect(ringsLeft(v, BANK_JOB, "office")).toBe(BANK_JOB.alarm.bulbs - 3);
     expect(ringsLeft(v, BANK_JOB, "lobby")).toBe(0);
     // The Locksmith's own grab rings less, but the room's budget is the bell's, whoever is in it.
-    expect(ringsLeft(view({ bells: v.bells }, "locksmith"), BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs - 1);
+    expect(ringsLeft(view({ bells: v.bells }, "locksmith"), BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs);
   });
 
   it("the Locksmith's coins ring one time fewer, so its grab adds no rings and needs no holding back (design §5.2, §11.1)", () => {
     const v = view({ bells: { ...view().bells, vault: 3, office: 3 } }, "locksmith");
-    expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(0.6);
-    expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(0.6);
+    expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(0.5);
+    expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(0.5);
     expect(quietGrab(v, BANK_JOB, "vault", 3)).toBe(3);
   });
 

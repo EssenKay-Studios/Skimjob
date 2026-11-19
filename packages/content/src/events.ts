@@ -10,8 +10,8 @@ export type EventId = string;
 export type EventEffect =
   /** Shift change: the room's visitors can grab `extraCoins` more this round (the Vault, +1). */
   | { readonly kind: "roomSurge"; readonly room: RoomId; readonly extraCoins: number }
-  /** Lockdown: one random open room (never the Lobby or the Rooftop) is closed this round, named on the flip. */
-  | { readonly kind: "lockdown" }
+  /** Lockdown: one random open room (never one in `spares`, nor the Rooftop) is closed this round, named on the flip. */
+  | { readonly kind: "lockdown"; readonly spares: readonly RoomId[] }
   /** Audit: every room shows how many coins reached the duffel from it this round. */
   | { readonly kind: "audit" }
   /** Inside tip: one random player privately learns another player's role. */
@@ -26,7 +26,7 @@ export interface EventDef {
 /** The four cards of design §13. */
 export const EVENTS: Readonly<Record<EventId, EventDef>> = {
   shiftChange: { id: "shiftChange", name: "Shift change", effect: { kind: "roomSurge", room: "vault", extraCoins: 1 } },
-  lockdown: { id: "lockdown", name: "Lockdown", effect: { kind: "lockdown" } },
+  lockdown: { id: "lockdown", name: "Lockdown", effect: { kind: "lockdown", spares: ["lobby"] } },
   audit: { id: "audit", name: "Audit", effect: { kind: "audit" } },
   insideTip: { id: "insideTip", name: "Inside tip", effect: { kind: "insideTip" } },
 };

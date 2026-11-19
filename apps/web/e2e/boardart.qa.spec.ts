@@ -17,8 +17,8 @@ test("a 12-seat game with a 24-character name: bells fit at every width, the pre
   await page.goto(`/game/${game.id}`);
   await page.locator(".bank-room").first().waitFor();
   const rooms = await page.locator(".bank-room").count();
-  // Pick the Office (a ring unless you're the Locksmith), then the Lobby (1 quiet coin: no
-  // ring for anyone): only the room you picked may preview, never another.
+  // Pick the Office (a ring unless you're the Locksmith), then the Lobby (its 1 coin rings too,
+  // owner 19 Nov): only the room you picked may preview, never another.
   const previewed = () =>
     page
       .locator("[data-bell]")
@@ -35,7 +35,7 @@ test("a 12-seat game with a 24-character name: bells fit at every width, the pre
     "aria-label",
     /selected/,
   );
-  expect(await previewed()).toEqual([]);
+  expect((await previewed()).filter((r) => r !== "lobby")).toEqual([]);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator("[data-bell] .bell")).toHaveCount(rooms);

@@ -150,8 +150,9 @@ describe("board scene (M2-9 wiring)", () => {
       const office = BANK_JOB.rooms.office!;
       expect(boardScene(v, "office").bells.office).toEqual({ lit: v.bells.office ?? 0, preview: office.coins - office.quietCoins });
       expect(boardScene(v, "vault").bells.vault?.preview).toBe(BANK_JOB.rooms.vault!.coins - BANK_JOB.rooms.vault!.quietCoins);
-      // A room with no noisy coin (the Lobby: 1 quiet coin) previews nothing, and so does the room you didn't pick.
-      expect(boardScene(v, "lobby").bells.lobby).not.toHaveProperty("preview");
+      // The Lobby's coin rings too (owner, 19 Nov); a room with no coins (Security) previews nothing, and so does the room you didn't pick.
+      expect(boardScene(v, "lobby").bells.lobby?.preview).toBe(1);
+      expect(boardScene(v, "security").bells.security).not.toHaveProperty("preview");
       expect(boardScene(v, "vault").bells.office).not.toHaveProperty("preview");
     });
 

@@ -55,7 +55,7 @@ test.describe("the reveal demo", () => {
     await r3.click();
     await expect(r3).toHaveAttribute("aria-pressed", "true");
     await expect(moves.locator("li")).toHaveCount(4);
-    await expect(moves).toContainText("DotB sat the round out: the Lobby was taped off.");
+    await expect(moves).toContainText("DotB sat the round out: the default room was taped off.");
     await expect(sheet).toContainText("Round 3: Cy hid the Vault's bell; it really shows 2 lit.");
     await expect(sheet).toContainText("you bought Tail");
     await expect(reveal.getByRole("button", { name: "Next round" })).toBeDisabled();

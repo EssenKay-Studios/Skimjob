@@ -19,7 +19,8 @@ export interface RoomDef {
   /**
    * The room's noise: each visitor's first `quietCoins` coins are silent, and
    * every coin after them rings once (lights one bulb of the room's bell)
-   * [tunable]. Only the Lobby's one coin is silent.
+   * [tunable]. No room has quiet coins today: every coin rings (owner, 19 Nov);
+   * only Security and the Rooftop, which have no coins, never ring.
    * design §3.1, §5.2
    */
   readonly quietCoins: number;

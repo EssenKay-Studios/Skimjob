@@ -50,7 +50,7 @@ export const sampleEvents: { readonly [T in GameEventType]: EventOfType<T> } = {
     visibility: privateTo(ben),
     player: ben,
     round: 1,
-    move: { room: "lobby", duffel: 1, pocket: 0 },
+    move: { room: "rooftop", duffel: 0, pocket: 0 },
   },
   coinsGrabbed: {
     type: "coinsGrabbed",

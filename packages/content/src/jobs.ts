@@ -36,7 +36,7 @@ export interface JobDef {
   readonly roomTiers: readonly RoomTier[];
   /** Every room that appears in `roomTiers`. design §3.1 */
   readonly rooms: Readonly<Record<RoomId, RoomDef>>;
-  /** Where a player who misses the round deadline goes (1 coin, handed in). Must be a core coin room. design §3.3 */
+  /** Where a player who misses the round deadline goes, grabbing nothing: the Rooftop, to lie low (owner, 19 Nov). Must be a core room. design §3.3 */
   readonly defaultRoom: RoomId;
   readonly bank: BankRules;
   readonly alarm: AlarmRules;
@@ -56,18 +56,18 @@ export const BANK_JOB: JobDef = {
     { minPlayers: 5, rooms: ["depositBoxes", "serverRoom"] },
     { minPlayers: 9, rooms: ["managersOffice"] },
   ],
-  // Coins per visitor and noise [tunable]: the Lobby is silent, every coin elsewhere rings once. design §3.1
+  // Coins per visitor and noise [tunable]: every coin rings once, the Lobby's too (owner, 19 Nov). design §3.1
   rooms: {
     vault: { id: "vault", name: "Vault", coins: 3, quietCoins: 0, lieLow: false, info: "none" },
     office: { id: "office", name: "Office", coins: 2, quietCoins: 0, lieLow: false, info: "none" },
-    lobby: { id: "lobby", name: "Lobby", coins: 1, quietCoins: 1, lieLow: false, info: "none" },
+    lobby: { id: "lobby", name: "Lobby", coins: 1, quietCoins: 0, lieLow: false, info: "none" },
     security: { id: "security", name: "Security", coins: 0, quietCoins: 0, lieLow: false, info: "watchRoom" },
     rooftop: { id: "rooftop", name: "Rooftop", coins: 0, quietCoins: 0, lieLow: true, info: "none" },
     depositBoxes: { id: "depositBoxes", name: "Deposit boxes", coins: 2, quietCoins: 0, lieLow: false, info: "none" },
     serverRoom: { id: "serverRoom", name: "Server room", coins: 2, quietCoins: 0, lieLow: false, info: "none" },
     managersOffice: { id: "managersOffice", name: "Manager's office", coins: 2, quietCoins: 0, lieLow: false, info: "none" },
   },
-  defaultRoom: "lobby",
+  defaultRoom: "rooftop",
   bank: { coinsPerPlayer: 16 },
   // design §5.1, §5.3, §5.5
   alarm: { bulbs: 5, tapedRounds: 2, bustStars: 3 },

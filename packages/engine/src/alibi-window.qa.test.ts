@@ -9,6 +9,7 @@ import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { marksOf } from "./said";
 import { fullGrab } from "./grab.testkit";
+import { lobbyCoins } from "./oldNumbers.testkit";
 
 const config = (players: number, seed = "qa-window"): GameConfig => ({
   seed,
@@ -93,12 +94,14 @@ describe("QA the alibi window's close at 12 players — design §10", () => {
 
 describe("QA trust marks in later phases — design §10", () => {
   it("an older round can be marked in the next round's alibi window, and during a meeting", () => {
-    // A bank of 9: round 1's three missed moves take a third and call a meeting (design §9.1).
+    // A bank of 9: round 1's three Lobby coins take a third and call a meeting (design §9.1).
+    const g = createGame({
+      ...config(3),
+      contentOverrides: { ...NO_RAIDS, bank: { coinsPerPlayer: 3 } },
+    });
     let s = run(
-      createGame({
-        ...config(3),
-        contentOverrides: { ...NO_RAIDS, bank: { coinsPerPlayer: 3 } },
-      }),
+      g,
+      ...lobbyCoins(g),
       ROUND,
       alibi("p1", "vault"),
       ALIBI,

@@ -19,6 +19,7 @@ import { powerOf } from "./overrides";
 import { giveBail } from "./perks.testkit";
 import { show } from "./check";
 import { fullGrab } from "./grab.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 // ---------------------------------------------------------------- states
 
@@ -34,6 +35,8 @@ function config(extra: Partial<GameConfig> = {}): GameConfig {
     eventsEnabled: true,
     // Secret mode, so a Check ballot can be bought (it's refused in Open mode).
     voteVisibility: "secret",
+    // Twelve seats in the Lobby would raid it now; the scenario keeps the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: OLD_NUMBERS,
     ...extra,
   };
 }

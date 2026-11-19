@@ -65,9 +65,9 @@ describe("rings light bulbs — design §5.1, §5.2, §4.2 step 2", () => {
     for (const id of s.playerOrder) expect(viewFor(s, id)).toMatchObject({ bells: s.bells, taped: {}, wanted: 0 });
   });
 
-  it("each noisy coin rings once and the rings in a room add up; the Lobby is silent, every other coin rings once", () => {
+  it("every coin rings once, the Lobby's too (owner, 19 Nov), and the rings in a room add up", () => {
     const s = run(game(5), mv("p0", "vault", 1), mv("p1", "vault", 0, 2), mv("p2", "office", 2), mv("p3", "lobby", 1), mv("p4", "depositBoxes", 1), ROUND);
-    expect(rung(s)).toEqual({ vault: 3, office: 2, lobby: 0, security: 0, rooftop: 0, depositBoxes: 1, serverRoom: 0 });
+    expect(rung(s)).toEqual({ vault: 3, office: 2, lobby: 1, security: 0, rooftop: 0, depositBoxes: 1, serverRoom: 0 });
   });
 
   it("the bells are a public fact, from the content fact catalogue (design §19 seam 1)", () => {
@@ -95,7 +95,7 @@ describe("rings light bulbs — design §5.1, §5.2, §4.2 step 2", () => {
 
 describe("cooling — design §5.6, §4.2 step 6", () => {
   it("every room turns off 1 bulb, never below 0, after the round's rings", () => {
-    const s = run(game(3), mv("p0", "vault", 2), mv("p1", "office", 2), ROUND);
+    const s = run(game(3), mv("p0", "vault", 2), mv("p1", "office", 2), mv("p2", "security", 0, 0, { watch: "vault" }), ROUND);
     expect(rung(s)).toMatchObject({ vault: 2, office: 2, lobby: 0 });
     expect(ofType(lastRound(s), "bellsCooled")).toEqual([{ type: "bellsCooled", visibility: PUBLIC, round: 1, bells: { vault: 1, office: 1, lobby: 0, security: 0, rooftop: 0 } }]);
     expect(s.bells).toEqual({ vault: 1, office: 1, lobby: 0, security: 0, rooftop: 0 });
@@ -132,26 +132,26 @@ describe("cooling — design §5.6, §4.2 step 6", () => {
 });
 
 describe("raids — design §5.3, §4.2 step 3", () => {
-  /** Round 1: p0 and p1 grab 3 and 2 in the Vault (5 rings ≥ 5 bulbs); p2 hands 2 in from the Office. Then its briefing. */
-  const raided = () => run(game(3), mv("p0", "vault", 1, 2), mv("p1", "vault", 2), mv("p2", "office", 2), ROUND, ...BRIEFING);
+  /** Round 1: p0 and p1 grab 3 and 3 in the Vault (6 rings, past its 5 bulbs); p2 hands 2 in from the Office. Then its briefing. */
+  const raided = () => run(game(3), mv("p0", "vault", 1, 2), mv("p1", "vault", 3), mv("p2", "office", 2), ROUND, ...BRIEFING);
 
-  it("the 5th bulb raids the room: its visitors' grabs are seized before the split, everyone else's stands", () => {
+  it("a ring past the 5th bulb raids the room (owner, 19 Nov): its visitors' grabs are seized before the split, everyone else's stands", () => {
     const s = raided();
     expect(ofType(lastRound(s), "coinsGrabbed").map((e) => [e.player, e.duffel, e.pocket, e.seized])).toEqual([
       ["p0", 0, 0, 3],
-      ["p1", 0, 0, 2],
+      ["p1", 0, 0, 3],
       ["p2", 2, 0, 0],
     ]);
     // Seized coins are never handed in or pocketed, and they left the bank. design §5.3, §6.1, §7.6
-    expect([s.players.p0?.stash, s.reached, s.kitty, s.bank, s.seized]).toEqual([0, 2, 2, 48 - 7, 5]);
+    expect([s.players.p0?.stash, s.reached, s.kitty, s.bank, s.seized]).toEqual([0, 2, 2, 48 - 8, 6]);
     // design §7.4, §7.5: seized coins count neither as taken nor as missing.
-    expect(ofType(lastRound(s), "roundResolved")[0]).toMatchObject({ taken: 2, missing: 0, honesty: { reached: 2, taken: 2 }, bank: 41 });
+    expect(ofType(lastRound(s), "roundResolved")[0]).toMatchObject({ taken: 2, missing: 0, honesty: { reached: 2, taken: 2 }, bank: 40 });
   });
 
   it("is public, without who was inside: the room, the coins seized, CLOSED through round 3, Wanted 1", () => {
     const s = raided();
     const [raid] = ofType(s.log, "roomRaided");
-    expect(raid).toEqual({ type: "roomRaided", visibility: PUBLIC, round: 1, room: "vault", seized: 5, closedThrough: 3, wanted: 1 });
+    expect(raid).toEqual({ type: "roomRaided", visibility: PUBLIC, round: 1, room: "vault", seized: 6, closedThrough: 3, wanted: 1 });
     expect([s.taped, s.wanted]).toEqual([{ vault: 3 }, 1]);
     for (const id of s.playerOrder) expect(viewFor(s, id)).toMatchObject({ taped: { vault: 3 }, wanted: 1 });
   });
@@ -171,14 +171,14 @@ describe("raids — design §5.3, §4.2 step 3", () => {
   });
 
   it("raids come before cooling: the Rooftop can't save a room in the same round (design §4.2)", () => {
-    const s = run(game(4), mv("p0", "vault", 3), mv("p1", "vault", 2), mv("p2", "rooftop"), mv("p3", "rooftop"), ROUND);
+    const s = run(game(4), mv("p0", "vault", 3), mv("p1", "vault", 3), mv("p2", "rooftop"), mv("p3", "rooftop"), ROUND);
     expect(ofType(s.log, "roomRaided").map((e) => e.room)).toEqual(["vault"]);
   });
 
   it("two raids in one round raise Wanted twice (design §5.4)", () => {
-    // Vault: 3 + 2 rings; Deposit boxes: four grabs of 2 ring 8.
-    const both = run(game(6), mv("p0", "vault", 3), mv("p1", "vault", 2), ...["p2", "p3", "p4", "p5"].map((p) => mv(p, "depositBoxes", 2)), ROUND);
-    expect(ofType(both.log, "roomRaided").map((e) => [e.room, e.seized, e.wanted])).toEqual([["vault", 5, 1], ["depositBoxes", 8, 2]]);
+    // Vault: 3 + 3 rings; Deposit boxes: four grabs of 2 ring 8.
+    const both = run(game(6), mv("p0", "vault", 3), mv("p1", "vault", 3), ...["p2", "p3", "p4", "p5"].map((p) => mv(p, "depositBoxes", 2)), ROUND);
+    expect(ofType(both.log, "roomRaided").map((e) => [e.room, e.seized, e.wanted])).toEqual([["vault", 6, 1], ["depositBoxes", 8, 2]]);
     expect([both.wanted, both.taped]).toEqual([2, { vault: 3, depositBoxes: 3 }]);
   });
 
@@ -190,8 +190,8 @@ describe("raids — design §5.3, §4.2 step 3", () => {
 
   it("the bell size, the tape and the bust line are content numbers [tunable] (design §5.1, §5.3, §5.5)", () => {
     expect(BANK_JOB.alarm).toEqual({ bulbs: 5, tapedRounds: 2, bustStars: 3 });
-    const s = run(game(3, [], { alarm: { bulbs: 2, tapedRounds: 1 } }), mv("p0", "vault", 2), ROUND);
-    expect(ofType(s.log, "roomRaided")[0]).toMatchObject({ room: "vault", seized: 2, closedThrough: 2 });
+    const s = run(game(3, [], { alarm: { bulbs: 2, tapedRounds: 1 } }), mv("p0", "vault", 3), mv("p1", "office", 2), mv("p2", "office", 1), ROUND);
+    expect(ofType(s.log, "roomRaided")).toMatchObject([{ room: "vault", seized: 3, closedThrough: 2 }, { room: "office", seized: 3, closedThrough: 2 }]);
   });
 });
 
@@ -200,7 +200,7 @@ describe("the bust and the Rooftop escape — design §5.5, §4.2 step 4, §8.3"
   const busted = (roles: string[] = [], stash: Record<string, number> = {}) => {
     const g = game(3, roles);
     const players = Object.fromEntries(Object.entries(g.players).map(([id, p]) => [id, { ...p, stash: stash[id] ?? 0 }]));
-    return run({ ...g, wanted: 2, players }, mv("p0", "vault", 2, 1), mv("p1", "vault", 2), mv("p2", "rooftop"), ROUND);
+    return run({ ...g, wanted: 2, players }, mv("p0", "vault", 2, 1), mv("p1", "vault", 3), mv("p2", "rooftop"), ROUND);
   };
 
   it("Wanted 3 ends the game at once: no cooling, no result window; only the Rooftop escapes", () => {
@@ -213,16 +213,16 @@ describe("the bust and the Rooftop escape — design §5.5, §4.2 step 4, §8.3"
   });
 
   it("a bust on a meeting's last round ends the game instead of waiting for the meeting", () => {
-    // Rounds 1–2 in the Lobby (silent), then the 5th Vault bulb in round 3 at Wanted 2.
+    // Rounds 1–2 in the Lobby (3 rings, cooled each round), then the Vault rung past its 5th bulb in round 3 at Wanted 2.
     const lobby = [mv("p0", "lobby", 1), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND];
-    const s = run({ ...run(game(3), ...lobby, ...lobby), wanted: 2 }, mv("p0", "vault", 3), mv("p1", "vault", 2), mv("p2", "lobby", 1), ROUND);
+    const s = run({ ...run(game(3), ...lobby, ...lobby), wanted: 2 }, mv("p0", "vault", 3), mv("p1", "vault", 3), mv("p2", "lobby", 1), ROUND);
     expect(s.wanted).toBe(3);
     expect(s.phase).toMatchObject({ kind: "ended", outcome: { reason: "bust" } });
     expect(ofType(s.log, "roundStarted").map((e) => e.round)).toEqual([1, 2, 3]);
   });
 
   it("the biggest stash among the escapees wins, every escapee tied for it, any role (the Mole included)", () => {
-    const hot = (g: GameState): GameState => ({ ...g, wanted: 2, bells: { ...g.bells, vault: 2 } });
+    const hot = (g: GameState): GameState => ({ ...g, wanted: 2, bells: { ...g.bells, vault: 3 } });
     const s = run(hot(game(4, ["mole"])), mv("p0", "rooftop"), mv("p1", "rooftop"), mv("p2", "vault", 3), mv("p3", "rooftop"), ROUND);
     expect(s.phase).toMatchObject({ outcome: { reason: "bust", escapees: ["p0", "p1", "p3"], winners: ["p0", "p1", "p3"] } });
     const rich = (stash: Record<string, number>) => {
@@ -237,7 +237,7 @@ describe("the bust and the Rooftop escape — design §5.5, §4.2 step 4, §8.3"
 
   it("nobody on the Rooftop: nobody wins; the ranking still shows every stash", () => {
     const g = game(3);
-    const s = run({ ...g, wanted: 2, bells: { ...g.bells, vault: 2 } }, mv("p0", "vault", 3), mv("p1", "lobby", 0, 1), mv("p2", "office", 0, 2), ROUND);
+    const s = run({ ...g, wanted: 2, bells: { ...g.bells, vault: 3 } }, mv("p0", "vault", 3), mv("p1", "lobby", 0, 1), mv("p2", "office", 0, 2), ROUND);
     expect(s.phase).toMatchObject({ kind: "ended", outcome: { reason: "bust", escapees: [], winners: [] } });
     if (s.phase.kind !== "ended") throw new Error("not ended");
     expect(s.phase.outcome.ranking.map((r) => [r.player, r.stash])).toEqual([["p2", 2], ["p1", 1], ["p0", 0]]);
@@ -271,9 +271,9 @@ describe("the Mole's ring — design §5.2, §5.3, §11.1", () => {
     expect(viewFor(s, "p1").caseFile.some((e) => e.event.type === "abilityResolved")).toBe(false);
   });
 
-  it("can cause a raid (the 5th bulb), at once", () => {
-    const s = run(game(3, ["mole"]), RING("vault"), mv("p1", "vault", 3), mv("p2", "vault", 1), ROUND);
-    expect(ofType(s.log, "roomRaided")).toMatchObject([{ room: "vault", seized: 4, wanted: 1 }]);
+  it("can cause a raid (the ring past the 5th bulb), at once", () => {
+    const s = run(game(3, ["mole"]), RING("vault"), mv("p1", "vault", 3), mv("p2", "vault", 2), ROUND);
+    expect(ofType(s.log, "roomRaided")).toMatchObject([{ room: "vault", seized: 5, wanted: 1 }]);
   });
 
   it("not the Rooftop, not a taped-off room, not a room out of play; once between meetings", () => {
@@ -290,8 +290,8 @@ describe("the Mole's ring — design §5.2, §5.3, §11.1", () => {
 });
 
 describe("the Fixer's reopen — design §5.3, §11.1", () => {
-  /** Round 1: the Vault is raided (p1 grabs 3, p2 grabs 2); p0 is the Fixer. */
-  const taped = () => run(game(3, ["fixer"]), mv("p0", "lobby", 1), mv("p1", "vault", 3), mv("p2", "vault", 2), ROUND, ...BRIEFING);
+  /** Round 1: the Vault is raided (p1 and p2 grab 3 each); p0 is the Fixer. */
+  const taped = () => run(game(3, ["fixer"]), mv("p0", "lobby", 1), mv("p1", "vault", 3), mv("p2", "vault", 3), ROUND, ...BRIEFING);
   const REOPEN = (room: string) => mv("p0", "lobby", 1, 0, { ability: { kind: "reopen", room } });
 
   it("tears the tape off a taped-off room: public, without a name; the room is open next round, its bell at 0", () => {
@@ -311,34 +311,37 @@ describe("the Fixer's reopen — design §5.3, §11.1", () => {
   });
 });
 
-describe("a missed move into a taped-off default room sits the round out — design §3.3 (owner, 7 Nov), §5.3", () => {
-  const LOBBY_TAPED = { taped: { lobby: 2 }, bells: { vault: 0, office: 0, security: 0, rooftop: 0 } };
-
-  it("is in no room: grabs nothing, rings nothing, seen by nobody, and never shows as locked in", () => {
-    const s = run({ ...game(3), ...LOBBY_TAPED }, mv("p0", "office", 2), mv("p1", "office", 2));
+describe("a missed move lies low on the Rooftop — design §3.3 (owner, 19 Nov), §5.5, §5.6", () => {
+  it("grabs nothing, rings nothing, is seen there, never shows as locked in, and still gets its cut", () => {
+    const s = run(game(3), mv("p0", "office", 2), mv("p1", "office", 2));
     expect(viewFor(s, "p2").me.move).toBeNull();
     const after = run(s, ROUND);
     const round = lastRound(after);
-    expect(ofType(after.log, "defaultMoveAssigned")).toMatchObject([{ player: "p2", round: 1, move: null }]);
+    expect(ofType(after.log, "defaultMoveAssigned")).toMatchObject([{ player: "p2", round: 1, move: { room: "rooftop", duffel: 0, pocket: 0 } }]);
     expect(ofType(after.log, "moveLocked").some((e) => e.player === "p2")).toBe(false);
-    expect(ofType(round, "coinsGrabbed").map((e) => e.player)).toEqual(["p0", "p1"]);
-    expect(ofType(round, "roomSighting").map((e) => e.player)).toEqual(["p0", "p1"]);
-    expect(ofType(round, "roomSighting")[0]?.others).toEqual(["p1"]);
-    expect(rung(after)).toMatchObject({ office: 4 }); // only p0's and p1's coins
+    expect(ofType(round, "coinsGrabbed").find((e) => e.player === "p2")).toMatchObject({ room: "rooftop", duffel: 0, pocket: 0 });
+    expect(rung(after)).toMatchObject({ office: 4, rooftop: 0, lobby: 0 });
     // design §7.2: the duffel is split among all players, so the 4 handed in still give p2 its cut of 1.
     expect(after.players.p2?.stash).toBe(1);
     expect(after.players.p2?.consecutiveMissedMoves).toBe(1);
   });
 
-  it("is not on the Rooftop: a bust that round leaves it behind (design §5.5)", () => {
-    const s = run({ ...game(3), ...LOBBY_TAPED, bells: { ...LOBBY_TAPED.bells, vault: 2 }, wanted: 2 }, mv("p0", "vault", 3), mv("p1", "rooftop"));
-    const after = run(s, ROUND);
-    expect(after.phase).toMatchObject({ kind: "ended", outcome: { reason: "bust", escapees: ["p1"], winners: ["p1"] } });
+  it("cools the hottest bell like anyone lying low (design §5.6)", () => {
+    const s = run(game(3), mv("p0", "office", 2), mv("p1", "vault", 3), ROUND);
+    // Office 2, Vault 3 → −1 each: 1 and 2 → p2 on the Rooftop cools the Vault to 1.
+    expect(s.bells).toMatchObject({ office: 1, vault: 1 });
   });
 
-  it("cools nothing extra: only Rooftop players do (design §5.6)", () => {
-    const s = run({ ...game(3), ...LOBBY_TAPED, bells: { vault: 2, office: 0, security: 0, rooftop: 0 } }, mv("p0", "office", 1), mv("p1", "office", 1));
-    const cooled = ofType(lastRound(run(s, ROUND)), "bellsCooled")[0]?.bells;
-    expect(cooled).toMatchObject({ vault: 1 });
+  it("escapes a bust that round (design §5.5)", () => {
+    const g = game(3);
+    const s = run({ ...g, bells: { ...g.bells, vault: 3 }, wanted: 2 }, mv("p0", "vault", 3), mv("p1", "office", 1), ROUND);
+    expect(s.phase).toMatchObject({ kind: "ended", outcome: { reason: "bust", escapees: ["p2"], winners: ["p2"] } });
+  });
+
+  it("with the default room off (a job whose missed-move room can be taped), sits the round out: no room, no grab, no escape (owner, 7 Nov)", () => {
+    const g = game(3);
+    const s = run({ ...g, taped: { rooftop: 2 }, bells: { vault: 0, office: 0, lobby: 0, security: 0 } }, mv("p0", "office", 2), mv("p1", "office", 2), ROUND);
+    expect(ofType(s.log, "defaultMoveAssigned")).toMatchObject([{ player: "p2", move: null }]);
+    expect(ofType(lastRound(s), "coinsGrabbed").map((e) => e.player)).toEqual(["p0", "p1"]);
   });
 });

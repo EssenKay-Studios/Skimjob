@@ -51,7 +51,7 @@ Two fixes: **Part A** remakes the rules around a few visible things (coins, bell
 
    | Room | Coins per visitor | Noise | Players |
    |---|---|---|---|
-   | Lobby | 1 | Silent | All |
+   | Lobby | 1 | Every coin rings once *(owner, 19 Nov; was silent)* | All |
    | Office | 2 | Every coin rings once | All |
    | Deposit boxes | 2 | As the Office | 5+ |
    | Manager's office | 2 | As the Office | 9+ |
@@ -62,7 +62,7 @@ Two fixes: **Part A** remakes the rules around a few visible things (coins, bell
 
 2. **Grab 1 coin up to the room's limit** (tap the coins). Fewer coins mean less noise. A visitor's coins are their own; several visitors don't share a room's limit.
 3. **Split your coins in secret:** drag each into the **crew duffel** or **your pocket**.
-4. **Lock in.** The round ends when everyone has locked in or at its deadline. A missed move is the Lobby, 1 coin, handed in.
+4. **Lock in.** The round ends when everyone has locked in or at its deadline. A missed move lies low on the Rooftop: no coins, no rings *(owner, 19 Nov; was the Lobby, 1 coin, handed in)*.
 
 ### A2. Bells, raids and Wanted (replaces Heat 0–100)
 
@@ -71,13 +71,13 @@ Two fixes: **Part A** remakes the rules around a few visible things (coins, bell
 - **Cooling, at the end of every round** (after the raid check, the bust check and the split; the full order is below):
   1. every room turns off 1 bulb;
   2. then **each player on the Rooftop automatically cools the hottest room by 1 more bulb**. Several Rooftop players cool one after another, each time the room that is hottest at that moment. Ties are broken at random, with the game's seeded randomness. Nobody chooses a room; it's what a crew lying low would do anyway.
-- **Raid:** when a room's 5th bulb lights, the police raid it:
+- **Raid:** when a room is rung past its 5th bulb (a 6th ring; all 5 lit is still safe) *(owner, 19 Nov)*, the police raid it:
   - everyone inside loses that round's grab (the police seize it; it leaves the game). Seizure happens **before** the split, so seized coins are never pocketed or handed in;
   - the room is taped off for 2 rounds [tunable];
   - **Wanted** goes up 1 star;
   - a **police briefing** meeting is called.
 - **Wanted 3 stars** [tunable] = **bust**: the heist ends at once, before that round's split (who escapes: A5).
-- **End-of-round order** *(owner, 4 Nov)*: moves resolve → rings light bulbs → **raid check** (a 5th bulb: seize that room's grabs, tape for 2 rounds, Wanted +1) → **bust check** (Wanted 3: the game ends at once and that round's duffel is **not** split) → **split** of the duffel and kitty (only if no bust) → **cooling** (−1 in every room, then each Rooftop player cools the hottest). Raids come before cooling, so the Rooftop can't save a room in the same round, and the bell preview stays exact. A police briefing follows a raid.
+- **End-of-round order** *(owner, 4 Nov)*: moves resolve → rings light bulbs → **raid check** (a ring past the 5th bulb: seize that room's grabs, tape for 2 rounds, Wanted +1) → **bust check** (Wanted 3: the game ends at once and that round's duffel is **not** split) → **split** of the duffel and kitty (only if no bust) → **cooling** (−1 in every room, then each Rooftop player cools the hottest). Raids come before cooling, so the Rooftop can't save a room in the same round, and the bell preview stays exact. A police briefing follows a raid.
 - **Crew size:** bigger crews get more rooms (5+, 9+). If big crews still get raided too often, the raid line rises behind the scenes; players only see a strip of bulbs.
 - **No room has a visitor limit,** the Rooftop included: a limit would reveal secret moves ("the Office is full") and reward whoever locks in first, which is unfair in async games.
 

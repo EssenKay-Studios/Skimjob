@@ -17,6 +17,7 @@ import { randomInt } from "./rng";
 import { viewFor } from "./view";
 import { roomsInPlay } from "./job";
 import { closedRoom } from "./deck";
+import { lobbyCoins } from "./oldNumbers.testkit";
 
 type Overrides = GameConfig["contentOverrides"];
 type Grabbed = Extract<GameEvent, { type: "coinsGrabbed" }>;
@@ -250,8 +251,9 @@ describe("QA: the duffel/pocket split is checked — design §3.2", () => {
   it("out of phase: refused while awaiting a meeting, in the alibi and result windows and after the game ends", () => {
     const resolved = handleCommand(run(s, submit("p0", { room: "lobby", duffel: 1, pocket: 0 })), ROUND(s));
     if (!resolved.ok) throw new Error(resolved.reason);
-    // A bank of 9: round 1's three missed moves leave 6, a third gone, so a regular meeting is due (design §9.1).
-    const r3 = ok(game(3, { bank: { coinsPerPlayer: 3 } }), ROUND(s));
+    // A bank of 9: round 1's three Lobby coins leave 6, a third gone, so a regular meeting is due (design §9.1).
+    const small = game(3, { bank: { coinsPerPlayer: 3 } });
+    const r3 = ok(run(small, ...lobbyCoins(small)), ROUND(s));
     expect(r3.phase.kind).toBe("awaitingMeeting");
     expect(refusal(r3, submit("p0", { room: "lobby", duffel: 1, pocket: 0 }))).toMatch(/planned/);
     // design §10: the alibi window opens first, then the result window; neither takes a move.
@@ -316,7 +318,8 @@ describe("QA: a short bank — design §3.2", () => {
     const before = run(s, ...Object.entries(moves).map(([id, m]) => submit(id, m)));
     const asked = new Map<PlayerId, number>(before.playerOrder.map((id) => {
       const m = before.moves[id];
-      return [id, m ? m.duffel + m.pocket : 1];
+      // A missed move lies low on the Rooftop and asks nothing (design §3.3; owner, 19 Nov).
+      return [id, m ? m.duffel + m.pocket : 0];
     }));
     const start = randomInt(before.rng, before.playerOrder.length).value;
     const s2 = run(before, ROUND);
@@ -369,13 +372,13 @@ describe("QA: a short bank — design §3.2", () => {
     expect(g.p2).toEqual([0, 0]);
   });
 
-  it("a missed move (Lobby, 1 coin, handed in) is cut like any grab", () => {
-    // 3 players, bank 3: p0 and p1 take the Vault, p2 misses.
+  it("a missed move asks nothing, so a short bank is shared among the others (design §3.3; owner, 19 Nov)", () => {
+    // 3 players, bank 3: p0 and p1 take the Vault, p2 misses and lies low on the Rooftop.
     const r = resolveWith(game(3, { bank: { coinsPerPlayer: 1 } }), { p0: { room: "vault", duffel: 0, pocket: 3 }, p1: { room: "vault", duffel: 0, pocket: 3 } });
     const want = waterFill(r.before.playerOrder, r.asked, 3, r.start);
     const g = grabsIn(r.events);
     expect(g.map((e) => e.duffel + e.pocket)).toEqual(r.before.playerOrder.map((id) => want.get(id)));
-    expect(g.find((e) => e.player === "p2")).toMatchObject({ room: "lobby", duffel: want.get("p2"), pocket: 0 });
+    expect(g.find((e) => e.player === "p2")).toMatchObject({ room: "rooftop", duffel: 0, pocket: 0 });
   });
 
   it("matches the round-robin from the drawn seat for random moves at 3, 4, 5, 8, 9 and 12 players, round after round until the bank is empty", () => {
@@ -397,12 +400,12 @@ describe("QA: a short bank — design §3.2", () => {
           expect(g.map((e) => e.player)).toEqual(r.before.playerOrder);
           for (const e of g) {
             const m = r.before.moves[e.player];
-            const askedDuffel = m ? m.duffel : 1;
+            const askedDuffel = m ? m.duffel : 0;
             const coins = want.get(e.player) ?? -1;
             expect(e.duffel + e.pocket, `n=${n} t=${trial} ${e.player}`).toBe(coins);
             // design §3.2: pocket-bound coins are cut first.
             expect(e.duffel).toBe(Math.min(askedDuffel, coins));
-            expect(e.room).toBe(m ? m.room : "lobby");
+            expect(e.room).toBe(m ? m.room : "rooftop");
           }
           const sum = g.reduce((a, e) => a + e.duffel + e.pocket, 0);
           if (sum < [...r.asked.values()].reduce((a, b) => a + b, 0)) cut++;
@@ -452,7 +455,8 @@ describe("QA: a short bank — design §3.2", () => {
   });
 
   it("once the bank is empty the game is over: no round grabs from an empty bank (design §6.2)", () => {
-    const s = run(game(3, { bank: { coinsPerPlayer: 1 } }), ROUND); // three missed moves take the 3 coins
+    const tiny = game(3, { bank: { coinsPerPlayer: 1 } });
+    const s = run(tiny, ...lobbyCoins(tiny), ROUND); // three Lobby coins take the 3 coins
     expect(s.bank).toBe(0);
     expect(s.phase.kind).toBe("ended");
     expect(handleCommand(s, submit("p0", { room: "vault", duffel: 0, pocket: 3 }))).toMatchObject({ ok: false, reason: "the game is over" });

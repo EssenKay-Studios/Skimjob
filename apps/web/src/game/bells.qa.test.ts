@@ -145,12 +145,13 @@ describe("QA #199: content overrides reach the board (design §5.1, §5.3, §17.
     for (let r = 2; r <= 4; r++) {
       s = toPlanning(s, r);
       counts.push(boardScene(viewFor(s, "p1")).taped.vault);
+      // The Rooftop, not the Lobby: four Lobby coins would raid a 2-bulb Lobby (owner, 19 Nov: the Lobby rings).
       s = run(
         s,
-        move("p1", "lobby"),
-        move("p2", "lobby"),
-        move("p3", "lobby"),
-        move("p4", "lobby"),
+        move("p1", "rooftop"),
+        move("p2", "rooftop"),
+        move("p3", "rooftop"),
+        move("p4", "rooftop"),
         round(r),
       );
     }

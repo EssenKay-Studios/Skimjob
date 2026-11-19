@@ -13,6 +13,8 @@ const config = (n: number, extra: Partial<GameConfig> = {}): GameConfig => ({
   job: "bank",
   eventsEnabled: false,
   voteVisibility: "hiddenThenRevealed",
+  // A silent Lobby, as before 19 Nov: these scripts hand in a Lobby coin each round, which would now raid it.
+  contentOverrides: { rooms: { lobby: { quietCoins: 1 } } },
   ...extra,
 });
 

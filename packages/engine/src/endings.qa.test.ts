@@ -12,6 +12,7 @@ import { handleCommand } from "./handle";
 import { handleThroughResult } from "./result.testkit";
 import { NO_RAIDS } from "./v01-numbers.testkit";
 import { viewFor } from "./view";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, overrides?: ContentOverrides, seed = "qa166"): GameConfig {
   return {
@@ -20,7 +21,8 @@ function config(players: number, overrides?: ContentOverrides, seed = "qa166"): 
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    ...(overrides && { contentOverrides: overrides }),
+    // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: withOldNumbers(overrides),
   };
 }
 

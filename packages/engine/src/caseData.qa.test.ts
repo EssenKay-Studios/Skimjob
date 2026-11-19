@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type SystemCommand } from "./index";
 import { caseData, caseText, liarOf } from "./caseBoard";
 import { createGame } from "./deal.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 const cfg = (n: number): GameConfig => ({
   seed: "case-data-qa",
@@ -12,7 +13,8 @@ const cfg = (n: number): GameConfig => ({
   job: "bank",
   eventsEnabled: false,
   voteVisibility: "hiddenThenRevealed",
-  contentOverrides: null,
+  // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
+  contentOverrides: OLD_NUMBERS,
 });
 
 function run(state: GameState, ...commands: (PlayerCommand | SystemCommand)[]): GameState {

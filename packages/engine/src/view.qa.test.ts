@@ -182,7 +182,7 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
       else plan.set(id, [submit(id, randomMove(id, round))]); // final once locked in (design §3.2)
     }
     const planB = new Map(plan);
-    const last = (id: PlayerId): Cmd => ((plan.get(id) ?? []).at(-1)?.move as Cmd | undefined) ?? fullGrab("lobby");
+    const last = (id: PlayerId): Cmd => ((plan.get(id) ?? []).at(-1)?.move as Cmd | undefined) ?? { room: "rooftop", duffel: 0, pocket: 0 };
     const pair = (): [PlayerId, PlayerId] | null => {
       const ok = [...ids];
       if (ok.length < 2) return null;
@@ -250,7 +250,7 @@ function runPair(kind: Kind, n: number, mode: VoteVisibility, seed: number): Pai
         applied = true;
         involved.add(x);
         plan.set(x, []);
-        planB.set(x, [submit(x, fullGrab("lobby"))]); // exactly the default move (design §3.3)
+        planB.set(x, [submit(x, { room: "rooftop", duffel: 0, pocket: 0 })]); // exactly the default move (design §3.3)
       }
     }
     for (const id of ids) step(plan.get(id) ?? [], planB.get(id) ?? []);
@@ -359,7 +359,8 @@ describe("QA: changing one player's hidden choices never changes another player'
         if (r.diverged) firstPublic.add(r.diverged.type);
       }
     });
-    expect(applied, "the change was made in most games").toBeGreaterThanOrEqual(4 * SEEDS);
+    // More than half the games (3 of 5 crew sizes a seed): since missed moves take no coins (owner, 19 Nov), fewer short games reach a meeting.
+    expect(applied, "the change was made in most games").toBeGreaterThanOrEqual(3 * SEEDS);
     expect(compared).toBeGreaterThan(200 * SEEDS);
     // design §9.5: in Secret mode ballots never surface, not even in the reveal.
     if (mode === "secret" && ["ballotSwap", "seal"].includes(kind)) expect([...firstPublic]).toEqual([]);

@@ -17,7 +17,8 @@ test("the alibi pop-up posts an alibi, the snapshot card shows says and facts, a
   const game = await startGame(page.request, { bots: 1, guests: [guest.request], sessionLength: "1h" });
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
-  await pickRoom(page, "Lobby");
+  // The Rooftop, where the guest's missed move lies low too (design §3.3; owner, 19 Nov).
+  await pickRoom(page, "Rooftop");
   await grabAll(page);
   await page.locator(".move__lock").click();
 
@@ -57,11 +58,11 @@ test("the alibi pop-up posts an alibi, the snapshot card shows says and facts, a
   });
   expect(await r1.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(gold);
 
-  // The host said the Office (dashed), the guest is a fact in the Lobby (solid).
+  // The host said the Office (dashed), the guest is a fact on the Rooftop (solid).
   const card = board.getByRole("region", { name: "Round 1", exact: true });
   await expect(card).toBeVisible();
   await expect(card.locator('[data-room="office"] span.snap__crook--says')).toHaveCount(1);
-  const crook = card.locator('[data-room="lobby"]').getByRole("button", { name: "Guest 1 gave no alibi: in the Lobby, was with you. Mark Guest 1" });
+  const crook = card.locator('[data-room="rooftop"]').getByRole("button", { name: "Guest 1 gave no alibi: in the Rooftop, was with you. Mark Guest 1" });
   await expect(crook).toHaveClass(/snap__crook--fact/);
 
   // Mark the guest Trusted from the pop-over (a private note: it can change at any time, design §10.3).
@@ -70,7 +71,7 @@ test("the alibi pop-up posts an alibi, the snapshot card shows says and facts, a
   await expect(pop.getByRole("button")).toHaveCount(2);
   await pop.getByRole("button", { name: "Mark Guest 1 Trusted" }).click();
   await expect(pop).toBeHidden();
-  await expect(card.getByRole("button", { name: /^Guest 1 gave no alibi: in the Lobby, was with you, marked Trusted/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Guest 1 gave no alibi: in the Rooftop, was with you, marked Trusted/ })).toBeVisible();
 
   // Reopened, it offers the other two states; Escape closes it and changes nothing (the panel stays open).
   await card.getByRole("button", { name: /^Guest 1 gave no alibi/ }).click();

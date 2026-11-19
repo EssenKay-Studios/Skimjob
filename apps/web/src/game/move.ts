@@ -42,7 +42,7 @@ export interface BellPreview {
   readonly lit: number | null;
   /** Bulbs your grab lights (the Locksmith's and Soft shoes included), capped at the bell's last bulb. */
   readonly adds: number;
-  /** Your grab, with the bulbs already lit, would light the last bulb: a raid (the others' rings are unknown). */
+  /** Your grab, with the bulbs already lit, would ring past the last bulb: a raid (the others' rings are unknown). */
   readonly raid: boolean;
 }
 
@@ -61,8 +61,8 @@ export function bellPreview(view: PlayerView, room: RoomOption, grab: number): B
   const rings = ownRings(view, room.id, grab);
   const { bulbs } = jobOf(view).alarm;
   const lit = Object.hasOwn(view.bells, room.id) ? (view.bells[room.id] as number) : null;
-  // The engine raids at lit + rings >= bulbs (bells.ts); a hidden bell's count is unknown, so only the grab counts. design §5.3
-  return { bulbs, lit, adds: Math.min(rings, bulbs - (lit ?? 0)), raid: (lit ?? 0) + rings >= bulbs };
+  // The engine raids at lit + rings > bulbs (bells.ts; owner, 19 Nov); a hidden bell's count is unknown, so only the grab counts. design §5.3
+  return { bulbs, lit, adds: Math.min(rings, bulbs - (lit ?? 0)), raid: (lit ?? 0) + rings > bulbs };
 }
 
 /** Your duffel coins' worth to each player's share, if nobody else hands in anything (public: the crew size). design §7.1 */

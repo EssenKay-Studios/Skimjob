@@ -6,24 +6,26 @@ import { createGame, setupEvents } from "./setup";
 import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { closeAlibiWindow, closeResultWindow, handleThroughResult } from "./result.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 import { viewFor } from "./view";
 import { canSee } from "./types";
 import type { Command, GameConfig, GameEvent, GameState } from "./types";
 
-function config(players: number, seed = "bells-qa"): GameConfig {
+
+function config(players: number, seed = "bells-qa", real = false): GameConfig {
   return {
     seed,
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    contentOverrides: null,
+    contentOverrides: real ? null : OLD_NUMBERS,
   };
 }
 
 /** A new game with seat i dealt roles[i] (a Lookout if missing: its power acts only when used). */
-function game(players: number, roles: string[] = [], seed?: string): GameState {
-  const cfg = config(players, seed);
+function game(players: number, roles: string[] = [], seed?: string, real = false): GameState {
+  const cfg = config(players, seed, real);
   let seat = 0;
   return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)));
 }
@@ -68,33 +70,35 @@ const MEETING: Step[] = [
   (s) => ({ type: "advance", deadline: { kind: "result", round: s.resolvedRound } }),
 ];
 
-describe("QA: the raid line is exactly the 5th bulb — design §5.1, §5.3", () => {
-  it("3 lit bulbs is no raid; the bell cools to 2", () => {
-    const s = run(game(3), mv("p0", "vault", 3), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
-    expect(ofType(s.log, "bellsRung")[0]?.bells.vault).toBe(3);
+describe("QA: the raid line is a ring past the 5th bulb (owner, 19 Nov) — design §5.1, §5.3", () => {
+  const real = (players: number, roles: string[] = []) => game(players, roles, undefined, true);
+
+  it("all 5 bulbs lit is no raid; the bell cools to 4", () => {
+    const s = run(real(3), mv("p0", "vault", 3), mv("p1", "office", 2), mv("p2", "vault", 2), ROUND);
+    expect(ofType(s.log, "bellsRung")[0]?.bells.vault).toBe(5);
     expect(ofType(s.log, "roomRaided")).toEqual([]);
-    expect([s.wanted, s.taped, s.bells.vault]).toEqual([0, {}, 2]);
+    expect([s.wanted, s.taped, s.bells.vault]).toEqual([0, {}, 4]);
   });
 
-  it("a bell left at 4 stays unraided with no new ring; one more ring raids it", () => {
-    const g = game(3);
-    const hot = { ...g, bells: { ...g.bells, vault: 4 } };
-    const quiet = run(hot, mv("p0", "lobby", 1), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
-    expect([quiet.wanted, quiet.bells.vault]).toEqual([0, 3]);
-    const loud = run(hot, mv("p0", "vault", 1), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
+  it("a bell left at 5 stays unraided with no new ring; one more ring raids it", () => {
+    const g = real(3);
+    const hot = { ...g, bells: { ...g.bells, vault: 5 } };
+    const quiet = run(hot, mv("p0", "office", 1), mv("p1", "office", 1), mv("p2", "office", 1), ROUND);
+    expect([quiet.wanted, quiet.bells.vault]).toEqual([0, 4]);
+    const loud = run(hot, mv("p0", "vault", 1), mv("p1", "office", 1), mv("p2", "office", 1), ROUND);
     expect(ofType(loud.log, "roomRaided")).toMatchObject([{ room: "vault", seized: 1, wanted: 1, closedThrough: 3 }]);
   });
 
-  it("the Office rings once per coin: 2 visitors grabbing 2 is 4 bulbs, a 3rd visitor raids it", () => {
-    const two = run(game(4), mv("p0", "office", 2), mv("p1", "office", 2), mv("p2", "lobby", 1), mv("p3", "lobby", 1), ROUND);
-    expect([ofType(two.log, "bellsRung")[0]?.bells.office, two.wanted]).toEqual([4, 0]);
-    const three = run(game(4), mv("p0", "office", 2), mv("p1", "office", 2), mv("p2", "office", 2), mv("p3", "lobby", 1), ROUND);
-    expect(ofType(three.log, "roomRaided")).toMatchObject([{ room: "office", seized: 6, wanted: 1 }]);
+  it("the Lobby rings too: five Lobby coins light its 5 bulbs, a 6th raids it", () => {
+    const five = run(real(6), ...["p0", "p1", "p2", "p3", "p4"].map((p) => mv(p, "lobby", 1)), mv("p5", "office", 1), ROUND);
+    expect([ofType(five.log, "bellsRung")[0]?.bells.lobby, five.wanted]).toEqual([5, 0]);
+    const six = run(real(6), ...["p0", "p1", "p2", "p3", "p4", "p5"].map((p) => mv(p, "lobby", 1)), ROUND);
+    expect(ofType(six.log, "roomRaided")).toMatchObject([{ room: "lobby", seized: 6, wanted: 1 }]);
   });
 
-  it("the Mole's ring is the 5th bulb on a bell at 4, even in a room nobody visits", () => {
-    const g = game(3, ["mole"]);
-    const s = run({ ...g, bells: { ...g.bells, office: 4 } }, mv("p0", "lobby", 1, 0, { ability: { kind: "ring", room: "office" } }), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
+  it("the Mole's ring is the 6th bulb on a bell at 5, even in a room nobody visits", () => {
+    const g = real(3, ["mole"]);
+    const s = run({ ...g, bells: { ...g.bells, office: 5 } }, mv("p0", "lobby", 1, 0, { ability: { kind: "ring", room: "office" } }), mv("p1", "vault", 1), mv("p2", "vault", 1), ROUND);
     expect(ofType(s.log, "roomRaided")).toMatchObject([{ room: "office", seized: 0, wanted: 1 }]);
     // The Mole's own Lobby grab stands: a raid seizes only the raided room's visitors.
     expect(ofType(s.log, "coinsGrabbed").find((e) => e.player === "p0")).toMatchObject({ room: "lobby", duffel: 1, seized: 0 });
@@ -200,7 +204,7 @@ describe("QA: the tape lasts exactly 2 rounds and the bell is off — design §5
 
   it("the Fixer's reopen brings it back at 0 the next round, whatever it read when raided", () => {
     let s = raidedInRound2();
-    expect(ofType(s.log, "bellsRung").at(-1)?.bells.vault).toBe(5);
+    expect(ofType(s.log, "bellsRung").at(-1)?.bells.vault).toBe(4);
     s = run(s, mv("p0", "lobby", 1), mv("p1", "lobby", 1, 0, { ability: { kind: "reopen", room: "vault" } }), mv("p2", "lobby", 1), ROUND);
     expect([s.taped, s.bells.vault]).toEqual([{}, 0]);
     expect([s.round, s.bells.vault]).toEqual([4, 0]);
@@ -284,11 +288,11 @@ describe("QA: the bust and the Rooftop escape — design §5.5, §8.3, §8.5", (
     expect(outcome(s)).toMatchObject({ reason: "bust" });
   });
 
-  // design §3.3 (owner, 7 Nov) replaces the provisional Rooftop fallback: the missed move sits the round out.
-  it("a missed move into a taped Lobby sits the round out, so it doesn't escape a bust", () => {
+  // design §3.3 (owner, 19 Nov): a missed move lies low on the Rooftop, so it escapes a bust.
+  it("a missed move lies low on the Rooftop, so it escapes a bust", () => {
     const g = game(3);
-    const s = run({ ...g, wanted: 2, taped: { lobby: 2 }, bells: { vault: 4, office: 0, security: 0, rooftop: 0 } }, mv("p0", "vault", 1), mv("p1", "office", 1), ROUND);
-    expect(outcome(s)).toMatchObject({ reason: "bust", escapees: [], winners: [] });
+    const s = run({ ...g, wanted: 2, bells: { ...g.bells, vault: 4 } }, mv("p0", "vault", 1), mv("p1", "office", 1), ROUND);
+    expect(outcome(s)).toMatchObject({ reason: "bust", escapees: ["p2"], winners: ["p2"] });
   });
 });
 
@@ -411,7 +415,8 @@ describe("QA: viewFor leaks for every new event — design §18", () => {
 
   it("during and after the game every player sees only public events and their own", () => {
     const s = script([1, 1]);
-    expect(outcome(s)).toMatchObject({ reason: "bust", escapees: [], winners: [] });
+    // p3 missed round 2's move, so it lay low on the Rooftop (design §3.3) and escapes.
+    expect(outcome(s)).toMatchObject({ reason: "bust", escapees: ["p3"], winners: ["p3"] });
     const types = new Set(s.log.map((e) => e.type));
     for (const t of ["bellsRung", "roomRaided", "bellsCooled", "roomReopened", "coinsGrabbed", "abilityResolved", "defaultMoveAssigned", "gameEnded"]) expect(types).toContain(t);
     // Mid-game (after round 1) the ledger is public only and the case file the player's own.
@@ -445,88 +450,47 @@ describe("QA: viewFor leaks for every new event — design §18", () => {
   });
 });
 
-describe("QA: a missed move into a taped-off Lobby sits the round out — design §3.3 (owner, 7 Nov), §5.5", () => {
-  /** The Lobby taped off through round 2 (its bell off); the rest dark, or as given. */
-  const lobbyTaped = (g: GameState, bells: Record<string, number> = {}): GameState => ({
-    ...g,
-    taped: { lobby: 2 },
-    bells: { ...Object.fromEntries(Object.entries(g.bells).filter(([r]) => r !== "lobby")), ...bells },
-  });
-
+describe("QA: a missed move lies low on the Rooftop — design §3.3 (owner, 19 Nov), §5.5, §5.6", () => {
   for (const n of [3, 12]) {
-    it(`at ${n} players, everyone missing: nobody plays, nothing is grabbed or rung, the bells still cool; no lock-in marks`, () => {
-      const before = lobbyTaped(game(n), { vault: 2 });
+    it(`at ${n} players, everyone missing: all on the Rooftop, nothing grabbed or rung, each cools the hottest bell; no lock-in marks`, () => {
+      const g = game(n);
+      const before = { ...g, bells: { ...g.bells, vault: 3 } };
       const s = run(before, ROUND);
       const tail = since(before, s);
-      expect(ofType(tail, "defaultMoveAssigned").map((e) => [e.player, e.move])).toEqual(before.playerOrder.map((id) => [id, null]));
-      for (const t of ["coinsGrabbed", "roomSighting", "roomWatched", "roomRaided", "moveLocked"] as const) expect(ofType(tail, t)).toEqual([]);
-      expect(ofType(tail, "bellsRung")[0]?.bells.vault).toBe(2);
-      expect(ofType(tail, "bellsCooled")[0]?.bells.vault).toBe(1);
+      expect(ofType(tail, "defaultMoveAssigned").map((e) => [e.player, e.move])).toEqual(before.playerOrder.map((id) => [id, { room: "rooftop", duffel: 0, pocket: 0 }]));
+      for (const t of ["roomRaided", "moveLocked"] as const) expect(ofType(tail, t)).toEqual([]);
+      expect(ofType(tail, "coinsGrabbed").every((e) => e.room === "rooftop" && e.duffel + e.pocket + e.seized === 0)).toBe(true);
+      expect(ofType(tail, "bellsRung")[0]?.bells.vault).toBe(3);
+      // −1 for every bell, then each Rooftop player cools the hottest: the Vault goes dark.
+      expect(ofType(tail, "bellsCooled")[0]?.bells.vault).toBe(0);
       expect([s.bank, s.reached, s.round]).toEqual([before.bank, 0, 2]);
       for (const p of Object.values(s.players)) expect([p.stash, p.consecutiveMissedMoves]).toEqual([0, 1]);
-      // Round 2: the Lobby is still taped, so they sit out again; round 3 it reopens and the default is the Lobby again.
-      const r2 = run(s, ROUND);
-      expect(ofType(since(s, r2), "defaultMoveAssigned").every((e) => e.move === null)).toBe(true);
-      const r3 = run(r2, ROUND);
-      expect(ofType(since(r2, r3), "defaultMoveAssigned").every((e) => e.move?.room === "lobby" && e.move.duffel === 1)).toBe(true);
     });
   }
 
-  it("at 12 players, a bust that round: the sitters-out are arrested, only the Rooftop escapes", () => {
-    const g = withStash(lobbyTaped({ ...game(12), wanted: 2 }, { vault: 4 }), { p5: 50, p1: 3 });
+  it("at 12 players, a bust that round: the missed moves escape with the Rooftop players", () => {
+    const g = withStash({ ...game(12), wanted: 2, bells: { ...game(12).bells, vault: 4 } }, { p5: 50, p1: 3 });
     const s = run(g, mv("p0", "vault", 1), mv("p1", "rooftop"), mv("p2", "office", 1));
     expect(viewFor(s, "p0").lockedIn).toEqual(["p0", "p1", "p2"]);
     const after = run(s, ROUND);
     expect(ofType(since(s, after), "defaultMoveAssigned")).toHaveLength(9);
-    expect(outcome(after)).toMatchObject({ reason: "bust", escapees: ["p1"], winners: ["p1"] });
+    const escapees = ["p1", ...Array.from({ length: 9 }, (_, i) => `p${i + 3}`)];
+    expect(outcome(after)).toMatchObject({ reason: "bust", escapees, winners: ["p5"] });
   });
 
-  it("at 3 players, a bust with everyone else sitting out: nobody escapes, nobody wins", () => {
-    const s = run(lobbyTaped({ ...game(3), wanted: 2 }, { vault: 4 }), mv("p0", "vault", 1), ROUND);
-    expect(outcome(s)).toMatchObject({ reason: "bust", escapees: [], winners: [] });
-  });
-
-  it("a short bank shares out only among the players who play", () => {
-    const s = run({ ...lobbyTaped(game(4)), bank: 3 }, mv("p0", "vault", 3), mv("p1", "vault", 3), ROUND);
-    const grabs = ofType(s.log, "coinsGrabbed");
-    expect(grabs.map((e) => e.player)).toEqual(["p0", "p1"]);
-    expect(grabs.reduce((n, e) => n + e.duffel + e.pocket + e.seized, 0)).toBe(3);
-    expect(s.bank).toBe(0);
-  });
-
-  it("viewFor: only the sitter-out learns it; the others' views are the same as if it had sat in Security", () => {
-    const g = lobbyTaped(game(4));
-    const sat = run(g, mv("p0", "office", 2), mv("p1", "office", 0, 2), mv("p2", "vault", 1), ROUND);
-    expect(viewFor(sat, "p3").caseFile.map((e) => e.event)).toContainEqual({ type: "defaultMoveAssigned", visibility: { kind: "private", player: "p3" }, player: "p3", round: 1, move: null });
-    expect(viewFor(sat, "p3").me.move).toBeNull();
+  it("viewFor: only the missed player learns it was placed; the others see an ordinary Rooftop player", () => {
+    const g = game(4);
+    const missed = run(g, mv("p0", "office", 2), mv("p1", "office", 0, 2), mv("p2", "vault", 1), ROUND);
+    expect(viewFor(missed, "p3").caseFile.map((e) => e.event)).toContainEqual({ type: "defaultMoveAssigned", visibility: { kind: "private", player: "p3" }, player: "p3", round: 1, move: { room: "rooftop", duffel: 0, pocket: 0 } });
     for (const id of ["p0", "p1", "p2"]) {
-      const v = viewFor(sat, id);
+      const v = viewFor(missed, id);
       expect(v.caseFile.some((e) => e.event.type === "defaultMoveAssigned")).toBe(false);
       for (const e of v.ledger) expect(e.event.visibility.kind).toBe("public");
-      expect(JSON.stringify(v.caseFile)).not.toContain('"p3"');
     }
-    // Nothing public tells a sit-out from a silent Security watcher (bar the lock-in mark, which is public by design),
-    // when both post the same alibi in the window (design §10: one who posts none is shown in their real room).
-    const alibied = (...moves: Command[]): GameState => {
-      const resolved = handleCommand(run(g, ...moves), ROUND(g));
-      if (!resolved.ok) throw new Error(resolved.reason);
-      const posted = handleCommand(resolved.state, { type: "postAlibi", player: "p3", round: 1, room: "security" });
-      if (!posted.ok) throw new Error(posted.reason);
-      const closed = closeResultWindow(posted.state);
-      if (!closed.ok) throw new Error(closed.reason);
-      return closed.state;
-    };
-    const moves = [mv("p0", "office", 2), mv("p1", "office", 0, 2), mv("p2", "vault", 1)];
+    // Nothing public tells a missed move from a chosen Rooftop move (bar the lock-in mark, public by design).
     const pub = (s: GameState) => viewFor(s, "p0").ledger.map((e) => e.event).filter((e) => e.type !== "moveLocked");
-    expect(pub(alibied(...moves))).toEqual(pub(alibied(...moves, mv("p3", "security", 0, 0, { watch: "rooftop" }))));
-  });
-
-  it("replays deterministically, and the reveal still builds", () => {
-    const play = () => run(lobbyTaped({ ...game(4), wanted: 2 }, { vault: 4 }), mv("p0", "vault", 1), mv("p1", "rooftop"), ROUND);
-    const s = play();
-    expect(play().log).toEqual(s.log);
-    expect(outcome(s)).toMatchObject({ escapees: ["p1"] });
-    for (const id of s.playerOrder) expect(viewFor(s, id).reveal).not.toBeNull();
+    const moves = [mv("p0", "office", 2), mv("p1", "office", 0, 2), mv("p2", "vault", 1)];
+    expect(pub(run(g, ...moves, ROUND))).toEqual(pub(run(g, ...moves, mv("p3", "rooftop"), ROUND)));
   });
 });
 

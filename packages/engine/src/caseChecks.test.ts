@@ -144,10 +144,10 @@ describe("Too quiet — design §15.4", () => {
     expect(bellChecks(round({ rooms: vault({ rings: 1, raided: true, watched: true, seen }) }), ctx(), name)).toEqual([]);
   });
 
-  it("allows a grab cut to 0 when the bank ran dry (design §3.2), and a silent Lobby", () => {
+  it("allows a grab cut to 0 when the bank ran dry (design §3.2); a Lobby that rang 0 with someone in it is too quiet now it rings (owner, 19 Nov)", () => {
     const seen = new Map<string, "room" | "feed">([["p5", "room"]]);
     expect(bellChecks(round({ rooms: vault({ rings: 0, watched: true, seen }), bankEmptied: true }), ctx(), name)).toEqual([]);
-    expect(bellChecks(round({ rooms: new Map([["lobby", room({ rings: 0, watched: true, seen })]]) }), ctx(), name)).toEqual([]);
+    expect(bellChecks(round({ rooms: new Map([["lobby", room({ rings: 0, watched: true, seen })]]) }), ctx(), name)).toHaveLength(1);
   });
 
   it("still runs in a blacked-out room on what its alibis say (its bell rings)", () => {

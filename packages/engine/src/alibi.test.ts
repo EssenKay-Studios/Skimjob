@@ -60,8 +60,8 @@ describe("the alibi window — design §4.1, §10", () => {
   });
 
   it("after the window, the meeting the round called is awaited (design §4.2 step 9)", () => {
-    // A bank of 9: round 1's three missed moves take a third (design §9.1).
-    const s = run(createGame({ ...cfg, contentOverrides: { bank: { coinsPerPlayer: 3 } } }), roundDeadline(1));
+    // A bank of 9: round 1's three Lobby coins take a third (design §9.1).
+    const s = run(createGame({ ...cfg, contentOverrides: { bank: { coinsPerPlayer: 3 } } }), move("p0", "lobby"), move("p1", "lobby"), move("p2", "lobby"), roundDeadline(1));
     expect(s.phase).toEqual({ kind: "alibi", round: 1 });
     expect(run(s, alibiDeadline(1)).phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
   });
@@ -76,8 +76,8 @@ describe("the alibi window — design §4.1, §10", () => {
   });
 
   it("no window after a round that ends the game (design §6.2)", () => {
-    // A bust in round 1 (design §5.5): a one-bulb bell, one star, and a Vault grab.
-    const s = run(createGame({ ...cfg, contentOverrides: { alarm: { bulbs: 1, bustStars: 1 } } }), move("p0", "vault"), roundDeadline(1));
+    // A bust in round 1 (design §5.5): a one-bulb bell, one star, and a 2-coin Vault grab rings past it.
+    const s = run(createGame({ ...cfg, contentOverrides: { alarm: { bulbs: 1, bustStars: 1 } } }), move("p0", "vault", 2), roundDeadline(1));
     expect(s.phase.kind).toBe("ended");
     expect(reason(s, alibi("p0", "lobby"))).toMatch(/over/);
     expect(replay(s.config, s.log)).toEqual(s);
@@ -99,8 +99,8 @@ describe("alibis — design §10", () => {
   });
 
   it("an alibi can be a lie: any room in play is accepted, wherever the player really was", () => {
-    // Everyone defaulted to the Lobby in round 1.
-    expect(afterRound1.log.filter((e) => e.type === "defaultMoveAssigned").every((e) => e.type === "defaultMoveAssigned" && e.move?.room === "lobby")).toBe(true);
+    // Everyone missed round 1, so lay low on the Rooftop (design §3.3).
+    expect(afterRound1.log.filter((e) => e.type === "defaultMoveAssigned").every((e) => e.type === "defaultMoveAssigned" && e.move?.room === "rooftop")).toBe(true);
     expect(ok(afterRound1, alibi("p1", "vault")).events[0]).toMatchObject({ statement: { room: "vault" } });
   });
 
@@ -141,7 +141,7 @@ describe("alibis — design §10", () => {
 });
 
 describe("no answer is a fact: the window's close — design §10", () => {
-  // Round 1: p0 in the Vault, p1 in the Office, p2 misses (the Lobby, design §3.3).
+  // Round 1: p0 in the Vault, p1 in the Office, p2 misses (the Rooftop, design §3.3).
   const window1 = run(createGame(cfg), move("p0", "vault"), move("p1", "office"), roundDeadline(1));
 
   it("one public event at the close names everyone without an alibi in the room they were really in, in seat order", () => {
@@ -153,23 +153,23 @@ describe("no answer is a fact: the window's close — design §10", () => {
       round: 1,
       noAlibi: [
         { player: "p0", room: "vault" },
-        { player: "p2", room: "lobby" },
+        { player: "p2", room: "rooftop" },
       ],
     });
     for (const viewer of ["p0", "p1", "p2"]) expect(canSee(events[0]!.visibility, viewer, false)).toBe(true);
   });
 
   it("a raided room's visitors are shown there too; everyone posted: an empty list", () => {
-    const raided = run(createGame({ ...cfg, contentOverrides: { alarm: { bulbs: 1 } } }), move("p0", "vault"), roundDeadline(1));
+    const raided = run(createGame({ ...cfg, contentOverrides: { alarm: { bulbs: 1 } } }), move("p0", "vault", 2), roundDeadline(1));
     expect(raided.log.some((e) => e.type === "roomRaided")).toBe(true);
-    expect(ok(raided, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [{ player: "p0", room: "vault" }, { player: "p1", room: "lobby" }, { player: "p2", room: "lobby" }] });
+    expect(ok(raided, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [{ player: "p0", room: "vault" }, { player: "p1", room: "rooftop" }, { player: "p2", room: "rooftop" }] });
     const all = run(window1, alibi("p0", "lobby"), alibi("p1", "lobby"), alibi("p2", "lobby"));
     expect(ok(all, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [] });
   });
 
-  it("a player who sat the round out (taped-off Lobby, design §3.3) was in no room, so has no fact", () => {
-    // Taped-off Lobby: set the tape straight into the state for this one check.
-    const planning = { ...createGame(cfg), taped: { lobby: 1 } } as GameState;
+  it("a player who sat the round out (the missed-move room taped off, design §3.3) was in no room, so has no fact", () => {
+    // A taped-off Rooftop can't happen in play; set the tape straight into the state for this one check.
+    const planning = { ...createGame(cfg), taped: { rooftop: 1 } } as GameState;
     const s = run(planning, move("p0", "vault"), move("p1", "office"), roundDeadline(1));
     expect(ok(s, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [{ player: "p0", room: "vault" }, { player: "p1", room: "office" }] });
   });
@@ -228,7 +228,7 @@ describe("trust marks — design §10", () => {
     // The game ends (a bust): the reveal opens private events, never secret ones.
     s = run(s, resultDeadline(1));
     s = { ...s, config: { ...s.config, contentOverrides: { alarm: { bulbs: 1, bustStars: 1 } } } };
-    s = run(s, move("p1", "vault"), roundDeadline(2));
+    s = run(s, move("p1", "vault", 2), roundDeadline(2));
     expect(s.phase.kind).toBe("ended");
     expect(seen("p1", s)).toEqual([]);
     expect(seen("p0", s).every((p) => p === "p0")).toBe(true);
