@@ -2,7 +2,10 @@ import { mkdirSync } from "node:fs";
 import { LESSONS } from "@skimjob/content";
 import { expect, test, type Page } from "@playwright/test";
 import { pickRoom } from "./move";
-import { openPanel, startGame, settle } from "./setupGame";
+import { openPanel, startGame, settle, skipRoleIntro } from "./setupGame";
+
+// The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
+test.beforeEach(({ page }) => skipRoleIntro(page));
 
 // QA for S4.6 (design §15.6, §20.6): the teaching pop-ups in a real bot game, at every launch width.
 // A dismissed lesson never comes back (not even after a reload), with its text from content, 44 px buttons,

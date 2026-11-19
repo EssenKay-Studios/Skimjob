@@ -511,6 +511,7 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 
 - **One look everywhere:** the hand-drawn notebook style of `docs/ui-style.md`, from the shared kit and `theme.css` tokens only.
 - **One screen, no long scroll:** the bank board in the middle (coins, bells, tape, Wanted, the bank pile), a "This round" panel (your move and its preview, the event card), and the ledger, chat and rules in tabs or drawers; bottom sheets on phones, three columns on laptops. Checked at 360, 390, 768, 1024 and 1280 px.
+- **Your role card at the start** *(owner, 19 Nov)*: when a game opens, your role card (the one in the Crew panel) opens by itself, before the guide's steps and any teaching pop-up, once per game on that device. Like the teaching pop-ups it follows the Tips switch. Closed, it stays one tap away in the Crew panel.
 - **The top bar's bags** *(owner, 19 Nov)*: **Pocket** (private: the coins you skimmed and still hold, your stash above the share, never below 0), **Share** (public) and **Bank** (coins left). Your full stash (share + pocket) is on your role card.
 - **The event in the top bar:** in a round with an event card (§13), a strip along the bottom of the top bar, under every stat, reads "Event: {name}" (a Lockdown adds its closed room); a tap opens the event's line (§20.4) in the shared `InfoTip` pop-up. In a round without one, there is no strip.
 - **The move as a picture:** pick your room by tapping it on the bank (there are no room buttons), tap coins, drag each into the duffel or the pocket; the bell previews the rings.

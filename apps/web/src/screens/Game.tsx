@@ -55,7 +55,7 @@ import { shareableEntries } from "../game/chat";
 import { openMeetingOf, slotText } from "../game/meeting";
 import { nextStep, type NextStep } from "../game/nextStep";
 import { CountdownBar } from "../components/Countdown";
-import { DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard, type VoteDialog } from "./Meetings";
+import { ClaimRole, DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard, type VoteDialog } from "./Meetings";
 import { useCountdown, useCountdownBar, useGame, useNow, type ClientCommand, type Connection, type GameChannel, type Reply } from "../game/useGame";
 import { api, ApiError, sentence, UNREACHABLE, type LobbyView } from "../api";
 import { navigate } from "../router";
@@ -65,6 +65,8 @@ import { GameHost, HostMenu } from "./GameHost";
 import { GameMenu } from "../components/GameMenu";
 import { GuidePopup, TeachingPopups } from "../components/TeachingPopup";
 import { useGuide } from "../game/useGuide";
+import { type RoleIntro, useRoleIntro } from "../game/useRoleIntro";
+import { RoleCardDialog } from "../components/RoleCard";
 import { useTips, type TipsState } from "../game/useTips";
 import { TopBar } from "./TopBar";
 import "./game.css";
@@ -103,7 +105,9 @@ export function Game({ id }: { id: string }) {
   const tips = useTips();
   // Another sheet owns the screen: a meeting's result card or the alibi pop-up (one sheet at a time, §20.6).
   const sheetOpen = channel.view !== null && (resultCardOf(channel.view, cardDismissed) !== null || alibiDue(channel.view) !== null);
-  const guide = useGuide(id, channel.view, sheetOpen);
+  // Your role card opens first at the start of a game (owner, 19 Nov), then the guide's steps and the teaching pop-ups.
+  const roleIntro = useRoleIntro(id, channel.view, tips.me, sheetOpen);
+  const guide = useGuide(id, channel.view, sheetOpen || roleIntro.open);
   const send = async (cmd: ClientCommand, done?: string): Promise<Reply> => {
     const r = await channel.send(cmd);
     if (!r.ok) toast(sentence(r.reason), "bad");
@@ -157,7 +161,7 @@ export function Game({ id }: { id: string }) {
       ) : (
         <>
         <GuidePopup step={guide.step} place={guide.place} onGotIt={guide.gotIt} />
-        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
+        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || roleIntro.open || guide.step !== null} onTipsOff={() => tips.change(false)} />}
         <Board
           view={view}
           timers={channel.timers}
@@ -170,6 +174,7 @@ export function Game({ id }: { id: string }) {
           host={access.kind === "ok" ? access.game : null}
           cardDismissed={cardDismissed}
           onCardDismiss={setCardDismissed}
+          roleIntro={roleIntro}
         />
         </>
       )}
@@ -206,7 +211,7 @@ interface Pick {
 
 const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null, powerRooms: [], powerPlayer: null };
 
-function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNotices, host, cardDismissed, onCardDismiss }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null; cardDismissed: string | null; onCardDismiss: (meetingId: string) => void }) {
+function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNotices, host, cardDismissed, onCardDismiss, roleIntro }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null; cardDismissed: string | null; onCardDismiss: (meetingId: string) => void; roleIntro: RoleIntro }) {
   const outcome = outcomeOf(view);
   const planning = view.phase.kind === "planning" ? view.phase.round : null;
   const [picked, setPicked] = useState<{ round: number; room: RoomId } | null>(null);
@@ -242,6 +247,10 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   useEffect(() => {
     if (toMove) document.getElementById("move-h")?.scrollIntoView({ block: "center" });
   }, [toMove]);
+  const toMovePanel = () => {
+    setOpen("round");
+    setToMove((n) => n + 1);
+  };
   const panels: readonly ShellPanel[] = [
     {
       id: "round",
@@ -284,14 +293,7 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       node: (
         <div className="crew-panel">
           <Seats view={view} presence={channel.presence} offset={offset} />
-          <RoleCard
-            view={view}
-            send={send}
-            toMove={() => {
-              setOpen("round");
-              setToMove((n) => n + 1);
-            }}
-          />
+          <RoleCard view={view} send={send} toMove={toMovePanel} />
         </div>
       ),
     },
@@ -326,6 +328,8 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       {/* design §9.6: the meeting's result card is a dialog of its own, so it shows whichever panel is open. */}
       <ResultDialog view={view} pins={pins} dismissed={cardDismissed} onDismiss={onCardDismiss} />
       <RulebookSheet open={rules} onClose={() => setRules(false)} view={view} />
+      {/* Owner, 19 Nov: your role card opens by itself at the start of the game. */}
+      <RoleCardDialog view={view} open={roleIntro.open} onClose={roleIntro.close} toMove={toMovePanel} send={send} claim={<ClaimRole view={view} send={send} />} />
     </MoreInGame.Provider>
   );
 }

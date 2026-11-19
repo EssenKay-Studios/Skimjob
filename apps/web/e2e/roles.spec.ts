@@ -204,3 +204,22 @@ test("lobby: the role list persists, and there is no deck, deal or role picker (
   await expect(group("Session length").getByRole("button", { name: "15 min" })).toHaveAttribute("aria-pressed", "true");
   await expect(group("Role list").getByRole("button", { name: "Possible" })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("your role card opens by itself at the start of a game, once (owner, 19 Nov; design §15.6) @roles", async ({ page }) => {
+  test.setTimeout(60_000);
+  const game = await startGame(page.request, { bots: 2, tips: true });
+  await page.goto(`/game/${game.id}`);
+  const card = page.getByRole("dialog").filter({ has: page.locator("#role-card-h") });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText("Your role · secret")).toBeVisible();
+  const role = (await card.locator("#role-card-h").textContent())!.trim();
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeHidden();
+  // The same role is in the Crew panel; a reload doesn't open the card again.
+  await openPanel(page, "Crew");
+  await expect(page.locator(".crew-panel .role-card__name")).toContainText(role);
+  await page.reload();
+  await page.locator(".bank-room").first().waitFor();
+  await page.waitForTimeout(1000); // sleep: give a wrongly due card the time to open
+  await expect(card).toHaveCount(0);
+});

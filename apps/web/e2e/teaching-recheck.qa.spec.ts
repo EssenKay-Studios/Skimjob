@@ -1,6 +1,9 @@
 import { LESSONS } from "@skimjob/content";
 import { expect, test, type Page } from "@playwright/test";
-import { startGame, settle } from "./setupGame";
+import { startGame, settle, skipRoleIntro } from "./setupGame";
+
+// The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
+test.beforeEach(({ page }) => skipRoleIntro(page));
 
 // QA re-check for S4.6 (design §20.6 "one at a time", "Several at once queue"), the two QA #217 findings:
 // 1. never a pop-up and a vote window open together, and a pop-up on screen always has focus on Got it;

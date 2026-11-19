@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { settle, startGame } from "./setupGame";
+import { settle, startGame, skipRoleIntro } from "./setupGame";
+
+// The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
+test.beforeEach(({ page }) => skipRoleIntro(page));
 
 // QA for #233, design §15.6: the game menu's Rulebook entry, by keyboard and at every launch width.
 

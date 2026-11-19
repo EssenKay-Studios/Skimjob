@@ -2,7 +2,10 @@ import { LESSONS } from "@skimjob/content";
 import { expect, test, type Page } from "@playwright/test";
 import { showsAfterCards } from "./meetingCards";
 import { grabAll, pickRoom } from "./move";
-import { openPanel, startGame, settle } from "./setupGame";
+import { openPanel, startGame, settle, skipRoleIntro } from "./setupGame";
+
+// The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
+test.beforeEach(({ page }) => skipRoleIntro(page));
 
 // S4.6, design §15.6, §20.6: the teaching pop-ups and the game menu's Tips
 // setting. The pop-ups on /dev/gallery (which lessons are due is unit-tested in
@@ -155,6 +158,7 @@ test("an account's Got it is saved on the account and holds on another device @t
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("skimjob.lessons.")))).toEqual([]);
   // Device B: the same sign-in in a fresh browser with nothing stored on it.
   const deviceB = await browser.newContext({ storageState: { cookies: await page.context().cookies(), origins: [] } });
+  await skipRoleIntro(deviceB);
   const other = await deviceB.newPage();
   await asAccount(other);
   await other.goto(page.url());
