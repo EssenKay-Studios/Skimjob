@@ -272,7 +272,6 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
           {liarCard}
           {players}
           {playerPanel}
-          {grid}
         </div>
         <div className="cb__col">
           {pins.error && (
@@ -284,6 +283,7 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
           {picker}
           {round !== null && card?.(round)}
           {data.coins.length > 0 && <CoinsByRound coins={data.coins} bank={data.bank} honesty={honesty} latest={round ?? data.played} />}
+          {grid}
           {leadList}
         </div>
       </div>

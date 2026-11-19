@@ -56,6 +56,14 @@ describe("Who says where and Coins by round (design §15.4)", () => {
     expect(out).toContain("2 · 2 duffel");
   });
 
+  it("puts Who says where right after Coins by round, not at the top (owner, 19 Nov)", () => {
+    const out = html();
+    const at = (label: string) => out.indexOf(`aria-label="${label}"`);
+    expect(at("Coins by round")).toBeGreaterThan(-1);
+    expect(at("Who says where")).toBeGreaterThan(at("Coins by round"));
+    expect(at("Who says where")).toBeLessThan(at("Leads"));
+  });
+
   it("draws Coins by round with the numbers in their segments, the honesty so far and the bank", () => {
     const out = html();
     expect(out).toContain('aria-label="Round 4: 11 taken, 8 reached the duffel, 3 missing"');
