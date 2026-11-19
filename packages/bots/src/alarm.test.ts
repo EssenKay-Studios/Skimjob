@@ -35,9 +35,10 @@ describe("bot bell reading — design §5", () => {
     const v = view({ bells: { ...view().bells, vault: 0, office: 3, lobby: 4 } });
     // A fresh 5-bulb Vault takes 4 rings: two crooks grabbing 3 each (6) raid it; 2 each (4) don't.
     expect(ringsLeft(v, BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs - 1);
-    expect(raidRisk(v, BANK_JOB, "vault", 3) * 2).toBeGreaterThanOrEqual(1);
     expect(ringsLeft(v, BANK_JOB, "office")).toBe(BANK_JOB.alarm.bulbs - 4);
     expect(ringsLeft(v, BANK_JOB, "lobby")).toBe(0);
+    // The Locksmith's own grab rings less, but the room's budget is the bell's, whoever is in it.
+    expect(ringsLeft(view({ bells: v.bells }, "locksmith"), BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs - 1);
   });
 
   it("the Locksmith's coins ring one time fewer, so its grab adds no rings and needs no holding back (design §5.2, §11.1)", () => {

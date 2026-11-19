@@ -98,10 +98,15 @@ const MECHANICAL_ONLY = new Set(["markAlibi", "buyPerk"]);
 /** The options an LLM bot decides between. */
 const llmChoices = (state: GameState, player: PlayerId) => choicesFor(state, player).filter((c) => !MECHANICAL_ONLY.has(c.type));
 const words = (text: string) => ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
-/** Whether a chat line names a room, or the bot by its name or seat (its player id): only such a line makes a holding bot decide again (#385). */
+/** A count in a chat line, as a word of its own: a grab ("only 2 each", "take two"); a seat id like "p2" is not one. */
+const COUNT = /(?:^|[^a-z0-9])(?:\d+|two|three|four|five|six|seven|eight|nine|ten)(?=$|[^a-z0-9])/i;
+/**
+ * Whether a chat line names a room, a count (owner, 19 Nov: "only 2 each" is a split to weigh), or the
+ * bot by its name or seat (its player id): only such a line makes a holding bot decide again (#385).
+ */
 const namesRoomOrBot = (text: string, bot: { id: string; name: string }): boolean => {
   const said = words(text);
-  return [...Object.values(BANK_JOB.rooms).map((r) => r.name), bot.name, bot.id].some((n) => said.includes(words(n)));
+  return COUNT.test(text) || [...Object.values(BANK_JOB.rooms).map((r) => r.name), bot.name, bot.id].some((n) => said.includes(words(n)));
 };
 /** Bot refusals kept for inspection (tests, logs). */
 const MAX_REFUSALS_KEPT = 100;

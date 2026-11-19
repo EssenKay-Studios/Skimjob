@@ -275,6 +275,22 @@ describe("LLM bots (design §19.3, #348)", () => {
     await app.live.abort(id);
   });
 
+  it("a line with a count (\"only 2 each\") makes every holding bot decide again (owner, 19 Nov; design §19.3)", async () => {
+    let n = 0;
+    answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : { ...fakeReply(""), json: { plan: "p", goal: { crew: 1, few: 0, alone: 0 }, notes: `n${++n}`, command: "" } });
+    const { id, host, bots } = await startGame(true);
+    fake.calls.length = 0;
+    await say(id, host, "ok guys");
+    expect(fake.calls).toEqual([]);
+    await say(id, host, "only 2 each");
+    expect(fake.calls.map(seatOf).sort()).toEqual([...bots].sort());
+    for (const r of fake.calls) expect(userText(r)).toContain("only 2 each");
+    fake.calls.length = 0;
+    await say(id, host, "take two, not three");
+    expect(fake.calls.map(seatOf).sort()).toEqual([...bots].sort());
+    await app.live.abort(id);
+  });
+
   it("a decision whose view, options, notes and chat are the same as the bot's last one makes no call (#385)", async () => {
     // The model keeps its notes as they are.
     answer = (r) => (userText(r).includes("last call") ? pick(LOBBY) : pick(""));
