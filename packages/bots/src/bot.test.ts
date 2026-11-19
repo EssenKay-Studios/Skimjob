@@ -191,13 +191,56 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     s = closeResult(s); // round 3 is being planned
     const greedyCrewMinded = exact(PERSONALITIES.greedy, { pocketChance: 1, teamSpirit: 1, watch: 0, caution: 0 });
     for (let i = 0; i < 20; i++) expect(chooseMove(viewFor(s, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket).toBe(0);
-    // Everything handed in so far (16 of 16): there is room for a pocketed coin.
-    let honest = game(4);
+    // One coin missing of 16: there is room for a pocketed coin.
+    let roomy = game(4);
     const all = { room: "lobby" };
-    for (let r = 1; r <= 2; r++) honest = round(honest, { ana: all, ben: all, carl: all, dee: all });
-    honest = closeResult(honest);
-    const pockets = Array.from({ length: 20 }, (_, i) => chooseMove(viewFor(honest, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket);
+    roomy = round(roomy, { ana: all, ben: { room: "lobby", pocket: 1 }, carl: all, dee: all });
+    roomy = closeResult(round(roomy, { ana: all, ben: all, carl: all, dee: all }));
+    const pockets = Array.from({ length: 20 }, (_, i) => chooseMove(viewFor(roomy, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket);
     expect(pockets.some((p) => p > 0)).toBe(true);
+  });
+
+  it("while nothing is missing the whole crew is on course to win together, and the team-minded don't break it — design §8.2", () => {
+    let s = game(4);
+    const all = { room: "lobby" };
+    for (let r = 1; r <= 2; r++) s = round(s, { ana: all, ben: all, carl: all, dee: all });
+    s = closeResult(s);
+    const keen = { pocketChance: 1, watch: 0, caution: 0 };
+    for (const m of grabs(s, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 1 }))) expect(m.pocket).toBe(0);
+    expect(grabs(s, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 0 })).every((m) => m.pocket > 0)).toBe(true);
+    // Once it holds more than the share itself, the joint win is gone and it plays its own game.
+    const view = viewFor(s, "ana");
+    const ahead = { ...view, me: { ...view.me, stash: view.share + 1 } };
+    expect(Array.from({ length: 20 }, (_, i) => chooseMove(ahead, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 1 }), seeded(`a${i}`))).some((m) => m.pocket > 0)).toBe(true);
+  });
+
+  it("in the last round no meeting follows, so the greedy skim more; the team-minded still keep the two-thirds line — design §6.2, §7.5, §8.1", () => {
+    let s = game(4);
+    const half = { room: "lobby", pocket: 1 };
+    for (let r = 1; r <= 2; r++) s = round(s, { ana: half, ben: half, carl: half, dee: half });
+    const view = viewFor(closeResult(s), "ana");
+    const cap = jobFor(s.config).roundCap;
+    // The round cap, or a bank no bigger than what left it last round.
+    const lasts = [{ ...view, round: cap }, { ...view, bank: 8 }];
+    const shy = exact(PERSONALITIES.greedy, { pocketChance: 0, greed: 1, teamSpirit: 0, watch: 0, caution: 0 });
+    const pockets = (v: typeof view, p: Personality) => Array.from({ length: 20 }, (_, i) => chooseMove(v, p, seeded(`l${i}`)).pocket);
+    expect(pockets(view, shy).every((n) => n === 0)).toBe(true);
+    for (const last of lasts) expect(pockets(last, shy).every((n) => n > 0)).toBe(true);
+    // A bot with no greed skims no more than before.
+    for (const last of lasts) expect(pockets(last, { ...shy, greed: 0 }).every((n) => n === 0)).toBe(true);
+    // Honesty is ½, under the line: a heist sunk by theft is won by nobody, so the team-minded pocket nothing even now.
+    for (const last of lasts) expect(pockets(last, { ...shy, teamSpirit: 1 }).every((n) => n === 0)).toBe(true);
+  });
+
+  it("one raid from a bust, a bot that rates itself ahead lies low on the Rooftop more readily — design §5.5, §8.3", () => {
+    const view = viewFor({ ...game(4), wanted: 2 } satisfies GameState, "ana");
+    const bold = exact(PERSONALITIES.greedy, { watch: 0 });
+    const onRoof = (v: typeof view) => Array.from({ length: 200 }, (_, i) => chooseMove(v, bold, seeded(`u${i}`)).room).filter((r) => r === "rooftop").length;
+    // A stash above the share with nothing missing elsewhere: nobody can hold more.
+    const ahead = onRoof({ ...view, me: { ...view.me, stash: view.share + 5 } });
+    expect(ahead).toBeGreaterThan(onRoof(view) * 2);
+    // Further from the bust line, being ahead changes nothing.
+    expect(onRoof({ ...view, wanted: 1, me: { ...view.me, stash: view.share + 5 } })).toBe(onRoof({ ...view, wanted: 1 }));
   });
 });
 

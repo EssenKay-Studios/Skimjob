@@ -25,7 +25,7 @@ import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
 import { bustDanger, jobInRound, jobThisRound, openRooms, quietGrab, raidRisk, raids } from "./alarm";
-import { leaning } from "./forecast";
+import { crewWinOn, lastRound, leaning, ratesSelfTop } from "./forecast";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
 /**
@@ -235,9 +235,12 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   const fallback = open.includes(job.defaultRoom) ? job.defaultRoom : (open.find((r) => roomDef(job, r).lieLow) ?? (open[0] as RoomId));
   // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
   if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => grabIn(view, job, b) - grabIn(view, job, a))[0] ?? fallback;
-  // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait.
+  // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait. One raid from
+  // a bust, a bot that rates itself ahead goes up more readily: an escapee keeps its stash, and the biggest wins (§8.3).
   const roof = open.find((r) => roomDef(job, r).lieLow);
-  if (roof && random() < p.caution * bustDanger(view, base) ** 2) return roof;
+  const danger = bustDanger(view, base);
+  const wary = danger >= 1 && ratesSelfTop(view) ? (1 + p.caution) / 2 : p.caution;
+  if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
   if (watcher && random() < p.watch) return watcher;
   // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
@@ -251,20 +254,25 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   return weighted(options, random) ?? fallback;
 }
 
-/** How many of the grabbed `coins` to pocket. design §3.2; team-minded bots keep honesty above the line (§7.5, §8.1) */
+/**
+ * How many of the grabbed `coins` to pocket. design §3.2
+ * - The team-minded keep the crew's joint win while nothing is missing (§8.2), and honesty above the line (§7.5, §8.1):
+ *   a heist sunk by theft is won by nobody.
+ * - In the last round no meeting follows (§6.2), so a skim risks no shakedown: the greedier the bot, the likelier it skims.
+ */
 function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number): number {
   if (coins === 0) return 0;
   if (random() < p.noise) return Math.floor(random() * (coins + 1));
   // design §19.3: the Mole or Fixer leaning toward theft skims all it can.
   if (leaning(view) !== null) return coins;
-  if (random() >= p.pocketChance) return 0;
-  let pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
-  if (random() < p.teamSpirit) {
-    // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.
-    const keep = jobOf(view).honestyLine * HONESTY_MARGIN * (view.honesty.taken + coins);
-    pocket = Math.min(pocket, Math.max(0, Math.floor(view.honesty.reached + coins - keep)));
-  }
-  return pocket;
+  const team = random() < p.teamSpirit;
+  if (team && crewWinOn(view)) return 0;
+  if (random() >= (lastRound(view) ? p.pocketChance + (1 - p.pocketChance) * p.greed : p.pocketChance)) return 0;
+  const pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
+  if (!team) return pocket;
+  // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.
+  const keep = jobOf(view).honestyLine * HONESTY_MARGIN * (view.honesty.taken + coins);
+  return Math.min(pocket, Math.max(0, Math.floor(view.honesty.reached + coins - keep)));
 }
 
 // ---------------------------------------------------------------- alibis (§10)

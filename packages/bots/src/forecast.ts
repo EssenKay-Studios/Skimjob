@@ -37,16 +37,32 @@ export function forecast(view: PlayerView): Forecast {
 }
 
 /**
- * Whether the bot rates itself top: what it holds above the share (design §7.6) against the others'
- * share of the coins that went missing (public, §7.4) that it didn't pocket itself.
+ * Whether the bot rates itself ahead in the stash race (design §8: the biggest stash wins): what it holds above
+ * the share (§7.6) against the others' share of the coins that went missing (public, §7.4) that it didn't pocket itself.
  */
-function ratesSelfTop(view: PlayerView): boolean {
+export function ratesSelfTop(view: PlayerView): boolean {
   const mine = view.me.stash - view.share;
   if (mine <= 0) return false;
   const missing = ofType(view.ledger, "roundResolved").reduce((sum, e) => sum + e.missing, 0);
   const pocketed = ofType(view.caseFile, "coinsGrabbed").reduce((sum, e) => sum + e.pocket, 0);
   const others = Math.max(1, view.players.length);
   return mine >= (TOP_FACTOR * Math.max(0, missing - pocketed)) / others;
+}
+
+/**
+ * Whether the crew is on course to win together (design §8.2: every stash equal): every coin taken has reached
+ * the duffel (§7.5) and the bot's own stash is the share, nothing pocketed and nothing spent on a perk.
+ */
+export const crewWinOn = (view: PlayerView): boolean => view.honesty.reached === view.honesty.taken && view.me.stash === view.share;
+
+/**
+ * Whether this is the last round as far as the bot can tell: the round cap (design §6.2), or a bank no bigger
+ * than what left it last round (§6.1). No meeting follows the last round, so nothing pocketed in it can be shaken down.
+ */
+export function lastRound(view: PlayerView): boolean {
+  const banks = ofType(view.ledger, "roundResolved").map((e) => e.bank);
+  const before = banks.at(-2) ?? ofType(view.ledger, "bankFilled")[0]?.coins;
+  return view.round >= jobOf(view).roundCap || (banks.length > 0 && before !== undefined && view.bank <= before - view.bank);
 }
 
 /** The failure this bot leans toward now (the Mole and the Fixer: theft), or null: it plays for success. design §8.4, §19.3 */
