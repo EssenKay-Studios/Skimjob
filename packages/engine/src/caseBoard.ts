@@ -394,7 +394,7 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
         if (e.type === "voteCast") names.push(e.player);
         if (e.type === "meetingClosed") {
           const r = e.result;
-          d.summary = [r.kind === "shakedown" ? `${who(r.target)} voted out` : r.kind === "skipped" ? "skipped" : r.kind === "noMajority" ? "no majority" : "too few votes"];
+          d.summary = [r.kind === "shakedown" ? `${who(r.target)} voted out` : r.kind === "skipped" ? "skipped" : "a tie"];
           if (r.kind === "shakedown") names.push(r.target);
         }
         if (e.type === "shakedownResolved") d.summary = [`${who(e.target)} shaken down · ${e.clean ? "clean" : `${e.taken} back`}`];

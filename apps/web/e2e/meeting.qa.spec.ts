@@ -108,10 +108,10 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     await expect(host.getByRole("button", { name: "Vote now" })).toHaveCount(0);
 
     // Result: 2 for Guest 2, 1 sealed skip → passes; Guest 2 is clean (only the share): nothing is taken (design §9.6).
-    const results = host.getByRole("dialog", { name: /shaken down|No majority|Too few votes/ });
+    const results = host.getByRole("dialog", { name: /shaken down|A tie for the most votes/ });
     await expect(results).toBeVisible({ timeout: 25_000 });
     if (talker) {
-      await expect(results).toContainText("No majority: nobody is shaken down");
+      await expect(results).toContainText("A tie for the most votes: nobody is shaken down");
     } else {
       // design §9.6, §9.7: the stash opens, a clean one has no set-aside row, and the target is protected.
       await expect(results).toContainText("Guest 2 shaken down");
@@ -133,7 +133,7 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     back.on("pageerror", (e) => errors.push(e.message));
     await back.goto(`/game/${game.id}`);
     // The result card is a dialog of its own, whichever panel is open; it lasts until the next round resolves: they were the one shaken down.
-    if (talker) await expect(back.getByRole("dialog", { name: /No majority/ })).toBeVisible();
+    if (talker) await expect(back.getByRole("dialog", { name: /A tie for the most votes/ })).toBeVisible();
     else await expect(back.getByRole("dialog", { name: /shaken down/ })).toContainText("You were shaken down");
     await shot(back, `${mode}-g2-back`);
 

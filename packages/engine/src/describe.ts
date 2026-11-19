@@ -271,9 +271,7 @@ function meetingResult(
     case "skipped":
       return `The crew voted to skip (${votes(tally.skip)}).`;
     case "noMajority":
-      return "No majority: nobody is shaken down.";
-    case "noQuorum":
-      return "Too few votes: nothing happens.";
+      return "A tie for the most votes: nobody is shaken down.";
     default: {
       const never: never = r;
       return String((never as { kind: string }).kind);

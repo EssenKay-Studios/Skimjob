@@ -133,7 +133,7 @@ test.describe("QA #218 the vote window, the Bail prompt and the result card in t
 
   test("the target after the stash opens: no Bail prompt, the result card instead", async ({ page }) => {
     await open(page, deciding(true), "p1");
-    const card = page.getByRole("dialog", { name: /shaken down|fell through|No majority|Too few votes/ });
+    const card = page.getByRole("dialog", { name: /shaken down|fell through|A tie for the most votes/ });
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("region", { name: "The crew is deciding…" })).toHaveCount(0);
     await expect(bail(page)).toHaveCount(0);
@@ -146,7 +146,7 @@ test.describe("QA #218 the vote window, the Bail prompt and the result card in t
       await page.setViewportSize({ width, height: 844 });
       const tip = page.locator("dialog[open]").filter({ has: page.locator("#teaching-h") });
       const vote = page.getByRole("dialog", { name: "Who's skimming?" });
-      const card = page.getByRole("dialog", { name: /shaken down|fell through|No majority|Too few votes/ });
+      const card = page.getByRole("dialog", { name: /shaken down|fell through|A tie for the most votes/ });
       const snap = async (name: string) => {
         await settle(page);
         if (DIR) await page.screenshot({ path: `${DIR}/qa218-teach-${name}-${width}.png` });

@@ -111,7 +111,6 @@ describe("describeEvent", () => {
     shakedown: [{ kind: "shakedown", target: "ana" }],
     skipped: [{ kind: "skipped" }],
     noMajority: [{ kind: "noMajority" }],
-    noQuorum: [{ kind: "noQuorum" }],
   };
   it.each(flat(results))("describes the $kind meeting result", (result) => {
     expectSentence(describeEvent({ ...sampleEvents.meetingClosed, result }, asAna));
@@ -119,8 +118,7 @@ describe("describeEvent", () => {
   it.each([
     [results.shakedown[0], "The crew voted to shake you down (1 vote)."],
     [results.skipped[0], "The crew voted to skip (1 vote)."],
-    [results.noMajority[0], "No majority: nobody is shaken down."],
-    [results.noQuorum[0], "Too few votes: nothing happens."],
+    [results.noMajority[0], "A tie for the most votes: nobody is shaken down."],
   ] as const)("describes the meeting result %j exactly", (result, text) => {
     expect(describeEvent({ ...sampleEvents.meetingClosed, result }, asAna)).toBe(text);
   });

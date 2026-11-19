@@ -111,7 +111,7 @@ Two fixes: **Part A** remakes the rules around a few visible things (coins, bell
 - **A police briefing** after every raid (no recharge).
 - **Emergency meetings: a crew pool by crew size** *(owner, 6 Nov)*: 1 per game for 3–6 players, 2 for 7–12 [tunable]. Any player may spend one, only after a round's result is shown and before the next round's planning starts. Nothing recharges the pool.
 - **Shakedown protection** *(owner, 6 Nov)*: once a shakedown passes against a player (bailed or not), no other shakedown can target them until the next regular meeting; briefings and emergencies don't lift it. The UI and the ledger show them as protected.
-- **Voting** as today: shake down one player or skip; a shakedown passes with at least half the crew voting and more than half of the votes cast. Vote visibility stays a host setting.
+- **Voting** as today: shake down one player or skip; the most votes alone wins, however few voted; a tie for the most (Skip included) shakes nobody down *(owner, 19 Nov)*. Vote visibility stays a host setting.
 - **A shakedown opens the target's stash** and compares it with their share. Whatever is above the share (the pocketed coins still held) is set aside in the duffel for the next split. **Coins already spent on perks are gone and are not taken.** A target at or below the share is clean, and nothing happens.
 
 ### A7. Alibis, the snapshot card and trust marks *(owner, 13 Nov)*

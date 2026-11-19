@@ -282,10 +282,10 @@ describe("Smooth Talker: their vote counts twice — design §9.5, §11.1", () =
     expect(ofType(after.log, "meetingClosed").at(-1)).toMatchObject({ tally: { skip: 2, targets: { p4: 2 } }, result: { kind: "skipped" } });
   });
 
-  it("quorum counts voters, not weight: 2 voters in a crew of 5 is no quorum even with a double vote", () => {
+  it("no quorum (owner, 19 Nov): 2 voters in a crew of 5 shake down the one they both named", () => {
     const s = emergency(game(5, ["smoothTalker"]), "p3");
     const after = run(s, vote("p0", "p4"), vote("p1", "p4"), CLOSE);
-    expect(ofType(after.log, "meetingClosed").at(-1)?.result).toEqual({ kind: "noQuorum" });
+    expect(ofType(after.log, "meetingClosed").at(-1)?.result).toEqual({ kind: "shakedown", target: "p4" });
   });
 
   it("a sealed vote counts double too; skips weigh double as well", () => {

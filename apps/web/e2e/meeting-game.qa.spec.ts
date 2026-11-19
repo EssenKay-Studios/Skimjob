@@ -8,7 +8,7 @@ import { startGame, settle } from "./setupGame";
 const DIR = process.env.QA_SHOTS;
 const WIDTHS = [360, 390, 768, 1024, 1280] as const;
 const NAME = "Maximiliana Wolfeschlege"; // 24 characters
-const RESULT_NAME = /shaken down|fell through|The crew voted|No majority|Too few votes/;
+const RESULT_NAME = /shaken down|fell through|The crew voted|A tie for the most votes/;
 
 async function paused(page: Page, gameId: string, steps: () => Promise<void>) {
   const post = async (what: "pause" | "resume") => expect((await page.request.post(`/api/games/${gameId}/${what}`)).ok(), what).toBe(true);

@@ -439,9 +439,7 @@ const RESULT_TITLE = (o: MeetingOutcome, who: (p: PlayerId) => string, me: Playe
     case "skipped":
       return "The crew voted to skip";
     case "noMajority":
-      return "No majority: nobody is shaken down";
-    case "noQuorum":
-      return "Too few votes: nothing happens";
+      return "A tie for the most votes: nobody is shaken down";
   }
 };
 

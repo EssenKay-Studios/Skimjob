@@ -217,18 +217,16 @@ export function openMeeting(state: GameState, meetingId: unknown): Result {
 }
 
 /**
- * design §9.5 (one rule for every crew size): quorum
- * is at least half the crew voting (sealed votes count), counting voters; a
- * shakedown needs more than half of the votes cast, counting weight (the
- * Smooth Talker's ballot counts double, §11.1). `weight` is the total weight
- * cast, and `skip` / `targets` are weights too. Without a Smooth Talker,
- * weight = voters.
+ * design §9.5 (owner, 19 Nov): the most votes wins, however few voted. Skip is one of the options:
+ * the player (or skip) with the most votes alone carries it; a tie for the most, or no votes at
+ * all, shakes nobody down. `skip` and `targets` are weights (the Smooth Talker's ballot counts
+ * double, §11.1).
  */
-export function meetingResult(crewSize: number, voters: number, skip: number, targets: ReadonlyMap<PlayerId, number>, weight: number = voters): MeetingResult {
-  if (voters * 2 < crewSize) return { kind: "noQuorum" };
-  for (const [target, votes] of targets) if (votes * 2 > weight) return { kind: "shakedown", target };
-  if (skip * 2 > weight) return { kind: "skipped" };
-  return { kind: "noMajority" };
+export function meetingResult(skip: number, targets: ReadonlyMap<PlayerId, number>): MeetingResult {
+  const top = Math.max(skip, ...targets.values());
+  const leaders = [...targets].filter(([, votes]) => votes === top);
+  if (top === 0 || leaders.length + (skip === top ? 1 : 0) > 1) return { kind: "noMajority" };
+  return leaders.length === 1 ? { kind: "shakedown", target: (leaders[0] as [PlayerId, number])[0] } : { kind: "skipped" };
 }
 
 /** How much a player's ballot counts: the Smooth Talker's `weight`, else 1 (each copy's own, §11.4). design §9.5, §11.1 */
@@ -253,12 +251,10 @@ function tally(state: GameState) {
   for (const id of state.playerOrder) if (Object.hasOwn(meeting.votes, id)) ballots.push([id, meeting.votes[id] as VoteChoice]);
   let skip = 0;
   let skipWeight = 0;
-  let weight = 0;
   const counts = new Map<PlayerId, number>();
   const weights = new Map<PlayerId, number>();
   for (const [voter, vote] of ballots) {
     const w = baseWeight(state, voter);
-    weight += w;
     if (vote.kind === "skip") {
       skip++;
       skipWeight += w;
@@ -268,7 +264,7 @@ function tally(state: GameState) {
     }
   }
   const inSeatOrder = (m: Map<PlayerId, number>) => new Map(state.playerOrder.filter((id) => m.has(id)).map((id) => [id, m.get(id) as number]));
-  const result = meetingResult(state.playerOrder.length, ballots.length, skipWeight, inSeatOrder(weights), weight);
+  const result = meetingResult(skipWeight, inSeatOrder(weights));
   return { ballots, skip, counts: inSeatOrder(counts), result };
 }
 

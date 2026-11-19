@@ -63,24 +63,21 @@ const vote = (player: string, target: string | null) => ({ type: "castVote", pla
 const LAST = <T extends GameEvent["type"]>(s: GameState, type: T) => s.log.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type).at(-1);
 const m = (entries: [string, number][]) => new Map(entries);
 
-describe("QA one vote rule at 8 vs 9 players — docs/archive/extension.md \"One vote rule\", design §9.5", () => {
+describe("QA the most votes wins, at 8 and 9 players — design §9.5 (owner, 19 Nov)", () => {
   it.each([
-    // [name, crew, voters, skipWeight, targets, totalWeight, expected]
-    ["8p: 4 of 8 is not more than half", 8, 8, 0, m([["a", 4], ["b", 3], ["c", 1]]), 8, "noMajority"],
-    ["8p: 5 of 8 is", 8, 8, 0, m([["a", 5], ["b", 3]]), 8, "shakedown"],
-    ["9p: 3 of 9, alone on top, is no longer enough (no plurality)", 9, 9, 2, m([["a", 3], ["b", 2], ["c", 2]]), 9, "noMajority"],
-    ["9p: 5 of 9", 9, 9, 2, m([["a", 5], ["b", 2]]), 9, "shakedown"],
-    ["9p: one absent, 5 of 8", 9, 8, 1, m([["a", 5], ["b", 2]]), 8, "shakedown"],
-    ["9p: bare quorum of 5, 3 of 5", 9, 5, 1, m([["a", 3], ["b", 1]]), 5, "shakedown"],
-    ["9p: quorum missed by one (4 of 9)", 9, 4, 0, m([["a", 4]]), 4, "noQuorum"],
-    ["12p: 6 of 12 is not more than half", 12, 12, 0, m([["a", 6], ["b", 6]]), 12, "noMajority"],
-    ["12p: 7 skip of 12", 12, 12, 7, m([["a", 5]]), 12, "skipped"],
-    ["12p: 7 of 12", 12, 12, 1, m([["a", 7], ["b", 4]]), 12, "shakedown"],
-    ["9p Smooth Talker: ST + 3 = 5 of 10 is not more than half", 9, 9, 3, m([["a", 5], ["b", 2]]), 10, "noMajority"],
-    ["9p Smooth Talker: ST + 4 = 6 of 10", 9, 9, 2, m([["a", 6], ["b", 2]]), 10, "shakedown"],
-    ["9p Smooth Talker skipping makes a skip majority", 9, 9, 6, m([["a", 4]]), 10, "skipped"],
-  ] as const)("%s", (_n, crew, voters, skip, targets, weight, expected) => {
-    expect(meetingResult(crew, voters, skip, targets, weight).kind).toBe(expected);
+    // [name, skipWeight, targets, expected]
+    ["8p: 4 of 8 alone on top", 0, m([["a", 4], ["b", 3], ["c", 1]]), "shakedown"],
+    ["9p: 3 of 9 alone on top is enough now", 2, m([["a", 3], ["b", 2], ["c", 2]]), "shakedown"],
+    ["9p: two absent, 2 of 7 on top", 1, m([["a", 2], ["b", 1], ["c", 1]]), "shakedown"],
+    ["9p: 1 vote of 9 cast is enough (no quorum)", 0, m([["a", 1]]), "shakedown"],
+    ["12p: 6 and 6", 0, m([["a", 6], ["b", 6]]), "noMajority"],
+    ["12p: a player tied with skip", 5, m([["a", 5], ["b", 2]]), "noMajority"],
+    ["12p: skip alone on top", 5, m([["a", 4], ["b", 3]]), "skipped"],
+    ["9p Smooth Talker: ST + 2 = 4 beats 3", 2, m([["a", 4], ["b", 3]]), "shakedown"],
+    ["9p Smooth Talker skipping breaks a 3–3 tie for skip", 4, m([["a", 3], ["b", 3]]), "skipped"],
+    ["nobody voted", 0, m([]), "noMajority"],
+  ] as const)("%s", (_n, skip, targets, expected) => {
+    expect(meetingResult(skip, targets).kind).toBe(expected);
   });
 
   it("the plurality numbers are gone from content overrides", () => {
@@ -115,11 +112,13 @@ describe("QA one vote rule at 8 vs 9 players — docs/archive/extension.md \"One
     expect(replay(s.config, s.log)).toEqual(s);
   });
 
-  it("8p integrated: a 3-vote lead is no shakedown (nor at 9p)", () => {
-    let t = run(game(config(8)), ROUND, ALIBI, { type: "callEmergency", player: "p7" }, open("emergency-1"));
-    t = run(t, ...ballots.slice(0, 7).map(([p, v]) => vote(p, v)), close("emergency-1"));
-    expect(LAST(t, "meetingClosed")?.result).toEqual({ kind: "noMajority" });
-    expect(t.phase).toEqual({ kind: "planning", round: 2 });
+  it("8p integrated: 3 votes alone on top is a shakedown now; 3 and 3 is none (owner, 19 Nov)", () => {
+    const at8 = () => run(game(config(8)), ROUND, ALIBI, { type: "callEmergency", player: "p7" }, open("emergency-1"));
+    const lead = run(at8(), ...ballots.slice(0, 7).map(([p, v]) => vote(p, v)), close("emergency-1"));
+    expect(LAST(lead, "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
+    const tied = run(at8(), ...[...ballots.slice(0, 6), ["p7", "p4"] as [string, string]].map(([p, v]) => vote(p, v)), close("emergency-1"));
+    expect(LAST(tied, "meetingClosed")).toMatchObject({ result: { kind: "noMajority" }, tally: { targets: { p0: 3, p4: 3 } } });
+    expect(tied.phase).toEqual({ kind: "planning", round: 2 });
   });
 });
 

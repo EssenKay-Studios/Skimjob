@@ -352,7 +352,7 @@ describe("QA: one hidden role difference never changes another player's view or 
 
 // ------------------------------------------------------------------ 2. edges per role
 
-describe("QA Smooth Talker: majority counts weight, quorum counts voters, in every mode — design §9.5, §11.1", () => {
+describe("QA Smooth Talker: the most votes counts weight, in every mode — design §9.5, §11.1", () => {
   // Meetings close straight to their result unless the shop holds Bail.
   const result = (players: number, roles: string[], ballots: [string, string | null][], mode: VoteVisibility, extra: Partial<GameConfig> = {}) => {
     const caller = ballots[0]?.[0] ?? "p0";
@@ -361,16 +361,13 @@ describe("QA Smooth Talker: majority counts weight, quorum counts voters, in eve
     return ofType(s.log, "meetingClosed").at(-1);
   };
 
-  it.each(MODES)("%s: ties, quorum edges and the plain public tally", (mode) => {
+  it.each(MODES)("%s: ties, weight and the plain public tally", (mode) => {
     const ST = ["smoothTalker"];
-    // Exactly half the crew votes (quorum met): weight 3, p3 has 2 → passes; a plain count is a tie.
+    // Weight 2 vs a skip's 1: p3 passes; a plain count is a tie.
     expect(result(4, ST, [["p0", "p3"], ["p1", null]], mode)).toMatchObject({ result: { kind: "shakedown", target: "p3" }, tally: { skip: 1, targets: { p3: 1 } } });
     expect(result(4, [], [["p0", "p3"], ["p1", null]], mode)?.result).toEqual({ kind: "noMajority" });
-    // One voter in a crew of 4 is short of quorum, double weight or not.
-    expect(result(4, ST, [["p0", "p3"]], mode)?.result).toEqual({ kind: "noQuorum" });
-    // 3 players: the Smooth Talker alone is short of quorum (voters count, not weight); with one skip
-    // beside it, quorum is met and its weight 2 of 3 is a majority.
-    expect(result(3, ST, [["p0", "p1"]], mode)?.result).toEqual({ kind: "noQuorum" });
+    // One voter alone carries it (no quorum, owner 19 Nov).
+    expect(result(4, ST, [["p0", "p3"]], mode)?.result).toEqual({ kind: "shakedown", target: "p3" });
     expect(result(3, ST, [["p0", "p2"], ["p1", null]], mode)?.result).toEqual({ kind: "shakedown", target: "p2" });
     // A weighted tie: p4 2 vs p3 2 of 4 → no majority.
     expect(result(5, ST, [["p0", "p4"], ["p1", "p3"], ["p2", "p3"]], mode)?.result).toEqual({ kind: "noMajority" });
@@ -384,12 +381,12 @@ describe("QA Smooth Talker: majority counts weight, quorum counts voters, in eve
     expect(result(4, ST, [["p0", "p3"], ["p1", null]], mode)?.ballots === null).toBe(mode === "secret");
   });
 
-  it("meetingResult: weight defaults to voters, quorum uses voters only", () => {
+  it("meetingResult counts weight: the Smooth Talker's double ballot can break a tie (design §9.5, §11.1; owner, 19 Nov)", () => {
     const t = (m: Record<string, number>) => new Map(Object.entries(m));
-    expect(meetingResult(4, 2, 1, t({ p3: 1 }))).toEqual({ kind: "noMajority" });
-    expect(meetingResult(4, 2, 1, t({ p3: 2 }), 3)).toEqual({ kind: "shakedown", target: "p3" });
-    expect(meetingResult(5, 2, 0, t({ p3: 4 }), 4)).toEqual({ kind: "noQuorum" });
-    expect(meetingResult(5, 3, 2, t({ p3: 2 }), 4)).toEqual({ kind: "noMajority" });
+    expect(meetingResult(1, t({ p3: 1 }))).toEqual({ kind: "noMajority" });
+    expect(meetingResult(1, t({ p3: 2 }))).toEqual({ kind: "shakedown", target: "p3" });
+    expect(meetingResult(2, t({ p3: 1 }))).toEqual({ kind: "skipped" });
+    expect(meetingResult(2, t({ p3: 2 }))).toEqual({ kind: "noMajority" });
   });
 });
 

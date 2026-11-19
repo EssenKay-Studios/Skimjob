@@ -224,9 +224,9 @@ describe("the emergency pool and the result window — design §9.3, §4.2 step 
     expect(reason(s, RESULT(s))).toMatch(/next round starts when it closes/);
     s = run(s, open("emergency-1"));
     expect(s.meeting).toMatchObject({ kind: "emergency", calledBy: "p1" });
-    // It stays spent although nobody votes (no quorum), and the next round starts as it closes.
+    // It stays spent although nobody votes (nobody shaken down), and the next round starts as it closes.
     s = run(s, CLOSE);
-    expect(LAST(s, "meetingClosed")?.result).toEqual({ kind: "noQuorum" });
+    expect(LAST(s, "meetingClosed")?.result).toEqual({ kind: "noMajority" });
     expect([s.phase, s.emergencies]).toEqual([{ kind: "planning", round: 2 }, 0]);
   });
 
@@ -409,34 +409,26 @@ describe("ballots — design §9.5", () => {
   });
 });
 
-describe("quorum and majority — design §9.5", () => {
+describe("the most votes wins — design §9.5 (owner, 19 Nov)", () => {
   const m = (entries: [string, number][]) => new Map(entries);
   it.each([
-    ["fewer than half the crew voted", 4, 1, 0, m([["a", 1]]), { kind: "noQuorum" }],
-    ["exactly half the crew is a quorum", 4, 2, 0, m([["a", 2]]), { kind: "shakedown", target: "a" }],
-    ["half the votes cast is not a majority", 4, 4, 2, m([["a", 2]]), { kind: "noMajority" }],
-    ["a 2–2 split", 4, 4, 0, m([["a", 2], ["b", 2]]), { kind: "noMajority" }],
-    ["more than half of the votes cast", 5, 3, 0, m([["a", 2], ["b", 1]]), { kind: "shakedown", target: "a" }],
-    ["a skip majority", 4, 4, 3, m([["a", 1]]), { kind: "skipped" }],
-    ["nobody voted", 3, 0, 0, m([]), { kind: "noQuorum" }],
-  ] as const)("%s", (_name, crew, cast, skip, targets, expected) => {
-    expect(meetingResult(crew, cast, skip, targets)).toEqual(expected);
+    ["one vote alone is enough: no quorum", 0, m([["a", 1]]), { kind: "shakedown", target: "a" }],
+    ["the most votes alone, short of half", 3, m([["a", 4], ["b", 3], ["c", 2]]), { kind: "shakedown", target: "a" }],
+    ["a 2–2 split", 0, m([["a", 2], ["b", 2]]), { kind: "noMajority" }],
+    ["a player tied with skip", 2, m([["a", 2]]), { kind: "noMajority" }],
+    ["skip alone on top", 3, m([["a", 1], ["b", 2]]), { kind: "skipped" }],
+    ["a tie below the top doesn't matter", 1, m([["a", 3], ["b", 1]]), { kind: "shakedown", target: "a" }],
+    ["nobody voted", 0, m([]), { kind: "noMajority" }],
+  ] as const)("%s", (_name, skip, targets, expected) => {
+    expect(meetingResult(skip, targets)).toEqual(expected);
   });
 
-  it.each([
-    ["12p: 4 of 12, the rest scattered, is no shakedown", 12, 12, 3, m([["a", 4], ["b", 3], ["c", 2]]), 12, { kind: "noMajority" }],
-    ["12p: 7 of 12 is a majority", 12, 12, 1, m([["a", 7], ["b", 4]]), 12, { kind: "shakedown", target: "a" }],
-    ["10p: weight counts: 5 ballots weighing 6 of 11", 10, 10, 3, m([["a", 6], ["b", 2]]), 11, { kind: "shakedown", target: "a" }],
-  ] as const)("big crews: %s", (_name, crew, cast, skip, targets, weight, expected) => {
-    expect(meetingResult(crew, cast, skip, targets, weight)).toEqual(expected);
-  });
-
-  it("no shakedown without a quorum; a skip majority shakes nobody down", () => {
+  it("one vote is enough with no quorum; a skip on top shakes nobody down", () => {
     const s = run(regularMeeting(), vote("p1", "p0"), CLOSE);
-    expect(LAST(s, "meetingClosed")).toMatchObject({ result: { kind: "noQuorum" }, tally: { skip: 0, targets: { p0: 1 } } });
+    expect(LAST(s, "meetingClosed")).toMatchObject({ result: { kind: "shakedown", target: "p0" }, tally: { skip: 0, targets: { p0: 1 } } });
     const t = run(regularMeeting(), vote("p0", null), vote("p1", null), vote("p2", "p0"), CLOSE);
     expect(LAST(t, "meetingClosed")?.result).toEqual({ kind: "skipped" });
-    expect([...ofType(s.log, "shakedownResolved"), ...ofType(t.log, "shakedownResolved")]).toEqual([]);
+    expect(ofType(t.log, "shakedownResolved")).toEqual([]);
   });
 });
 

@@ -88,13 +88,13 @@ describe("QA: the crew's emergency pool by crew size — design §9.3", () => {
     let s = game(n);
     expect(s.emergencies).toBe(pool);
     for (const p of ids(n)) expect(viewFor(s, p).emergencies).toBe(pool);
-    // Spend the whole pool, one emergency per round's window, each meeting failing quorum (still spent).
+    // Spend the whole pool, one emergency per round's window, each meeting with no votes (still spent).
     for (let i = 0; i < pool; i++) {
       s = run(s, lobby, ROUND);
       if (s.phase.kind === "awaitingMeeting") s = run(s, SCHED, OPEN, CLOSE);
       expect(s.phase.kind).toBe("result");
       s = run(s, emergency(`p${i}`), OPEN, CLOSE);
-      expect(LAST(s, "meetingClosed")?.result).toEqual({ kind: "noQuorum" });
+      expect(LAST(s, "meetingClosed")?.result).toEqual({ kind: "noMajority" });
       expect(s.emergencies).toBe(pool - i - 1);
       expect(s.phase.kind).toBe("planning");
     }
