@@ -26,10 +26,9 @@ describe("rooms in play — design §3.1", () => {
 });
 
 describe("rings — design §3.1, §5.2", () => {
-  it("every coin rings once, except in the Lobby; the Locksmith's rings are 0", () => {
+  it("every coin rings once, the Lobby's too (owner, 19 Nov); the Locksmith's rings are 0", () => {
     const ring = (room: string, coins: number) => ringsOf(roomDef(bank, room), coins);
-    // The Lobby is silent; every coin elsewhere rings once.
-    expect(ring("lobby", 1)).toBe(0);
+    expect(ring("lobby", 1)).toBe(1);
     expect([1, 2].map((n) => ring("office", n))).toEqual([1, 2]);
     for (const room of ["depositBoxes", "managersOffice", "serverRoom"]) expect(ring(room, 2), room).toBe(2);
     expect([1, 2, 3].map((n) => ring("vault", n))).toEqual([1, 2, 3]);

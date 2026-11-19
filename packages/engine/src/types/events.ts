@@ -290,7 +290,7 @@ export interface BellsRung {
 }
 
 /**
- * design §5.3 (§4.2 step 3): `room`'s last bulb lit. Its visitors' grabs
+ * design §5.3 (§4.2 step 3): `room` was rung past its last bulb. Its visitors' grabs
  * (`seized` coins in all) left the game, it is taped off through round
  * `closedThrough` with its bell off, and Wanted is now `wanted`. Public; it
  * never says who was inside.

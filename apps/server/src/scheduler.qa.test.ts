@@ -204,7 +204,7 @@ describe("kill/restart at every step = an uninterrupted run (same seed)", () => 
       expect(b.fired).toEqual(a.fired);
       expect(b.log).toEqual(a.log);
       for (const p of ["planning", "result", "notice", "meeting"]) expect(b.phases.has(p), p).toBe(true);
-      if (sessionLength === "1d") expect(b.phases.has("awaitingMeeting")).toBe(true);
+      // A missed move lies low and takes nothing (design §3.3; owner, 19 Nov), so absent humans never reach a regular meeting.
     });
   }
   // With bots: restart before every step; play() checks no double, no skip, no refusals, every deadline drained.

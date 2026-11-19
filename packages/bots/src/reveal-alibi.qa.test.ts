@@ -80,16 +80,6 @@ describe("reveal alibis against moves, against the log (design §3.3, §10, §18
     expect(total.secret).toBeGreaterThan(0);
   });
 
-  it("names every seat that sat out when small bells and a loud Lobby get it taped off (design §3.3, §5.3)", () => {
-    let satOut = 0;
-    for (let s = 0; s < 30 && satOut === 0; s++) {
-      const state = play(6, `qa219-satout-${s}`, 4, { contentOverrides: { alarm: { bulbs: 2 }, rooms: { lobby: { quietCoins: 0 } } } });
-      expect(state.phase.kind).toBe("ended");
-      satOut += checkAgainstLog(state).satOut;
-    }
-    expect(satOut).toBeGreaterThan(0);
-  });
-
   it("is the same summary for the same seed (determinism)", () => {
     const a = viewFor(play(6, "qa219-det", 2), "q0").reveal!.summary;
     const b = viewFor(play(6, "qa219-det", 2), "q0").reveal!.summary;

@@ -205,7 +205,7 @@ test("12 seats, 24-char names: a 15-min game to the end with final moves, alibis
   await once("over-guest", guest);
   await showResult(guest);
   await openPanel(guest, "Case");
-  await expect(await openLeads(guest)).toContainText("You missed round 1's deadline");
+  await expect(await openLeads(guest, 1)).toContainText("You missed round 1's deadline: you lay low on the Rooftop");
 
   expect(locked, "moves locked in").toBeGreaterThan(0);
   expect(alibis, "alibis posted").toBeGreaterThan(0);

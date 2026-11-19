@@ -16,8 +16,8 @@ describe("suspicion is the board's liar score — design §15.4, §19.3", () => 
   });
 
   it("an alibi that contradicts my own sighting is one ⚠, one point — design §15.4 Seen elsewhere", () => {
-    // Ana and Ben were both in the Vault; Ben claims the Lobby.
-    const s = round(game(3), { ana: { room: "vault" }, ben: { room: "vault", pocket: 4, alibi: "lobby" }, carl: { room: "office" } });
+    // Ana and Ben were both in the Vault; Ben claims the Rooftop (a Lobby claim would show to all now: its bell stayed dark).
+    const s = round(game(3), { ana: { room: "vault" }, ben: { room: "vault", pocket: 4, alibi: "rooftop" }, carl: { room: "office" } });
     const scores = scoresOf(s, "ana");
     expect(scores.get("ben")).toBeGreaterThanOrEqual(1);
     expect(scores.get("carl")).toBe(0);

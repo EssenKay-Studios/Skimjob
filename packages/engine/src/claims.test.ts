@@ -8,6 +8,7 @@ import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { handleThroughResult } from "./result.testkit";
 import { sampleEvents } from "./types/samples";
+import { lobbyCoins } from "./oldNumbers.testkit";
 
 const cfg: GameConfig = {
   seed: "claim-seed",
@@ -58,7 +59,8 @@ describe("role claims — design §11.3", () => {
     expect(reason(s, claim("p0", "auditor"))).toMatch(/already claimed a role since the last meeting/);
     expect(reason(s, claim("p0", "lookout"))).toMatch(/already claimed/);
     s = ok(s, claim("p1", "lookout")).state; // a double claim is allowed: the crew judges it
-    // Round 1 takes a third of the bank: the regular meeting is due.
+    // Round 1's Lobby coins take a third of the bank: the regular meeting is due.
+    for (const c of lobbyCoins(s)) s = ok(s, c as Command).state;
     const r = handleThroughResult(s, { type: "advance", deadline: { kind: "round", round: 1 } });
     if (!r.ok) throw new Error(r.reason);
     s = r.state;

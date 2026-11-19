@@ -42,8 +42,8 @@ describe("job data is consistent", () => {
         expect(Number.isInteger(def.coins) && def.coins >= 0).toBe(true);
         expect(Number.isInteger(def.quietCoins) && def.quietCoins >= 0).toBe(true);
       }
-      // design §3.3: a missed move grabs 1 coin in the default room.
-      expect(job.rooms[job.defaultRoom]?.coins).toBeGreaterThanOrEqual(1);
+      // design §3.3: a missed move lies low in the default room, a core room that is always in play.
+      expect(job.roomTiers[0]!.rooms).toContain(job.defaultRoom);
       expect(Number.isInteger(job.bank.coinsPerPlayer) && job.bank.coinsPerPlayer >= 1).toBe(true);
     });
 
@@ -76,8 +76,13 @@ describe("First National Bank rooms — design §3.1", () => {
     for (const d of Object.values(r)) if (d.id !== "security") expect(d.info).toBe("none");
   });
 
-  it("the missed move's room is the Lobby (design §3.3)", () => {
-    expect(BANK_JOB.defaultRoom).toBe("lobby");
+  it("the missed move's room is the Rooftop, to lie low (owner, 19 Nov; design §3.3)", () => {
+    expect(BANK_JOB.defaultRoom).toBe("rooftop");
+    expect(BANK_JOB.rooms.rooftop?.lieLow).toBe(true);
+  });
+
+  it("every coin rings: no room has quiet coins (owner, 19 Nov; design §3.1, §5.2)", () => {
+    for (const d of Object.values(BANK_JOB.rooms)) expect(d.quietCoins, d.id).toBe(0);
   });
 });
 
@@ -92,10 +97,9 @@ describe("First National Bank alarm — design §3.1, §5", () => {
     expect(BANK_JOB.alarm).toEqual({ bulbs: 5, tapedRounds: 2, bustStars: 3 });
   });
 
-  it("noise: the Lobby is silent, every coin elsewhere rings once; the Rooftop lies low", () => {
+  it("noise: every coin rings once, the Lobby's too (owner, 19 Nov); the Rooftop lies low", () => {
     const quiet = Object.fromEntries(Object.values(BANK_JOB.rooms).map((d) => [d.id, d.quietCoins]));
-    expect(quiet).toEqual({ vault: 0, office: 0, lobby: 1, security: 0, rooftop: 0, depositBoxes: 0, serverRoom: 0, managersOffice: 0 });
-    expect(BANK_JOB.rooms.lobby?.quietCoins).toBe(BANK_JOB.rooms.lobby?.coins);
+    expect(quiet).toEqual({ vault: 0, office: 0, lobby: 0, security: 0, rooftop: 0, depositBoxes: 0, serverRoom: 0, managersOffice: 0 });
     expect(Object.values(BANK_JOB.rooms).filter((d) => d.lieLow).map((d) => d.id)).toEqual(["rooftop"]);
   });
 });

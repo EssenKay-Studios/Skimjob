@@ -195,7 +195,8 @@ describe("move panel", () => {
   it("shows a missed deadline's default move (design §5.1)", () => {
     let s = createGame(config(3));
     s = run(s, { type: "submitMove", player: "p2", move: { room: "office", duffel: 2, pocket: 0 } }, round(1));
-    expect(justMissed(viewFor(s, "p1"))).toEqual({ round: 1, room: "lobby" });
+    // A missed move lies low on the Rooftop (design §3.3; owner, 19 Nov).
+    expect(justMissed(viewFor(s, "p1"))).toEqual({ round: 1, room: "rooftop" });
     expect(justMissed(viewFor(s, "p2"))).toBeNull();
     // design §10, §9.3: the alibi window, then the result window, close with nothing posted or called.
     s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } }, { type: "advance", deadline: { kind: "result", round: 1 } });

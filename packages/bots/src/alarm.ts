@@ -17,13 +17,14 @@ export const openRooms = (view: PlayerView): RoomId[] => view.rooms.filter((r) =
 
 /**
  * How close a grab of `coins` in `room` brings its bell to a raid on its own:
- * the lit bulbs plus its rings, ÷ the bell's size (1 or more: it raids).
+ * the lit bulbs plus its rings, ÷ one more than the bell's size (1 or more: it
+ * raids; every bulb lit is still safe, owner 19 Nov).
  * Others' rings are unknown until the round resolves (design §5.2).
  */
 export function raidRisk(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {
   const power = myPower(view);
   // design §5.2: the Locksmith's coins each ring one time fewer.
-  return ((view.bells[room] ?? 0) + ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0)) / job.alarm.bulbs;
+  return ((view.bells[room] ?? 0) + ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0)) / (job.alarm.bulbs + 1);
 }
 
 /** The most coins (1 up to `coins`) whose rings keep `room`'s bell below a raid; `coins` if even 1 would raid. design §5.2, §5.3 */
@@ -34,10 +35,10 @@ export function quietGrab(view: PlayerView, job: JobDef, room: RoomId, coins: nu
 
 /**
  * The rings `room`'s bell can still take this round before it raids, from everyone in it together
- * (the bulbs not yet lit, less one). Every visitor's coins ring the same bell, so people who share a
- * room share this. design §5.2, §5.3
+ * (the bulbs not yet lit: lighting the last one is still safe, owner 19 Nov). Every visitor's coins
+ * ring the same bell, so people who share a room share this. design §5.2, §5.3
  */
-export const ringsLeft = (view: PlayerView, job: JobDef, room: RoomId): number => Math.max(0, job.alarm.bulbs - (view.bells[room] ?? 0) - 1);
+export const ringsLeft = (view: PlayerView, job: JobDef, room: RoomId): number => Math.max(0, job.alarm.bulbs - (view.bells[room] ?? 0));
 
 /** Wanted ÷ the stars short of a bust: 1 at one raid from a bust. design §5.4, §5.5 */
 export const bustDanger = (view: PlayerView, job: JobDef = jobOf(view)): number => view.wanted / Math.max(1, job.alarm.bustStars - 1);

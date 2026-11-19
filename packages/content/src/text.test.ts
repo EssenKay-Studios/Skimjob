@@ -70,8 +70,8 @@ describe("the numbers in the §20.5 lines come from the data", () => {
 
   it("says the bell's bulb, the bust's stars and the honesty line from the job", () => {
     const { bulbs, bustStars } = BANK_JOB.alarm;
-    expect(TIPS.bell.text).toContain(`Light the ${ordinal(bulbs)} and`);
-    expect(TERMS.raid.text).toContain(`The ${ordinal(bulbs)} bulb lights`);
+    expect(TIPS.bell.text).toContain(`All ${["zero", "one", "two", "three", "four", "five"][bulbs]} lit is still safe`);
+    expect(TERMS.raid.text).toContain(`A ring past the ${ordinal(bulbs)} bulb`);
     expect(TERMS.bust.text).toContain(`Wanted ${bustStars}.`);
     expect(TERMS.wanted.text).toBe(`One star per raid. Three is a bust.`);
     expect(TERMS.honesty.text).toContain(`Line: ${lineText(BANK_JOB.honestyLine)}.`);
@@ -88,7 +88,7 @@ describe("the numbers in the §20.5 lines come from the data", () => {
 describe("a game's own numbers in the glossary — design §20.5", () => {
   it("termsFor reads the job it is given; TERMS is content's own", () => {
     const odd = termsFor({ alarm: { bulbs: 5, tapedRounds: 2, bustStars: 4 }, honestyLine: 0.7, roundCap: 8 });
-    expect(odd.raid.text).toBe("The 5th bulb lights: grabs there are seized.");
+    expect(odd.raid.text).toBe("A ring past the 5th bulb: grabs there are seized.");
     expect(odd.wanted.text).toBe("One star per raid. Four is a bust.");
     expect(odd.bust.text).toBe("Wanted 4. Only the Rooftop gets away.");
     expect(odd.honesty.text).toContain("Line: 70%.");

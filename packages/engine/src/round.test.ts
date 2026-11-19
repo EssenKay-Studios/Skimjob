@@ -9,6 +9,7 @@ import { handleCommand, withRng } from "./handle";
 import { randomInt, seedRng } from "./rng";
 import { viewFor } from "./view";
 import { NO_RAIDS } from "./v01-numbers.testkit";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, contentOverrides: GameConfig["contentOverrides"] = null): GameConfig {
   return {
@@ -17,7 +18,7 @@ function config(players: number, contentOverrides: GameConfig["contentOverrides"
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    contentOverrides,
+    contentOverrides: withOldNumbers(contentOverrides),
   };
 }
 
@@ -74,18 +75,17 @@ describe("planning — design §3.2", () => {
     expect(lastEvents(before, s).find((e) => e.type === "coinsGrabbed" && e.player === "p0")).toMatchObject({ room: "vault", duffel: 0, pocket: 3 });
   });
 
-  it("a missed move is the Lobby, 1 coin, handed in (design §3.3)", () => {
+  it("a missed move lies low on the Rooftop, grabbing nothing (design §3.3; owner, 19 Nov)", () => {
     const before = game(3);
     const s = run(before, ROUND);
     const defaults = lastEvents(before, s).filter((e) => e.type === "defaultMoveAssigned");
     expect(defaults.map((e) => e.player)).toEqual(["p0", "p1", "p2"]);
     for (const e of defaults) {
-      expect(e).toMatchObject({ move: { room: "lobby", duffel: 1, pocket: 0 }, visibility: { kind: "private", player: e.player } });
+      expect(e).toMatchObject({ move: { room: "rooftop", duffel: 0, pocket: 0 }, visibility: { kind: "private", player: e.player } });
     }
-    expect(s.reached).toBe(3);
-    expect(s.bank).toBe(48 - 3);
-    // design §7.2: the 3 handed in split 1 each.
-    expect(s.players.p0).toMatchObject({ stash: 1, consecutiveMissedMoves: 1 });
+    expect(s.reached).toBe(0);
+    expect(s.bank).toBe(48);
+    expect(s.players.p0).toMatchObject({ stash: 0, consecutiveMissedMoves: 1 });
   });
 
   it("missed rounds are counted in a row and reset by submitting (design §16)", () => {
@@ -231,7 +231,7 @@ describe("resolution — design §3.2, §4.2 step 1", () => {
   });
 
   it("each player learns who else was in their room (design §3.4)", () => {
-    const before = run(game(4), submit("p0", { room: "vault", duffel: 1 }), submit("p1", { room: "vault", duffel: 1 }), submit("p2", { room: "office", duffel: 1 }));
+    const before = run(game(4), submit("p0", { room: "vault", duffel: 1 }), submit("p1", { room: "vault", duffel: 1 }), submit("p2", { room: "office", duffel: 1 }), submit("p3", { room: "lobby", duffel: 1 }));
     const sightings = lastEvents(before, run(before, ROUND)).filter((e) => e.type === "roomSighting");
     expect(sightings.map((e) => [e.player, e.room, e.others])).toEqual([
       ["p0", "vault", ["p1"]],
@@ -262,7 +262,7 @@ describe("the bank — design §6.1", () => {
   });
 
   it("every coin grabbed comes out of the bank; the count left is public", () => {
-    const s = run(game(3), submit("p0", { room: "vault", pocket: 3 }), submit("p1", { room: "rooftop" }), ROUND);
+    const s = run(game(3), submit("p0", { room: "vault", pocket: 3 }), submit("p1", { room: "rooftop" }), submit("p2", { room: "lobby", duffel: 1 }), ROUND);
     expect(s.bank).toBe(48 - 3 - 1);
     expect(viewFor(s, "p2").bank).toBe(44);
   });
@@ -320,7 +320,7 @@ describe("a short bank — design §3.2", () => {
   });
 
   it("the round that empties the bank is the last: no grab is ever cut to nothing by an empty bank (design §6.2)", () => {
-    const s = run(tiny(3, 1), ROUND); // three missed moves empty the bank of 3
+    const s = run(tiny(3, 1), ...["p0", "p1", "p2"].map((p) => submit(p, { room: "lobby", duffel: 1 })), ROUND); // three Lobby coins empty the bank of 3
     expect([s.bank, s.reached, s.phase.kind]).toEqual([0, 3, "ended"]);
   });
 
@@ -334,11 +334,11 @@ describe("a short bank — design §3.2", () => {
 
 describe("rounds and meetings — design §4.1, §9.1", () => {
   it("rounds run in planning until one takes the bank past two-thirds; then the game waits for the regular meeting", () => {
-    // Everyone misses: 3 coins a round out of 48, so round 6 leaves 30, past 32.
+    // A Lobby coin each: 3 coins a round out of 48, so round 6 leaves 30, past 32.
     let s = game(3);
     for (const round of [1, 2, 3, 4, 5, 6]) {
       expect(s.phase).toEqual({ kind: "planning", round });
-      s = run(s, ROUND);
+      s = run(s, ...["p0", "p1", "p2"].map((p) => submit(p, { room: "lobby", duffel: 1 })), ROUND);
     }
     expect(s.phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
     expect(s.log.filter((e) => e.type === "roundStarted").map((e) => e.type === "roundStarted" && e.round)).toEqual([1, 2, 3, 4, 5, 6]);

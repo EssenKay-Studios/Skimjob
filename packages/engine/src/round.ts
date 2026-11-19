@@ -105,7 +105,7 @@ function grabbed(order: readonly PlayerId[], asked: (id: PlayerId) => number, ba
  *    Locksmith's quieter coins, Soft shoes bought last round (§12), the Mole's ring,
  *    the Fixer's reopen, the Electrician's blackout for next round (§11.1);
  * 2. rings light bulbs (§5.2, `bellsRung`), with any bell a Hacker hid left out (§5.1);
- * 3. raids: every room whose last bulb lit has its visitors' grabs seized, is
+ * 3. raids: every room rung past its last bulb has its visitors' grabs seized, is
  *    taped off, and raises Wanted (§5.3, §5.4, `roomRaided`);
  * 4. the bust check (§5.5): at the bust line the game ends after this round's
  *    public summary, and steps 5–6 don't run (a Priest's absolve is spent, never resolved);
@@ -140,13 +140,13 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   // Maps, not objects, because player ids are host-chosen strings (e.g. "__proto__").
   const moves = new Map<PlayerId, Move>();
   // design §3.3 (owner, 7 Nov): with the default room taped off (§5.3), a missed move sits the round out.
-  const fallback: Move | null = isTaped(state, job.defaultRoom) ? null : { room: job.defaultRoom, duffel: 1, pocket: 0 };
+  const fallback: Move | null = isTaped(state, job.defaultRoom) ? null : { room: job.defaultRoom, duffel: 0, pocket: 0 };
   for (const id of order) {
     const submitted = Object.hasOwn(state.moves, id) ? state.moves[id] : undefined;
     if (submitted) {
       moves.set(id, submitted);
     } else {
-      // design §3.3: a missed move is the Lobby, 1 coin, handed in.
+      // design §3.3: a missed move lies low on the Rooftop, grabbing nothing (owner, 19 Nov).
       if (fallback) moves.set(id, fallback);
       events.push({ type: "defaultMoveAssigned", visibility: privateTo(id), player: id, round, move: fallback });
     }
@@ -235,7 +235,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   events.push({ type: "bellsRung", visibility: factVisibility("bells"), round, bells: shown(lit, hidden), hidden });
 
   // §4.2 step 3: a raided room's visitors lose their grab before the split (§5.3).
-  const raided = raidedRooms(state.rooms, lit, bulbs);
+  const raided = raidedRooms(state.rooms, state.bells, rings, bulbs);
   let handedIn = 0;
   let grabbedCoins = 0;
   let taken = 0;

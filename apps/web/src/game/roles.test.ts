@@ -131,7 +131,7 @@ describe("the This game rulebook — design §12, §13, §15.6, §20", () => {
     expect(rows).toEqual({
       Bank: `${4 * BANK_JOB.bank.coinsPerPlayer} coins (${BANK_JOB.bank.coinsPerPlayer} a player)`,
       Rounds: `up to ${BANK_JOB.roundCap}`,
-      Bell: "5 bulbs; the 5th is a raid",
+      Bell: "5 bulbs; a ring past the 5th is a raid",
       Raid: `seized grab, closed ${BANK_JOB.alarm.tapedRounds} rounds, Wanted +1`,
       Wanted: "3 stars is a bust",
       "Honesty line": "⅔ of what's taken",
@@ -140,7 +140,7 @@ describe("the This game rulebook — design §12, §13, §15.6, §20", () => {
     });
     // A game with other numbers shows them: the tips and the rulebook never say "4th" or "3" by hand.
     const odd = numberRows(game({ contentOverrides: { alarm: { bulbs: 6 } } }));
-    expect(odd.find((r) => r.label === "Bell")!.value).toBe("6 bulbs; the 6th is a raid");
+    expect(odd.find((r) => r.label === "Bell")!.value).toBe("6 bulbs; a ring past the 6th is a raid");
     expect(odd.find((r) => r.label === "Wanted")!.value).toBe("3 stars is a bust");
   });
 
@@ -157,10 +157,10 @@ describe("the This game rulebook — design §12, §13, §15.6, §20", () => {
 
   it("reads the Terms from the game's own numbers, not content's defaults", () => {
     const ui = html(createElement(Rulebook, { view: game({ contentOverrides: { alarm: { bulbs: 6, bustStars: 4 } } }) }));
-    expect(ui).toContain("The 6th bulb lights");
+    expect(ui).toContain("A ring past the 6th bulb");
     expect(ui).toContain("Four is a bust.");
     expect(ui).not.toContain("Three is a bust");
-    expect(ui).not.toContain("The 5th bulb");
+    expect(ui).not.toContain("past the 5th bulb");
   });
 
   it("has the Terms glossary", () => {

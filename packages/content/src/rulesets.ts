@@ -90,7 +90,7 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     round: 1,
     title: "Your move",
     lines: [
-      "Pick a room and how many coins to grab. The Lobby is silent; every other coin rings that room's bell.",
+      "Pick a room and how many coins to grab. Every coin rings that room's bell; ring past its last bulb and it's raided.",
       "A full bell brings a police raid. Drag each coin to the duffel or your pocket, then lock in: your move is final.",
     ],
   },

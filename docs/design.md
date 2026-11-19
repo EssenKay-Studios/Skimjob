@@ -45,8 +45,8 @@ No role is good or evil, and nothing pays anyone to be nice. Every player faces 
 | **Missing** | Coins taken this round that didn't reach the duffel: "N coins went missing", never who (§7.4). |
 | **Honesty** | Coins that reached the duffel ÷ coins taken from the bank, shown as a meter against the two-thirds line (§7.5). |
 | **Bell** | Each room's alarm bell: 5 bulbs [tunable] (§5). |
-| **Ring** | One noisy coin; it lights one bulb. |
-| **Raid** | The police hitting one room when its last bulb lights (§5.3). |
+| **Ring** | One coin's noise; it lights one bulb. |
+| **Raid** | The police hitting one room rung past its last bulb (§5.3). |
 | **Taped off** | A raided room, closed for 2 rounds [tunable]. |
 | **Wanted** | Up to 3 sheriff stars; +1 per raid (§5.4). |
 | **Bust** | Wanted reaches 3: the whole heist fails at once (§5.5). |
@@ -71,7 +71,7 @@ Each room offers a number of coins **per visitor** per round [tunable]. Visitors
 
 | Room | Coins per visitor | Noise | In play |
 |---|---|---|---|
-| **Lobby** | 1 | Silent | Always |
+| **Lobby** | 1 | Every coin rings once *(owner, 19 Nov)* | Always |
 | **Office** | 2 | Every coin rings once | Always |
 | **Deposit boxes** | 2 | As the Office | 5+ players |
 | **Manager's office** | 2 | As the Office | 9+ players |
@@ -96,7 +96,7 @@ Rooms in play by crew size: 3–4 players 5 rooms; 5–8 players 7 rooms; 9–12
 
 ### 3.3 Missed move
 
-A player who hasn't locked in when the round's deadline passes plays the **Lobby, 1 coin, handed in**. A missed move never shows as locked in *(owner, 6 Nov)*. If the Lobby is taped off (§5.3), the player **sits the round out**: in no room, grabbing and ringing nothing, and not on the Rooftop, so not escaping a bust (§5.5) *(owner, 7 Nov)*.
+A player who hasn't locked in when the round's deadline passes **lies low on the Rooftop**: no coins, no rings; like anyone there they cool the hottest bell (§5.6) and escape a bust (§5.5) *(owner, 19 Nov; was the Lobby, 1 coin, handed in)*. A missed move never shows as locked in *(owner, 6 Nov)*. (The engine keeps the rule that a missed move sits the round out if the missed-move room is ever taped off; the Rooftop never is, §5.5.)
 
 ### 3.4 Who you see
 
@@ -114,7 +114,7 @@ After the round, each player learns **who else was in their room** (none in a bl
 
 1. **Moves resolve:** grabs come out of the bank; powers and perks that act this round apply (Locksmith, Soft shoes, Hacker, Mole's ring, Plant evidence…).
 2. **Rings light bulbs:** each ring lights one bulb in its room (§5.2).
-3. **Raid check:** every room whose 5th bulb lit is raided: its visitors' grabs are seized, the room is taped off for 2 rounds, and Wanted goes up 1 star per raided room (§5.3).
+3. **Raid check:** every room rung past its 5th bulb (a 6th ring) is raided *(owner, 19 Nov)*: its visitors' grabs are seized, the room is taped off for 2 rounds, and Wanted goes up 1 star per raided room (§5.3).
 4. **Bust check:** if Wanted is 3 or more (two raids in one round can jump it), the game ends at once (§5.5); that round's duffel is **not** split.
 5. **Split** (only if no bust): first the Priest's absolve resolves (§11.1; its coins are set aside for the next split, not this one), then the duffel is split equally; the leftover change is the kitty (§7.2).
 6. **Cooling:** every room turns off 1 bulb, then each Rooftop player cools the hottest room by 1 more (§5.6).
@@ -132,7 +132,7 @@ Raids come before cooling, so the Rooftop can't save a room in the same round, a
 
 ### 5.1 Bells
 
-Every room has an **alarm bell with 5 bulbs** [tunable]. Every bell is **public**, always, with two exceptions: a room the Hacker hides this round (§11) shows "?" to everyone else, and a taped-off room's bell is off (§5.3).
+Every room has an **alarm bell with 5 bulbs** [tunable]. All 5 lit is still safe; a ring past them raids the room (§5.3) *(owner, 19 Nov)*. Every bell is **public**, always, with two exceptions: a room the Hacker hides this round (§11) shows "?" to everyone else, and a taped-off room's bell is off (§5.3).
 
 ### 5.2 Rings
 
@@ -142,7 +142,7 @@ Every room has an **alarm bell with 5 bulbs** [tunable]. Every bell is **public*
 
 ### 5.3 Raids
 
-When a room's **5th bulb** lights:
+When a room is **rung past its 5th bulb** (a 6th ring, the bell showing all 5 lit) *(owner, 19 Nov)*:
 - everyone inside **loses that round's grab**: the police seize it and it leaves the game. Seizure happens **before** the split, so seized coins are never handed in or pocketed;
 - the room is **taped off for 2 rounds** [tunable] ("CLOSED 2" counting down): nobody can pick it, and its bell resets to 0 *(owner, 6 Nov)*. While taped off, its bell is **off**: not shown, and nothing can ring it (no grabs; the Mole and the Hacker can't target it). It reappears at 0 when the room reopens, also when the Fixer reopens it early;
 - **Wanted goes up 1 star**;
@@ -555,7 +555,7 @@ The engine knows rounds and phases, not time. The server's scheduler calls `adva
 ### 17.3 Deadlines and lock-ins
 
 - **Early end:** a round ends at its deadline, or **10 seconds** after everyone has locked in, whichever comes first; so do the alibi window (once everyone has posted an alibi, §10.1) and a vote window (once everyone has voted, sealed votes included, §9.5). Every act is final (§3.2, §9.5, §10.1), so nothing restarts it. 10 s in every preset [tunable] *(owner, 18 Nov; was a per-preset grace of 5 s to 5 min)*. The Bail choice window always runs its full length (§9.6).
-- A missed move is the Lobby, 1 coin, handed in (§3.3).
+- A missed move lies low on the Rooftop, grabbing nothing (§3.3; owner, 19 Nov).
 - **Lock-ins are public** (who has locked in, never what), and so are who has posted an alibi and who has voted, sealed votes included (never how) *(owner, 18 Nov)*; the crew card marks each; **presence is public** (online now, or last seen), from the server and never the log. Bots show as bots.
 
 ### 17.4 Notifications
@@ -630,7 +630,7 @@ One-line texts the UI, the rulebook and the tips read from content, so they neve
 
 | Room | Text |
 |---|---|
-| Lobby | 1 coin, and not a sound. The safe choice. |
+| Lobby | 1 coin. It rings the bell once: the safe choice, not a silent one. |
 | Office | Up to 2 coins. Each coin rings the bell once. |
 | Deposit boxes | Up to 2 coins. Each coin rings the bell once. |
 | Manager's office | Up to 2 coins. Each coin rings the bell once. |
@@ -690,7 +690,7 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 | Shakedown | A vote that opens one stash; what's above the share goes into the next split. |
 | Protected | Shaken down already: safe until the next regular meeting. |
 | Wanted | One star per raid. Three is a bust. |
-| Raid | The 5th bulb lights: grabs there are seized. |
+| Raid | A ring past the 5th bulb: grabs there are seized. |
 | Bust | Wanted 3. Only the Rooftop gets away. |
 | Honesty | Coins that reached the duffel ÷ coins taken. Line: ⅔. |
 | Endings | The bank empties or round 12 ends: under ⅔ honesty nobody wins, otherwise everyone tied for the biggest stash wins. A bust (Wanted 3) ends it at once: only the Rooftop gets away, and the biggest stash there wins. |
@@ -699,7 +699,7 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 
 | Thing | Text |
 |---|---|
-| Bell | Every noisy coin lights a bulb. Light the 5th and the police raid the room. |
+| Bell | Every coin lights a bulb. All five lit is still safe; one ring more and the police raid the room. |
 | Bank | Coins left to steal. The game ends when it's empty, or after the last round. |
 | Duffel (your move) | Coins here are shared equally by the whole crew. |
 | Pocket (your move) | Coins here are yours alone. Nobody sees them, unless you're shaken down or absolved. |
@@ -724,12 +724,12 @@ Each is "What just happened / What it means / What you can do", shown once per p
 
 | Pop-up | What just happened | What it means | What you can do |
 |---|---|---|---|
-| Raid! | A room's 5th bulb lit and the police raided it. | Every grab there was seized, the room is taped off for a couple of rounds, and Wanted went up by one star. | Go somewhere else while the tape is up. Three stars is a bust. |
+| Raid! | A room was rung past its 5th bulb and the police raided it. | Every grab there was seized, the room is taped off for a couple of rounds, and Wanted went up by one star. | Go somewhere else while the tape is up. Three stars is a bust. |
 | One star from a bust | Wanted is at 2 of 3. | One more raid is a bust, and on a bust only the Rooftop gets away. | Keep the bells low, or hide on the Rooftop. |
 | A shakedown | The crew voted to open one stash. | The Shakedown line of §20.5. | Keep your pocket modest, or bring a Bail. A shaken-down player is protected until the next regular meeting. |
 | A power cut | The lights went out in one room. | Nobody there sees who else is there this round, and its cameras are offline. Its bell still rings. | Ask the crew who wanted no witnesses. An Electrician can do this. |
 | Coins went missing | The round's result shows coins that were taken but never handed in. | The Missing line of §20.5. | Watch the honesty meter: under two-thirds and the heist fails for everyone. Talk it over at the meeting. |
-| A bell rang | Someone's noisy coin lit a bulb on a room's bell. | The Bell line of §20.5. | Pick quiet rooms, or share the noise. The Rooftop cools the hottest bell. |
+| A bell rang | Someone's coin lit a bulb on a room's bell. | The Bell line of §20.5. | Take fewer coins or spread out. The Rooftop cools the hottest bell. |
 
 ---
 

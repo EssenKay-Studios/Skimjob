@@ -14,6 +14,7 @@ import { viewFor } from "./view";
 import { fullGrab } from "./grab.testkit";
 import { giveBail } from "./perks.testkit";
 import { closeAlibiWindow } from "./result.testkit";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 /** One perk per tier and no Bail, whatever the seed: Bail in the shop opens a Bail choice window after every passed shakedown (design §9.6). */
 const SHOP_NO_BAIL: readonly PerkId[] = ["tail", "softShoes", "plantEvidence"];
@@ -34,7 +35,7 @@ function config(players: number, voteVisibility: VoteVisibility = "hiddenThenRev
     job: "bank",
     eventsEnabled: false,
     voteVisibility,
-    contentOverrides,
+    contentOverrides: withOldNumbers(contentOverrides),
   };
 }
 
@@ -75,6 +76,8 @@ const ofType = <T extends GameEvent["type"]>(events: readonly GameEvent[], type:
 const LAST = <T extends GameEvent["type"]>(s: GameState, type: T) => ofType(s.log, type).at(-1);
 
 const mv = (player: string, room: string, pocket = 0, overrides: ContentOverrides = PINS) => ({ type: "submitMove", player, move: fullGrab(room, pocket, overrides) });
+/** One Lobby coin handed in: what a missed move did before it went to the Rooftop (owner, 19 Nov). */
+const lobby1 = (player: string) => ({ type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0 } });
 const ROUND = (s: GameState) => ({ type: "advance", deadline: { kind: "round", round: s.round } });
 const RESULT = (s: GameState) => ({ type: "advance", deadline: { kind: "result", round: s.resolvedRound } });
 const open = (meetingId: unknown) => ({ type: "advance", deadline: { kind: "openMeeting", meetingId } });
@@ -94,22 +97,22 @@ const CLOSE = (s: GameState) => close(s.meeting?.id);
 const RESOLVE = [ROUND];
 
 /**
- * 3 Lookouts. Round 1: p0 pockets the Vault's 6; p1 and p2 miss (the Lobby, 1
- * coin handed in each, design §3.3). The bank drops from 18 to 10, past
+ * 3 Lookouts. Round 1: p0 pockets the Vault's 6; p1 and p2 hand in a Lobby
+ * coin each. The bank drops from 18 to 10, past
  * two-thirds, so the regular meeting opens. The split: 2 coins 3 ways, share 0, kitty 2.
  */
 function regularMeeting(roles: string[] = [], mode?: VoteVisibility): GameState {
-  return run(game(3, roles, mode), mv("p0", "vault", 6), ...RESOLVE, SCHED, OPEN);
+  return run(game(3, roles, mode), mv("p0", "vault", 6), lobby1("p1"), lobby1("p2"), ...RESOLVE, SCHED, OPEN);
 }
 
 describe("regular meetings at the bank's thirds — design §9.1, §4.2 step 9", () => {
   it("a regular meeting follows the round in which the bank first drops to two-thirds; not before", () => {
-    // Round 1: everyone misses, 3 coins taken: 15 of 18 left, no third gone.
-    let s = run(game(3), ...RESOLVE);
+    // Round 1: everyone hands in a Lobby coin, 3 coins taken: 15 of 18 left, no third gone.
+    let s = run(game(3), lobby1("p0"), lobby1("p1"), lobby1("p2"), ...RESOLVE);
     expect([s.bank, s.thirds, s.meetingDue]).toEqual([15, 0, null]);
     expect(s.phase).toEqual({ kind: "result", round: 1 });
     // Round 2: p0's Vault grab leaves 15 − 6 − 2 = 7: a third is gone.
-    s = run(s, RESULT, mv("p0", "vault"), ROUND);
+    s = run(s, RESULT, mv("p0", "vault"), lobby1("p1"), lobby1("p2"), ROUND);
     expect([s.bank, s.thirds, s.meetingDue]).toEqual([7, 1, "regular"]);
     expect(s.phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
     const before = run(s, SCHED);
@@ -121,16 +124,16 @@ describe("regular meetings at the bank's thirds — design §9.1, §4.2 step 9",
 
   it("then again at one-third; a round crossing both thirds calls one regular meeting, and no third calls another", () => {
     // p0 and p1 grab the Vault's 6 each: 18 − 12 − 1 = 5 left, two thirds gone at once.
-    let s = run(game(3), mv("p0", "vault"), mv("p1", "vault"), ...RESOLVE);
+    let s = run(game(3), mv("p0", "vault"), mv("p1", "vault"), lobby1("p2"), ...RESOLVE);
     expect([s.bank, s.thirds]).toEqual([5, 2]);
     expect(s.phase).toMatchObject({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
-    s = run(s, SCHED, OPEN, CLOSE, RESULT, mv("p0", "lobby"), ...RESOLVE);
+    s = run(s, SCHED, OPEN, CLOSE, RESULT, mv("p0", "lobby"), lobby1("p1"), lobby1("p2"), ...RESOLVE);
     // 5 − 2 − 2 = 1 left: no third left to cross, so the result window follows.
     expect([s.bank, s.phase.kind]).toEqual([1, "result"]);
     expect(ofType(s.log, "meetingOpened")).toHaveLength(1);
 
     // One third at a time: 18 → 10 (meeting-1), then 10 → 5 (meeting-2).
-    let t = run(regularMeeting(), CLOSE, RESULT, mv("p0", "lobby"), mv("p1", "lobby"), ...RESOLVE);
+    let t = run(regularMeeting(), CLOSE, RESULT, mv("p0", "lobby"), mv("p1", "lobby"), lobby1("p2"), ...RESOLVE);
     expect([t.bank, t.thirds]).toEqual([5, 2]);
     t = run(t, SCHED, OPEN);
     expect(t.meeting).toMatchObject({ id: "meeting-2", kind: "regular" });
@@ -179,7 +182,7 @@ describe("police briefings — design §9.2", () => {
 
   it("a raid in the round that crosses a third: one meeting, and it counts as regular", () => {
     const both: ContentOverrides = { ...PINS, alarm: { bulbs: 4 } };
-    const s = run(game(3, [], undefined, both), mv("p0", "vault", 0, both), ...RESOLVE);
+    const s = run(game(3, [], undefined, both), mv("p0", "vault", 0, both), lobby1("p1"), lobby1("p2"), ...RESOLVE);
     expect([s.wanted, s.bank]).toEqual([1, 10]);
     expect(s.phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
     expect(run(s, SCHED, OPEN).stretch).toBe(2);
@@ -445,8 +448,8 @@ describe("shakedowns against the share — design §9.6, §7.1, §7.5", () => {
     expect(LAST(after, "shakedownResolved")).toEqual({ type: "shakedownResolved", visibility: { kind: "public" }, meetingId: "meeting-1", target: "p0", stashRevealed: 6, taken: 6, clean: false });
     expect([after.players.p0?.stash, after.setAside, after.reached]).toEqual([0, 6, 2]);
     expect(after.phase).toEqual({ kind: "result", round: 1 });
-    // Round 2, everyone misses: 3 handed in + the 6 set aside + the kitty's 2 = 11, cut 3, kitty 2.
-    after = run(after, RESULT, ROUND);
+    // Round 2, a Lobby coin each: 3 handed in + the 6 set aside + the kitty's 2 = 11, cut 3, kitty 2.
+    after = run(after, RESULT, lobby1("p0"), lobby1("p1"), lobby1("p2"), ROUND);
     expect(LAST(after, "duffelSplit")).toMatchObject({ handedIn: 3, setAside: 6, kittyIn: 2, cut: 3, kitty: 2 });
     expect([after.setAside, after.reached, after.players.p0?.stash]).toEqual([0, 2 + 3 + 6, 3]);
     expect(LAST(after, "roundResolved")?.honesty).toEqual({ reached: 11, taken: 11 });
@@ -508,7 +511,7 @@ describe("shakedown protection — design §9.7", () => {
 
 describe("determinism and the event log — design §19.1", () => {
   const script = (): GameState => {
-    let s = run(game(4, ["hacker", "lookout", "priest"]), mv("p3", "vault", 6), seal("p2", "p3"), propose("p1", "x"));
+    let s = run(game(4, ["hacker", "lookout", "priest"]), mv("p3", "vault", 6), lobby1("p0"), lobby1("p1"), lobby1("p2"), seal("p2", "p3"), propose("p1", "x"));
     s = run(s, (x: GameState) => accept("p0", x.proposals[0]!.id), (x: GameState) => accept("p3", x.proposals[0]!.id), ...RESOLVE);
     s = run(s, OPEN, vote("p0", "p3"), vote("p1", "p3"), CLOSE, emergency("p0"), OPEN, vote("p0", null), CLOSE);
     return s;

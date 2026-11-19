@@ -11,6 +11,7 @@ import { viewFor } from "./view";
 import { closeAlibiWindow, closeResultWindow } from "./result.testkit";
 import { fullGrab } from "./grab.testkit";
 import { giveTail } from "./perks.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 function game(players: number, roles: string[], voteVisibility: VoteVisibility = "hiddenThenRevealed"): GameState {
   const cfg = {
@@ -19,6 +20,8 @@ function game(players: number, roles: string[], voteVisibility: VoteVisibility =
     job: "bank",
     eventsEnabled: false,
     voteVisibility,
+    // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: OLD_NUMBERS,
   };
   let seat = 0;
   return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)));

@@ -8,6 +8,7 @@ import { closeAlibiWindow } from "./result.testkit";
 import { lockedIn, viewFor } from "./view";
 import { slotLocks } from "./meeting";
 import { fullGrab } from "./grab.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 function config(humans: readonly boolean[], seed = "lockin-qa"): GameConfig {
   return {
@@ -16,6 +17,8 @@ function config(humans: readonly boolean[], seed = "lockin-qa"): GameConfig {
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
+    // Twelve seats in the Lobby would raid it now; these scripts keep the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: OLD_NUMBERS,
   };
 }
 const crew = (n: number, humans = n) => createGame(config(Array.from({ length: n }, (_, i) => i < humans)));

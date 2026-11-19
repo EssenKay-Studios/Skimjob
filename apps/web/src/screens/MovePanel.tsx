@@ -145,7 +145,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
         <p className="move__missed" role="status">
           {missed.room === null
             ? `You missed round ${missed.round}: the default room is taped off, so you sat the round out.`
-            : `You missed round ${missed.round}: the default move sent you to the ${roomName(missed.room)}, handing everything in.`}
+            : `You missed round ${missed.round}: you lay low on the ${roomName(missed.room)}, grabbing nothing.`}
         </p>
       )}
       {/* design §3.2: computed from public information (the bank, the rooms in play, the crew size). */}
@@ -188,7 +188,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
             bell={<AlarmBell bulbs={preview.bulbs} lit={preview.lit ?? 0} preview={preview.adds} hidden={preview.lit === null} />}
           />
           {/* design §5.3: the others' rings are unknown, so only your own grab is warned about. */}
-          {preview.raid && grab > 0 && <p className="move__warn">Your grab alone would light the last bulb: a raid, and you'd lose the grab.</p>}
+          {preview.raid && grab > 0 && <p className="move__warn">Your grab alone would ring past the last bulb: a raid, and you'd lose the grab.</p>}
           <p className="meta move__share" aria-live="polite">
             {bags.duffel > 0
               ? `Share is ${view.share}. Your ${bags.duffel} duffel ${bags.duffel === 1 ? "coin adds" : "coins add"} about ${Math.round(shareEach(view, bags.duffel) * 10) / 10} to each share.`
@@ -203,7 +203,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
           {picked ? `Grab from ${picked.name}` : "Pick a room"}
         </Button>
         <p className="meta move__status" aria-live="polite">
-          {`Your move is final once you lock it in. Miss the deadline and you go to the ${roomName(defaultRoom(view))}, handing everything in.`}
+          {`Your move is final once you lock it in. Miss the deadline and you lie low on the ${roomName(defaultRoom(view))}, grabbing nothing.`}
         </p>
       </div>
     </SketchFrame>

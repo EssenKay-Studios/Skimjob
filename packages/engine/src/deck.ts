@@ -24,16 +24,16 @@ function cardDef(id: string, events: EventTable = EVENTS): EventDef {
 /** This round's card effect, or null if no card was flipped. */
 const cardEffect = (state: GameState): EventEffect | null => (state.card ? cardDef(state.card.id, eventsFor(state.config)).effect : null);
 
-/** The rooms Lockdown may close in a round that has just started: open ones, never the Lobby or the Rooftop. design §13 */
-function closable(started: GameState): RoomId[] {
+/** The rooms Lockdown may close in a round that has just started: open ones, never one it spares (the Lobby), the missed-move room or the Rooftop. design §13 */
+function closable(started: GameState, spares: readonly RoomId[]): RoomId[] {
   const job = jobFor(started.config);
-  return started.rooms.filter((r) => !isTaped(started, r) && r !== job.defaultRoom && !job.rooms[r]?.lieLow);
+  return started.rooms.filter((r) => !isTaped(started, r) && !spares.includes(r) && r !== job.defaultRoom && !job.rooms[r]?.lieLow);
 }
 
 /** Whether `card` can apply in a round that has just started: Lockdown needs a closable room, Shift change its room open. design §13 */
 function applies(started: GameState, card: string): boolean {
   const effect = cardDef(card, eventsFor(started.config)).effect;
-  if (effect.kind === "lockdown") return closable(started).length > 0;
+  if (effect.kind === "lockdown") return closable(started, effect.spares).length > 0;
   if (effect.kind === "roomSurge") return started.rooms.includes(effect.room) && !isTaped(started, effect.room);
   return true;
 }
@@ -46,7 +46,7 @@ function applies(started: GameState, card: string): boolean {
 function flip(started: GameState, round: number, card: string, draw: Draw): GameEvent[] {
   const effect = cardDef(card, eventsFor(started.config)).effect;
   const flipped = (room: RoomId | null): GameEvent => ({ type: "eventFlipped", visibility: PUBLIC, round, card, room });
-  if (effect.kind === "lockdown") return [flipped(draw.pick(closable(started)))];
+  if (effect.kind === "lockdown") return [flipped(draw.pick(closable(started, effect.spares)))];
   if (effect.kind !== "insideTip") return [flipped(null)];
   const player = draw.pick(started.playerOrder);
   const subject = draw.pick(started.playerOrder.filter((id) => id !== player));

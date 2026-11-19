@@ -14,6 +14,7 @@ import { giveTail } from "./perks.testkit";
 import { ringsOf, roomDef } from "./job";
 import { outcomeFor } from "./end";
 import { ROLE_HANDLERS } from "./roles";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
   return {
@@ -28,7 +29,7 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
 
 /** A new game with chosen roles (seat i gets roles[i], a Lookout if missing: its power acts only when used). */
 function game(players: number, roles: string[], overrides: ContentOverrides | null = null, extra: Partial<GameConfig> = {}): GameState {
-  const cfg = config(players, { ...extra, contentOverrides: overrides });
+  const cfg = config(players, { ...extra, contentOverrides: withOldNumbers(overrides) });
   let seat = 0;
   return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)));
 }
@@ -320,7 +321,8 @@ describe("Hacker: once between meetings, hide one open room's bell this round â€
       const v = viewFor(after, id);
       expect(v.bells).not.toHaveProperty("vault");
       expect(v.hiddenBells).toEqual(["vault"]);
-      expect(JSON.stringify([...v.ledger, ...v.caseFile])).not.toMatch(/"bulbs"/);
+      // (The game's own config, with its content overrides, is the one public event that may say "bulbs".)
+      expect(JSON.stringify([...v.ledger, ...v.caseFile].filter((e) => e.event.type !== "gameCreated"))).not.toMatch(/"bulbs"/);
     }
     expect(viewFor(after, "p0").bells.vault).toBe(2);
     expect(used(after, "p0").usedThisStretch).toBe(1);
@@ -447,8 +449,8 @@ describe("Priest: once between meetings, absolve one player at the split â€” des
   });
 
   it("on a bust it never resolves: the target keeps the stash and the Priest's use is spent", () => {
-    // Bells of 3 bulbs and a bust at 1 star: the Vault's 3 coins raid it.
-    let s = game(3, ["priest"], { alarm: { bulbs: 3, bustStars: 1 } });
+    // Bells of 2 bulbs and a bust at 1 star: the Vault's 3 coins ring past them and raid it.
+    let s = game(3, ["priest"], { alarm: { bulbs: 2, bustStars: 1 } });
     s = run(s, mv("p0", "lobby"), mv("p1", "office", 1), mv("p2", "lobby"), ROUND);
     const stash = s.players.p1?.stash;
     const after = run(s, mv("p0", "lobby", 0, absolve("p1")), mv("p1", "rooftop"), mv("p2", "vault"), ROUND);

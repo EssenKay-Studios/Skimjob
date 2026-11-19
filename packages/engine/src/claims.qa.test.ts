@@ -6,6 +6,7 @@ import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { handleThroughResult } from "./result.testkit";
+import { lobbyCoins, OLD_NUMBERS } from "./oldNumbers.testkit";
 
 const cfg = (n: number, extra: Partial<GameConfig> = {}): GameConfig => ({
   seed: `qa-claim-${n}`,
@@ -27,8 +28,10 @@ const refused = (s: GameState, command: unknown): string => {
   return r.reason;
 };
 const roleClaims = (log: readonly GameEvent[]) => log.flatMap((e) => (e.type === "said" && e.statement.kind === "role" ? [e.statement] : []));
+/** The round's deadline, after every seat without a move hands in a Lobby coin (as missed moves did before 19 Nov). */
 const roundAdvance = (s: GameState): GameState => {
   const round = s.round;
+  for (const c of lobbyCoins(s)) s = step(s, c).state;
   const r = handleThroughResult(s, { type: "advance", deadline: { kind: "round", round } });
   if (!r.ok) throw new Error(r.reason);
   return r.state;
@@ -66,6 +69,7 @@ describe("claimRole — QA PR #37, design §11.3", () => {
       s = step(s, { type: "claimRole", player, role }).state;
     };
     tryClaim("p0", "lookout"); // planning, stretch 1
+    for (const c of lobbyCoins(s)) s = step(s, c).state;
     s = step(s, { type: "advance", deadline: { kind: "round", round: 1 } }).state;
     expect(s.phase.kind).toBe("alibi");
     tryClaim("p1", "auditor");
@@ -82,7 +86,8 @@ describe("claimRole — QA PR #37, design §11.3", () => {
   });
 
   it("claims in every stretch up to the round cap, then refused once the game really ends (played out, not a patched phase)", () => {
-    let s = createGame(cfg(3));
+    // The Lobby's coins would raid it round after round, so this script keeps the old numbers.
+    let s = createGame(cfg(3, { contentOverrides: OLD_NUMBERS }));
     const stretches: number[] = [];
     for (let guard = 0; s.phase.kind !== "ended" && guard < 200; guard++) {
       const r = handleCommand(s, { type: "claimRole", player: "p0", role: "lookout" });
@@ -103,7 +108,7 @@ describe("claimRole — QA PR #37, design §11.3", () => {
       } else if (p.kind !== "ended") throw new Error(`unexpected phase ${p.kind}`);
     }
     expect(s.phase.kind).toBe("ended");
-    // Default moves take 3 of the 48 coins a round: regular meetings after rounds 6 and 11 (design §9.1).
+    // Lobby coins take 3 of the 48 coins a round: regular meetings after rounds 6 and 11 (design §9.1).
     expect(stretches).toEqual([1, 2, 3]);
     expect(refused(s, { type: "claimRole", player: "p1", role: "lookout" })).toMatch(/over/);
   });

@@ -15,6 +15,7 @@ import { closedRoom, startRound } from "./deck";
 import { withRng, type Draw } from "./handle";
 import { seedRng } from "./rng";
 import { fullGrab } from "./grab.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
   return {
@@ -291,12 +292,12 @@ describe("QA §13: Lockdown", () => {
     }
   });
 
-  it("the closed room refuses moves only that round; missed moves still go to the Lobby", () => {
+  it("the closed room refuses moves only that round; missed moves still lie low on the Rooftop (design §3.3)", () => {
     const s = withCard(resolve(game(3)), "lockdown", "office");
     expect(closedRoom(s)).toBe("office");
     expect(handleThroughResult(s, { type: "submitMove", player: "p0", move: fullGrab("office") }).ok).toBe(false);
     const after = resolve(s, {}, ["p0"]);
-    expect(find(lastRound(after), "coinsGrabbed").find((e) => e.player === "p0")).toMatchObject({ room: "lobby", duffel: 1 });
+    expect(find(lastRound(after), "coinsGrabbed").find((e) => e.player === "p0")).toMatchObject({ room: "rooftop", duffel: 0 });
     expect(closedRoom(after)).toBeNull();
     expect(handleThroughResult(after, { type: "submitMove", player: "p0", move: fullGrab("office") }).ok).toBe(true);
   });
@@ -338,7 +339,8 @@ describe("QA §13: no card that can't apply ever flips in a real game", () => {
   it("with real bells (raids taping rooms), every flipped Shift change has the Vault open and every Lockdown names an open closable room", () => {
     let checked = 0;
     for (let i = 0; i < 20; i++) {
-      const all = states(createGame(config(3, { seed: `real-${i}`, contentOverrides: null })));
+      // Real bells, on the old numbers: the script's filler is the Lobby (oldNumbers.testkit.ts).
+      const all = states(createGame(config(3, { seed: `real-${i}`, contentOverrides: OLD_NUMBERS })));
       for (const s of all) {
         if (s.phase.kind !== "planning" || !s.card || s.card.round !== s.round) continue;
         checked++;
@@ -356,12 +358,11 @@ describe("QA §13: no card that can't apply ever flips in a real game", () => {
 });
 
 describe("QA §13: the Audit's duffel counts", () => {
-  it("counts duffel coins only (pockets excluded), sums visitors, counts a missed move's Lobby coin, lists every room in play at 8 players", () => {
+  it("counts duffel coins only (pockets excluded), sums visitors, counts Lobby coins, lists every room in play at 8 players", () => {
     const base = withCard(resolve(game(8)), "audit");
     const s = resolve(
       base,
-      { p0: fullGrab("vault", 3), p1: fullGrab("vault", 1), p2: fullGrab("office", 1), p3: fullGrab("depositBoxes", 0), p4: fullGrab("rooftop"), p5: { ...fullGrab("security"), watch: "vault" } },
-      ["p6", "p7"],
+      { p0: fullGrab("vault", 3), p1: fullGrab("vault", 1), p2: fullGrab("office", 1), p3: fullGrab("depositBoxes", 0), p4: fullGrab("rooftop"), p5: { ...fullGrab("security"), watch: "vault" }, p6: fullGrab("lobby"), p7: fullGrab("lobby") },
     );
     const report = find(lastRound(s), "auditReport");
     expect(report).toHaveLength(1);
@@ -585,7 +586,7 @@ describe("QA §13: a card that can't apply is redrawn (owner, 8 Nov)", () => {
   it("whole games with raids on (tape, so redraws happen) are deterministic: same seed, same log, and the log replays", () => {
     for (const n of [3, 12]) {
       for (let i = 0; i < 4; i++) {
-        const cfg = config(n, { seed: `bells-redraw-${n}-${i}`, contentOverrides: null });
+        const cfg = config(n, { seed: `bells-redraw-${n}-${i}`, contentOverrides: OLD_NUMBERS });
         const end = playThrough(createGame(cfg));
         expect(playThrough(createGame(cfg)).log).toEqual(end.log);
         expect(replay(end.config, end.log)).toEqual(end);

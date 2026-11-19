@@ -20,6 +20,7 @@ import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { fullGrab } from "./grab.testkit";
+import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
 function config(players: number, voteVisibility: VoteVisibility): GameConfig {
   return {
@@ -30,7 +31,8 @@ function config(players: number, voteVisibility: VoteVisibility): GameConfig {
     eventsEnabled: true,
     voteVisibility,
     // design §5: bells ring, raids tape rooms off (briefings) and Wanted rises, but no bust, so the script reaches every meeting.
-    contentOverrides: { alarm: { bustStars: 99 } },
+    // The script's filler is the Lobby, so it keeps the old numbers (OLD_NUMBERS).
+    contentOverrides: { ...OLD_NUMBERS, alarm: { ...OLD_NUMBERS.alarm, bustStars: 99 } },
   };
 }
 
@@ -137,7 +139,7 @@ function playGame(players: number, voteVisibility: VoteVisibility, dark = false)
       if (role === "lookout") move.ability = { kind: "lookout", rooms: [s.rooms[(i + round + 1) % s.rooms.length]] };
       // design §11.1: the Hacker hides the Vault's bell (or the Office's) every third round, when charged; two Hackers collide (§11.4).
       const fresh = s.players[id]?.roleState.usedThisStretch === 0;
-      if (role === "hacker" && round % 3 === 1 && fresh) move.ability = { kind: "hide", room: Object.hasOwn(s.taped, "vault") ? "office" : "vault" };
+      if (role === "hacker" && round % 3 === 1 && fresh) move.ability = { kind: "hide", room: Object.hasOwn(s.taped, "vault") || s.card?.room === "vault" ? "office" : "vault" };
       // design §11.1: the Electrician cuts the Office's power for the next round every third round, when charged.
       if (role === "electrician" && round % 3 === 2 && fresh) move.ability = { kind: "blackout", room: "office" };
       if (role === "priest" && round % 3 === 1 && fresh && absolveTarget !== id) move.ability = { kind: "absolve", target: absolveTarget };

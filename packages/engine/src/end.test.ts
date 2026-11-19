@@ -10,6 +10,7 @@ import { handleCommand } from "./handle";
 import { NO_RAIDS } from "./v01-numbers.testkit";
 import { outcomeFor, ranking } from "./end";
 import { honesty } from "./shares";
+import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, overrides?: ContentOverrides): GameConfig {
   return {
@@ -18,7 +19,8 @@ function config(players: number, overrides?: ContentOverrides): GameConfig {
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    ...(overrides && { contentOverrides: overrides }),
+    // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
+    contentOverrides: withOldNumbers(overrides),
   };
 }
 

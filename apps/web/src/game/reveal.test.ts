@@ -57,8 +57,8 @@ describe("each round's lies — design §15.5, §18 board 5", () => {
   });
 
   it("says a player sat the round out, you or another", () => {
-    expect(satOutText("p1", ctx)).toBe("You sat the round out: the Lobby was taped off.");
-    expect(satOutText("p3", ctx)).toBe("Cy sat the round out: the Lobby was taped off.");
+    expect(satOutText("p1", ctx)).toBe("You sat the round out: the default room was taped off.");
+    expect(satOutText("p3", ctx)).toBe("Cy sat the round out: the default room was taped off.");
   });
 });
 
@@ -123,7 +123,7 @@ describe("<Reveal>", () => {
     expect(html).toMatch(/class="snap__stamp snap__stamp--lie">LIE</);
     expect(html).toMatch(/data-room="vault".*?really:<\/span><span class="snap__liar">/);
     expect(html).toContain("Went: Vault");
-    expect(html).toContain("Cy sat the round out: the Lobby was taped off.");
+    expect(html).toContain("Cy sat the round out: the default room was taped off.");
   });
 
   it("says the last round had no alibi window (design §10.1)", () => {

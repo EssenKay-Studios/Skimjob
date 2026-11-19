@@ -84,7 +84,7 @@ describe("describeEvent", () => {
   // design §5.1: a missed deadline shows the default move.
   it("says when the default move was made", () => {
     expect(describeEvent(sampleEvents.defaultMoveAssigned, { ...asAna, me: "ben" })).toBe(
-      "You missed round 1's deadline: the default move went to the Lobby, handing everything in.",
+      "You missed round 1's deadline: you lay low on the Rooftop, grabbing nothing.",
     );
     // design §3.3 (owner, 7 Nov): with the default room taped off, the round is sat out.
     expect(describeEvent({ ...sampleEvents.defaultMoveAssigned, move: null }, { ...asAna, me: "ben" })).toBe(

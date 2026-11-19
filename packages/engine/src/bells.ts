@@ -23,16 +23,20 @@ const openRooms = (rooms: readonly RoomId[], bells: Readonly<Record<RoomId, numb
 
 /**
  * design §5.2 (§4.2 step 2): each ring lights one bulb of its room's bell,
- * up to its `bulbs`. Rings in a room whose bell is off are never counted
- * (nobody can be there). Returns every open room's lit bulbs.
+ * up to its `bulbs` (all of them lit is still safe). Rings in a room whose
+ * bell is off are never counted (nobody can be there). Returns every open
+ * room's lit bulbs.
  */
 export function ringBells(rooms: readonly RoomId[], bells: Readonly<Record<RoomId, number>>, rings: ReadonlyMap<RoomId, number>, bulbs: number): Record<RoomId, number> {
   return Object.fromEntries(openRooms(rooms, bells).map((r) => [r, Math.min(bulbs, (bells[r] as number) + (rings.get(r) ?? 0))]));
 }
 
-/** design §5.3 (§4.2 step 3): the rooms whose last bulb is lit, in `rooms` order. */
-export const raidedRooms = (rooms: readonly RoomId[], bells: Readonly<Record<RoomId, number>>, bulbs: number): RoomId[] =>
-  openRooms(rooms, bells).filter((r) => (bells[r] as number) >= bulbs);
+/**
+ * design §5.3 (§4.2 step 3): the rooms raided this round, in `rooms` order: those whose rings, on top
+ * of the bulbs already lit, would light one more than the bell has (owner, 19 Nov: the 6th of 5).
+ */
+export const raidedRooms = (rooms: readonly RoomId[], bells: Readonly<Record<RoomId, number>>, rings: ReadonlyMap<RoomId, number>, bulbs: number): RoomId[] =>
+  openRooms(rooms, bells).filter((r) => (bells[r] as number) + (rings.get(r) ?? 0) > bulbs);
 
 /**
  * design §5.6 (§4.2 step 6): every open room turns off 1 bulb (never below 0),

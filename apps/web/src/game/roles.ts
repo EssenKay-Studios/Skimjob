@@ -140,7 +140,7 @@ export function numberRows(view: PlayerView): NumberRow[] {
       value: `${job.bank.coinsPerPlayer * crew} coins (${perPlayer})`,
     },
     { label: "Rounds", value: `up to ${job.roundCap}` },
-    { label: "Bell", value: `${bulbs} bulbs; the ${ordinal(bulbs)} is a raid` },
+    { label: "Bell", value: `${bulbs} bulbs; a ring past the ${ordinal(bulbs)} is a raid` },
     {
       label: "Raid",
       value: `seized grab, closed ${tapedRounds} rounds, Wanted +1`,

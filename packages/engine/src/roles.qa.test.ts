@@ -21,6 +21,7 @@ import { viewFor } from "./view";
 import { giveBail } from "./perks.testkit";
 import { fullGrab } from "./grab.testkit";
 import { R6_COINS } from "./v01-numbers.testkit";
+import { lobbyCoins, withOldNumbers } from "./oldNumbers.testkit";
 
 const MODES: readonly VoteVisibility[] = ["hiddenThenRevealed", "open", "secret"];
 
@@ -33,7 +34,8 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
     voteVisibility: "hiddenThenRevealed",
     ...extra,
     // R6 room yields as coins (the scripts' numbers), and a bank of 20 a player, so regular meetings come every few rounds (design §9.1).
-    contentOverrides: { ...R6_COINS, bank: { coinsPerPlayer: 20 }, ...extra.contentOverrides },
+    // On the old bell numbers too: the Lobby is these scripts' filler (oldNumbers.testkit.ts).
+    contentOverrides: withOldNumbers({ ...R6_COINS, bank: { coinsPerPlayer: 20 }, ...extra.contentOverrides }),
   };
 }
 
@@ -419,7 +421,7 @@ describe("QA Hacker: a hidden bell blinds no feed — design §5.1, §11.1", () 
     s = run(s, ROUND);
     expect(s.players.p0?.roleState.usedThisStretch).toBe(1);
     expect(reason(s, hide("office"))).toMatch(/already hidden/);
-    while (s.phase.kind !== "awaitingMeeting") s = run(s, ROUND);
+    while (s.phase.kind !== "awaitingMeeting") s = run(s, ...lobbyCoins(s), ROUND);
     expect(reason(s, hide("office"))).toMatch(/round is being planned/);
     s = closeAll(dueMeeting(s));
     expect(s.players.p0?.roleState.usedThisStretch).toBe(0);
@@ -445,7 +447,7 @@ describe("QA Bail choice window (Bail in the shop): deadline, wrong phase — de
 
   it("a regular meeting's window ends in the result window, where an emergency can still be called — design §9.3", () => {
     let s = run(withBail(game(3, [])), mv("p1", "vault", 6), ROUND);
-    while (s.phase.kind !== "awaitingMeeting") s = run(s, ROUND);
+    while (s.phase.kind !== "awaitingMeeting") s = run(s, ...lobbyCoins(s), ROUND);
     s = run(dueMeeting(s), vote("p0", "p1"), vote("p2", "p1"), CLOSE);
     expect(s.phase.kind).toBe("shakedownPending");
     s = run(s, RESOLVE);

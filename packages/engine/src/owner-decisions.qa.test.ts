@@ -12,6 +12,7 @@ import { roundJob } from "./deck";
 import { viewFor } from "./view";
 import { R6_COINS } from "./v01-numbers.testkit";
 import { fullGrab } from "./grab.testkit";
+import { lobbyCoins } from "./oldNumbers.testkit";
 
 const seats = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true }));
 function config(n: number, extra: Partial<GameConfig> = {}): GameConfig {
@@ -147,8 +148,9 @@ describe("QA alibis only in the alibi window — design §10 (owner, 13 Nov)", (
   });
 
   it("a round that calls a meeting: it is awaited as the alibi window closes and opens at its locked slot (design §4.2 step 9, §10)", () => {
-    // A bank of 9: round 1's three missed moves leave 6, a third gone (design §9.1).
-    let s = run(game(config(3, { contentOverrides: { ...R6_COINS, bank: { coinsPerPlayer: 3 } } })), { type: "proposeMeeting", player: "p0", slot: "x" }, { type: "acceptMeeting", player: "p1", proposalId: "proposal-1" }, ROUND, ALIBI);
+    // A bank of 9: round 1's three Lobby coins leave 6, a third gone (design §9.1).
+    const small = game(config(3, { contentOverrides: { ...R6_COINS, bank: { coinsPerPlayer: 3 } } }));
+    let s = run(small, ...lobbyCoins(small), { type: "proposeMeeting", player: "p0", slot: "x" }, { type: "acceptMeeting", player: "p1", proposalId: "proposal-1" }, ROUND, ALIBI);
     expect(s.phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
     expect(refused(s, { type: "callEmergency", player: "p2" })).toMatch(/between a round's result/);
     s = run(s, open("meeting-1"));

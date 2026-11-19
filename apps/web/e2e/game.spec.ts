@@ -121,7 +121,7 @@ test("a host and a guest play a 15-min game against bots to the end @move", asyn
   // The guest missed every deadline: the default move is on their board (design §3.3), and they see the end too.
   await showResult(guest);
   await openPanel(guest, "Case");
-  await expect(await openLeads(guest)).toContainText("Seen by you You missed round 1's deadline: the default move went to the Lobby");
+  await expect(await openLeads(guest, 1)).toContainText("Seen by you You missed round 1's deadline: you lay low on the Rooftop, grabbing nothing.");
   expect(errors).toEqual([]);
   await guestCtx.close();
 });
@@ -149,7 +149,7 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
   await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible();
-  await expect(page.getByText("Miss the deadline and you go to the Lobby, handing everything in.")).toBeVisible();
+  await expect(page.getByText("Miss the deadline and you lie low on the Rooftop, grabbing nothing.")).toBeVisible();
   await expect(page.locator(".move__lock")).toBeDisabled();
   // design §15.6: no room buttons and no room row; rooms are picked on the bank.
   await expect(page.getByText("Tap a room on the bank.")).toBeVisible();
@@ -275,7 +275,7 @@ test("shows the default move after a missed round (design §5.1) @move", async (
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
   await expect(page.getByRole("heading", { name: "Round 2 · Pick your room", level: 2 })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("status").filter({ hasText: "You missed round 1: the default move sent you to the Lobby" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "You missed round 1: you lay low on the Rooftop, grabbing nothing." })).toBeVisible();
 });
 
 test("a game you're not in says so @move", async ({ page }) => {

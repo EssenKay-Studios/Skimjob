@@ -273,8 +273,8 @@ describe("the end screen on a failed heist (design §8)", () => {
 
   it("a success names the winner and its reason, and never says Loss", () => {
     let s = game(config(4, { seed: "win", contentOverrides: null }));
-    // The Vault until its first raid, then the silent Lobby: no bust.
-    s = playOut(s, (st) => (st.wanted > 0 || Object.hasOwn(st.taped, "vault") ? "lobby" : "vault"), 0);
+    // The Vault until its first raid, then the Rooftop, which cools and takes nothing: no bust.
+    s = playOut(s, (st) => (st.wanted > 0 || Object.hasOwn(st.taped, "vault") ? "rooftop" : "vault"), 0);
     expect(s.phase.kind === "ended" && s.phase.outcome.result).toBe("success");
     const ui = html(createElement(GameOver, { view: viewFor(s, "p0") }));
     expect(ui).toContain(">Winner<");

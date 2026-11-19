@@ -516,17 +516,18 @@ describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
     for (const c of clients) expect(c.lastView().ledger.filter((e) => e.event.type === "roomRaided")).toHaveLength(3);
   }, 60_000);
 
-  it("the heist is sunk by theft: a crew pocketing every Lobby coin plays to the round cap below the honesty line (design §6.2, §8.4)", async () => {
+  it("the heist is sunk by theft: one thief pockets every Lobby coin while two lie low, to the round cap below the honesty line (design §6.2, §8.4)", async () => {
     const game = await startGame(3, 0, { eventsEnabled: false });
     const clients = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
-    const refused = await play(game, clients, clients.map(() => steadyBrain("lobby", true)));
+    // The Lobby's coin rings (owner, 19 Nov); the two on the Rooftop cool it back each round (design §5.6), so it is never raided.
+    const refused = await play(game, clients, clients.map((_, i) => steadyBrain(i === 0 ? "lobby" : "rooftop", true)));
     const final = await finish(game, clients, refused, app.live.botRefusals.length);
-    // Every stash is equal: only a Mole or Fixer dealt here wins a heist sunk by theft (design §8.4, their handlers).
+    // Only a Mole or Fixer dealt here wins a heist sunk by theft (design §8.4, their handlers).
     const sunkWinners = final.playerOrder.filter((p) => ["mole", "fixer"].includes(final.players[p]!.role));
     expect(final.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "theft", winners: sunkWinners } });
-    expect([final.round, final.reached, final.share, final.bank]).toEqual([BANK_JOB.roundCap, 0, 0, 48 - 3 * BANK_JOB.roundCap]);
-    // design §6.2, §9.1: a regular meeting at each third of the bank (48 → 30 in round 6, → 15 in round 11); none after the last round.
-    expect(final.log.filter((e) => e.type === "meetingOpened").map((e) => e.type === "meetingOpened" && e.kind)).toEqual(["regular", "regular"]);
+    expect([final.round, final.reached, final.share, final.bank, final.wanted]).toEqual([BANK_JOB.roundCap, 0, 0, 48 - BANK_JOB.roundCap, 0]);
+    // design §6.2, §9.1: a regular meeting only at a third of the bank gone (48 → 32), which 12 coins never reach.
+    expect(final.log.filter((e) => e.type === "meetingOpened")).toEqual([]);
   }, 60_000);
 
   it("hostile input over a socket is refused and the game carries on (bad shapes, forged ids, system commands)", async () => {

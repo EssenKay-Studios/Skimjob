@@ -107,7 +107,7 @@ const STEADY: (Move | null)[][] = [
   [m("security", 0, { watch: "vault" }), m("vault", 3), m("lobby")], // in +1
   [m("rooftop"), m("rooftop"), m("lobby")], //                          in +1
   [m("lobby", 1), m("office", 2), m("lobby")], //                       in +1
-  [null, m("office", 1), m("lobby")], //    p0 misses: Lobby, 1 in:     in +3
+  [m("lobby"), m("office", 1), m("lobby")], //                         in +3
   [m("vault"), m("vault"), m("lobby")], //                              in +7
   [m("vault", 2), m("vault", 2), m("lobby")], //                        in +3
   [m("vault", 3), m("rooftop"), m("lobby")], //                         in +1
@@ -120,7 +120,7 @@ const THREE: (Move | null)[][] = [
   [m("vault"), m("office", 1, L("vault")), m("lobby", 1)], //          in +4
   [m("vault"), m("vault", 3), m("vault", 3)], //                       in +3
   [m("rooftop"), m("rooftop"), m("security", 0, { watch: "rooftop" })], //  in 0
-  [null, m("lobby", 1, L("lobby")), m("office", 2)], //                in +1
+  [m("lobby"), m("lobby", 1, L("lobby")), m("office", 2)], //         in +1
   [m("office"), m("office", 2), m("office", 2)], //                    in +2
   [m("vault"), m("vault"), m("vault")], //                             in +9
   [m("vault"), m("rooftop"), m("rooftop")], //                         in +3
@@ -144,7 +144,7 @@ const TWELVE: (Move | null)[][] = [
   row([2, m("depositBoxes", 2)], [10, m("lobby")]), //               in +10
   row([12, m("rooftop")]), //                                        in 0
   row([6, m("vault")], [6, m("office")]), //                         in +30
-  row([12, null]), //                                                all missed: in +12
+  row([12, m("lobby")]), //                                          in +12
   row([12, m("managersOffice", 2)]), //                              in 0
   [m("vault", 3), m("managersOffice"), ...row([10, m("office")])], // in +22
   row([3, m("depositBoxes")], [9, m("vault")]), //                   in 6 + 27 = 33
@@ -164,8 +164,8 @@ describe("QA scripted full games — design §3, §6.1", () => {
     expect(s.phase).toEqual({ kind: "planning", round: 10 });
     // design §9.1: the bank (48) passed two-thirds and one-third: two regular meetings.
     expect(ofType(s, "meetingOpened").map((e) => e.kind)).toEqual(["regular", "regular"]);
-    expect(ofType(s, "defaultMoveAssigned").map((e) => [e.player, e.round])).toEqual([["p0", 5]]);
-    expect(s.players.p0?.consecutiveMissedMoves).toBe(0); // reset by submitting in round 6
+    // (Missed moves, which now lie low on the Rooftop, are covered in bells.test.ts and bells.qa.test.ts.)
+    expect(ofType(s, "defaultMoveAssigned")).toEqual([]);
     expect(ofType(s, "roomWatched")).toMatchObject([{ player: "p0", round: 2, source: "security", room: "vault", seen: ["p1"] }]);
     checkLedger(s);
   });
@@ -192,8 +192,7 @@ describe("QA scripted full games — design §3, §6.1", () => {
     const boxes = ofType(s, "coinsGrabbed").filter((e) => e.room === "depositBoxes").map((e) => [e.round, e.duffel, e.pocket]);
     expect(boxes).toEqual([[1, 0, 2], [1, 0, 2], [1, 1, 1], [2, 0, 2], [2, 0, 2], [8, 2, 0], [8, 2, 0], [8, 2, 0]]);
     expect(ofType(s, "roomWatched")).toMatchObject([{ player: "p10", room: "depositBoxes", seen: ["p3", "p4", "p5"] }]);
-    expect(ofType(s, "defaultMoveAssigned")).toHaveLength(12);
-    expect(Object.values(s.players).every((p) => p.consecutiveMissedMoves === 0)).toBe(true);
+    expect(ofType(s, "defaultMoveAssigned")).toEqual([]);
     checkLedger(s);
   });
 });

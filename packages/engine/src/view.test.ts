@@ -261,7 +261,8 @@ describe("views are copies — design §17.3 (bots only get viewFor), task 8 rev
     expect(JSON.stringify(viewFor(s, "ana"))).toBe(fresh);
     // And the game still plays the same afterwards.
     s = run(s, { type: "advance", deadline: { kind: "round", round: 2 } });
-    expect(s.players.ana?.stash).toBe(1 + 1); // the pocket and round 2's cut (design §7.6)
+    // The pocket; round 2's missed moves lie low and hand nothing in, so its cut is 0 (design §3.3, §7.6).
+    expect(s.players.ana?.stash).toBe(1);
   });
 
   it("two views of the same state share nothing", () => {

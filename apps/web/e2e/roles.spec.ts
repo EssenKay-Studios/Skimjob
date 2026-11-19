@@ -113,7 +113,7 @@ test("a real game: the role card, roles in play, Rules, and More in This game fr
   await panel.getByRole("button", { name: "Rules", exact: true }).click();
   const book = page.getByRole("dialog", { name: "This game" });
   await expect(book.getByRole("list", { name: "This game's black market" }).getByRole("listitem")).toHaveCount(3);
-  await expect(book.getByText(/^\d bulbs; the \d(st|nd|rd|th) is a raid$/)).toBeVisible();
+  await expect(book.getByText(/^\d bulbs; a ring past the \d(st|nd|rd|th) is a raid$/)).toBeVisible();
   await expect(book.getByText(/\bact(s|ed)?\b/i)).toHaveCount(0);
   // A tip inside the rulebook (title and header layout) looks like one outside it.
   const tipStyle = () =>
