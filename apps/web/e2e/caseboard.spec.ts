@@ -3,7 +3,7 @@ import { openPanel, startGame } from "./setupGame";
 
 // The case board (design §15.4, S3b.5, #378) on /dev/gallery at the five launch widths:
 // the most likely liar with its reasons, player chips (tap one for their alibis and
-// your case on them), Who says where, Coins by round, evidence rows that open, pins on
+// your case on them), Coins by round, Who says where, evidence rows that open, pins on
 // a player, and the phone sheet holding the same board. No overflow (the grid's own
 // sideways scroll aside), 44 px targets, no hover needed, reduced motion honoured.
 
