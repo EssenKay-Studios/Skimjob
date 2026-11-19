@@ -50,32 +50,26 @@ export const MAX_ROLE_COPIES = 2;
 export const ALIBI_WINDOW_MS = 20_000;
 
 /**
- * Talking bots: the most chat lines one bot posts in a window between two game events (a phase
- * change starts the next), crew chat and DMs to people together; whispers don't count (owner,
- * 18 Nov, #383). At the cap the bot makes no talk calls until the next window. A server number. design §16
+ * The most chat lines one bot posts in a window between two game events (a phase change starts
+ * the next); whispers don't count (owner, 18 Nov, #383). A server number. design §16
  */
 export const BOT_LINES_PER_WINDOW = 5;
 
 /**
- * Talking bots: a bot line over this many characters is dropped, never cut (owner, 18 Nov, #386;
- * people's limit is unchanged); a line matching one of the bot's last `BOT_REPEAT_LINES` lines
- * (case and punctuation ignored) is dropped too. design §16
+ * A bot line is at most this many characters and words, slots filled (the phrase catalog's lines
+ * all fit; a longer one is dropped, never cut), and a bot never says one of its last
+ * `BOT_REPEAT_LINES` lines again (owner, 18 Nov, #386; people's limit is unchanged). design §16
  */
 export const BOT_LINE_MAX_CHARS = 80;
-/** Talking bots: a bot line over this many words is dropped, never cut. design §16 */
 export const BOT_LINE_MAX_WORDS = 5;
 export const BOT_REPEAT_LINES = 5;
 
-/**
- * Talking bots: how often a bot holding off its move decides again on a chat line (one that
- * names a room or that bot) in one `BOT_LINES_PER_WINDOW` window; its last call before the deadline is
- * apart (owner, 18 Nov, #385). A server number. design §19.3
- */
-export const BOT_REDECIDES_PER_WINDOW = 2;
+/** A question put to the whole crew is answered by at most this many bots [tunable]. A server number. design §15.2 */
+export const BOT_ANSWERS_TO_ALL = 2;
 
 /**
- * Talking bots talk facts, never trash (owner, 18 Nov): a bot line containing one of these words
- * (outside a player's own name) is dropped. The other half of the filter (a line must carry a game fact) is in the server. design §15.2
+ * Bots talk facts, never trash (owner, 18 Nov): no line of the phrase catalog contains one of
+ * these words. design §15.2
  */
 export const BOT_BANNED_WORDS: readonly string[] = [
   "clown", "coward", "dumb", "fool", "idiot", "loser", "moron", "pathetic", "rat", "rookie", "shame", "stupid", "sucker", "trash",
