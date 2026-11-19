@@ -88,7 +88,7 @@ const HONESTY_MARGIN = 1.1;
 /** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
 const AHEAD_LIES_LOW = 0.1;
 
-function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
+export function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random() * total;
   for (const [item, w] of items) if ((roll -= w) < 0) return item;
@@ -332,7 +332,7 @@ function scheduleMeeting(view: PlayerView): PlayerCommand[] {
 }
 
 /** Suspicion with what it heard in whispers added. design §19.3 */
-const opinionScores = (view: PlayerView, opinion: Opinion): Map<PlayerId, number> => {
+export const opinionScores = (view: PlayerView, opinion: Opinion): Map<PlayerId, number> => {
   const scores = suspicion(view);
   for (const [id, n] of opinion.suspicion) if (scores.has(id)) scores.set(id, scores.get(id)! + n);
   return scores;
