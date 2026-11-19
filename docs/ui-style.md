@@ -354,6 +354,9 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
 ### Alarm bells and Wanted stars
 - Each room has a **5-bulb alarm bell** over its door. Bulbs fill from `--olive` through `--gold`
   and `--clay` to `--bad`, with spring easing over .8s, and the bell wobbles when it rings.
+- Rooms that never ring show an icon in the bell's chip instead of bulbs: the Rooftop a bulb with a
+  down arrow (it cools), Security a bulb crossed out in `--bad`. The rulebook's Rooms list shows
+  the same icons (a plain bell for the rest) between a room's name and its "i".
 - A raided room gets police tape, a blue-red siren light and a "CLOSED 2" sign that counts down.
 - **Wanted** is 3 sheriff stars at the top of the screen; the third star is a bust.
 

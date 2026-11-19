@@ -129,6 +129,28 @@ export function Bell() {
   );
 }
 
+/** The Rooftop's bell: a bulb with a down arrow, it cools the hottest bell (design §5.6). */
+export function CoolBulb() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M7.4 11.6c-1.4-1-2.2-2.5-2.2-4.1 0-2.6 2-4.5 4.4-4.5s4.4 1.9 4.4 4.5c0 1.6-.8 3.1-2.2 4.1z" fill="var(--olive)" transform="translate(.7 .7)" />
+      <path d="M7.2 11.4c-1.4-1-2.2-2.5-2.2-4 0-2.6 2-4.6 4.4-4.6s4.4 2 4.4 4.6c0 1.5-.8 3-2.2 4M7.4 13.4h4.2M8.2 15.6h2.6" {...S} />
+      <path d="M16 9.4v7.2M13.8 14.4c.8.8 1.4 1.5 2.2 2.4.8-.9 1.4-1.6 2.2-2.4" {...S} strokeWidth={1.7} />
+    </svg>
+  );
+}
+
+/** Security's bell: a crossed-out bulb, it never rings (design §3.1). */
+export function NoBulb() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M8 12.6c-1.4-1-2.2-2.5-2.2-4.1 0-2.6 2-4.5 4.4-4.5s4.4 1.9 4.4 4.5c0 1.6-.8 3.1-2.2 4.1z" fill="var(--paper2)" transform="translate(.7 .7)" />
+      <path d="M7.8 12.4c-1.4-1-2.2-2.5-2.2-4 0-2.6 2-4.6 4.4-4.6s4.4 2 4.4 4.6c0 1.5-.8 3-2.2 4M8 14.4h4.2M8.8 16.6h2.6" {...S} />
+      <path d="M3.6 3.4c4.4 4.2 8.6 8.6 12.8 13.2" {...S} stroke="var(--bad)" strokeWidth={2.1} />
+    </svg>
+  );
+}
+
 /** "Doesn't add up": a warning triangle. */
 export function Warn() {
   return (

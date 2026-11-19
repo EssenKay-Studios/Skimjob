@@ -118,9 +118,10 @@ describe("QA #199: content overrides reach the board (design §5.1, §5.3, §17.
     expect(v.bank).toBe(60);
     expect(jobOf(v).alarm.bustStars).toBe(5);
     const html = render(v, "vault");
+    // The Rooftop and Security show their icon, no bulbs (owner, 19 Nov).
     for (const room of v.rooms)
-      expect(bellOf(html, room)?.match(/<i class="bulb/g), room).toHaveLength(
-        6,
+      expect(bellOf(html, room)?.match(/<i class="bulb/g) ?? [], room).toHaveLength(
+        room === "rooftop" || room === "security" ? 0 : 6,
       );
     expect(html).toContain('aria-label="Bell: 0 of 6 lit, your grab adds 3"');
   });

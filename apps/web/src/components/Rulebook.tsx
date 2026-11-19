@@ -6,8 +6,10 @@
 import { ROOM_TEXT, aboutFor, infoText, termsFor } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { RoleIcon } from "../art/RoleIcon";
+import { bellKind } from "../game/board";
 import { jobOf, rulesetOfView, setupOf } from "../game/hud";
 import { eventsNote, numberRows, roleInfo, roleListInfo, rolesOf } from "../game/roles";
+import { BellKindIcon } from "./Bell";
 import { Button } from "./Button";
 import { InfoTip, MoreInGame } from "./InfoTip";
 import { DialogSheet } from "./MeetingKit";
@@ -95,6 +97,7 @@ export function Rulebook({ view }: { view: PlayerView }) {
               <li key={id}>
                 <div className="rulebook__name">
                   <b className="hand">{jobOf(view).rooms[id]?.name ?? id}</b>
+                  <BellKindIcon kind={bellKind(view, id)} />
                   <InfoTip info={{ kind: "room", id }} />
                 </div>
                 <p>{ROOM_TEXT[id]}</p>

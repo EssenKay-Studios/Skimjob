@@ -21,6 +21,7 @@ const room = (id: RoomId, bell: SnapshotRoom["bell"], crooks: [number, "says" | 
   id,
   name: BANK_JOB.rooms[id]!.name,
   bell,
+  kind: id === "rooftop" ? "cools" : id === "security" ? "silent" : "rings",
   raided: null,
   quiet: false,
   crooks: crooks.map(([seat, kind]) => ({ player: `p${seat}`, kind })),

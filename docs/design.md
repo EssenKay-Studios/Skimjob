@@ -134,6 +134,8 @@ Raids come before cooling, so the Rooftop can't save a room in the same round, a
 
 Every room has an **alarm bell with 5 bulbs** [tunable]. All 5 lit is still safe; a ring past them raids the room (§5.3) *(owner, 19 Nov)*. Every bell is **public**, always, with two exceptions: a room the Hacker hides this round (§11) shows "?" to everyone else, and a taped-off room's bell is off (§5.3).
 
+The Rooftop and Security have no coins and never ring, so they show **no bulbs** *(owner, 19 Nov)*: on the board (and the round's card) the Rooftop shows a **bulb with a down arrow** (it cools the hottest bell, §5.6) and Security a **crossed-out bulb** (it never rings). The "This game" rulebook's Rooms list shows each room's icon between its name and its info icon: a plain **bell** for a room that rings, and those two for the Rooftop and Security.
+
 ### 5.2 Rings
 
 - Each ring lights one bulb in that room; rings from everyone in the room add up.
@@ -513,7 +515,7 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 - **The move as a picture:** pick your room by tapping it on the bank (there are no room buttons), tap coins, drag each into the duffel or the pocket; the bell previews the rings.
 - **The action button** *(owner, 16 Nov)*: on phones and tablets the bottom bar's button, on laptops the one at the foot of its panel in "This round", names what to do now: "Pick a room", "Grab from {room}", "Vote now", "Use your Bail?". Once you've acted it is gone, and a countdown bar (the alibi pop-up's) runs in its place (once everyone has acted, it refills and drains over the last 10 s, §17.3; *owner, 19 Nov*): "Grabbed from {room}", "You said: {room}", "Voted: {name}" or "Voted: skip", "Bail: used" or "Bail: kept". With nothing to do (the result window, a meeting due, an emergency called, a shakedown on someone else) the bar shows the moment's name and its countdown. Nothing opens by itself when a vote or the Bail choice opens: the button opens it.
 - **Info on everything:** one shared `InfoTip` (tap, hover or focus; ≥ 44 px target) on every icon, room, bell, perk, role and meter, with its line from content (§20).
-- **"This game" rulebook:** opens with **The game** (what it is about and how you win or lose, §1, §6, §8; content `aboutFor`), then only this game's roles (per the role list), rooms, events and 3 shop items, plus a **Terms** glossary (§20.5), one tap from anywhere.
+- **"This game" rulebook:** opens with **The game** (what it is about and how you win or lose, §1, §6, §8; content `aboutFor`), then only this game's roles (per the role list), rooms (each with its bell icon, §5.1), events and 3 shop items, plus a **Terms** glossary (§20.5), one tap from anywhere.
 - **Role icons:** every role has its own drawn icon (Lookout binoculars, Locksmith key, Detective magnifier, Auditor adding machine, Smooth Talker two speech bubbles, Hacker laptop, Electrician plug, Priest praying hands, Mole a mole, Fixer scissors), used everywhere the role appears: role card, roles in play, rulebook, case board and power buttons.
 - **Board motion:** a raided, taped-off room shows a constant siren, and its bell is off until it reopens (§5.3); the Vault door swings slowly shut and open; the Office screen cycles and its desk lamp flicks off and on; a security camera pans across the Lobby. All of it stops under `prefers-reduced-motion` (doors open, lamp on, camera still).
 - **Crowded rooms:** avatars shrink to fit their room, so a room holds every visitor (6 of 12 in the Vault).

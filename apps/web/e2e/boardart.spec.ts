@@ -306,7 +306,11 @@ test("a real game: bells on every room, the bank count and the Wanted stars @boa
   const rooms = await page.locator(".bank-room").count();
   expect(rooms).toBeGreaterThan(4);
   await expect(page.locator("[data-bell] .bell")).toHaveCount(rooms);
-  await expect(page.locator("[data-bell] .bell").first()).toHaveAccessibleName(/^Bell: 0 of \d+ lit$/);
+  await expect(page.locator('[data-bell="lobby"] .bell')).toHaveAccessibleName(/^Bell: 0 of \d+ lit$/);
+  // The Rooftop and Security show an icon, no bulbs (owner, 19 Nov).
+  await expect(page.locator('[data-bell="rooftop"] .bell')).toHaveAccessibleName("No bell: it cools the hottest bell");
+  await expect(page.locator('[data-bell="security"] .bell')).toHaveAccessibleName("No bell: it never rings");
+  await expect(page.locator('[data-bell="rooftop"] .bulb, [data-bell="security"] .bulb')).toHaveCount(0);
   await expect(page.getByRole("img", { name: /^Wanted 0 of \d+$/ })).toBeVisible();
   await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
   // Picking a room previews its rings on that room's bell only. A Locksmith's coins ring nothing (design §11.1),

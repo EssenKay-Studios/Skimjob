@@ -12,6 +12,7 @@
 import { EVENTS, type RoomId } from "@skimjob/content";
 import type { PlayerId, PlayerView } from "@skimjob/engine";
 import type { BankOccupant, RoomBell, TimeOfDay } from "../art/BankCutaway";
+import type { BellKind } from "../components/Bell";
 import { crewTags } from "../art/crookLooks";
 import { jobOf, roomOptions, seatsOf, setupOf } from "./hud";
 import { ownRings } from "./move";
@@ -90,8 +91,14 @@ function tapedLeft(view: PlayerView): Record<RoomId, number> {
   return Object.fromEntries(Object.entries(view.taped).map(([room, through]) => [room, Math.max(1, through - next + 1)]));
 }
 
+/** A room's bell: the Rooftop lies low and cools the hottest bell, a room with no coins (Security) never rings, the rest ring. design §3.1, §5.6 */
+export function bellKind(view: PlayerView, room: RoomId): BellKind {
+  const def = jobOf(view).rooms[room];
+  return def?.lieLow ? "cools" : def?.coins === 0 ? "silent" : "rings";
+}
+
 /**
- * The bells as the public sees them: a taped-off room has none, a hidden one
+ * The bells as the public sees them: the Rooftop and Security show their icon, no bulbs; a taped-off room has none, a hidden one
  * shows "?" (unless the view carries the real count: the Hacker who hid it).
  * While planning, the room you picked previews the rings your grab would add
  * (the Locksmith's coins ring one fewer, as this game's content has it) unless
@@ -104,6 +111,11 @@ function bellsOf(view: PlayerView, selected: RoomId | null, taped: Readonly<Reco
   const bells: Record<RoomId, RoomBell> = {};
   for (const room of view.rooms) {
     if (Object.hasOwn(taped, room)) continue;
+    const kind = bellKind(view, room);
+    if (kind !== "rings") {
+      bells[room] = { lit: 0, quiet: kind };
+      continue;
+    }
     const lit = view.bells[room];
     if (lit === undefined) {
       bells[room] = { lit: 0, hidden: hidden.has(room) };

@@ -94,7 +94,7 @@ describe("<Reveal>", () => {
     // Round 1's card: Ben says the Lobby (he was in the Vault). Round 2, the last, had no alibi window.
   const card1: Snapshot = {
     round: 1,
-    floors: [[{ id: "lobby", name: "Lobby", bell: 0, raided: null, quiet: false, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, raided: null, quiet: false, crooks: [] }]],
+    floors: [[{ id: "lobby", name: "Lobby", bell: 0, kind: "rings", raided: null, quiet: false, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, kind: "rings", raided: null, quiet: false, crooks: [] }]],
     card: null,
     taken: 11,
     missing: 4,
