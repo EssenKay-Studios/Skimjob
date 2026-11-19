@@ -3,7 +3,8 @@
 // `caseData`, the same board the bots read; this is only how the web shows it
 // and the seat's private pins.
 import { BANK_JOB } from "@skimjob/content";
-import type { CaseData, Lead, LeadKind, PlayerId } from "@skimjob/engine";
+import type { CaseData, DescribeContext, Lead, LeadKind, PlayerId } from "@skimjob/engine";
+import { cardText, type ChatMessage } from "./chat";
 
 export const LEAD_KIND_NAMES: Readonly<Record<LeadKind, string>> = {
   room: "Room",
@@ -64,4 +65,36 @@ export function playerStat(data: CaseData, id: PlayerId): PlayerStat {
     trusted: cells.filter((c) => c.mark === "trusted").length,
     liar: cells.filter((c) => c.mark === "liar").length,
   };
+}
+
+/**
+ * Evidence shared to you in chat (crew chat or a DM) joins the case board (owner, 19 Nov; design §15.4):
+ * one "Shared evidence" lead a round, each card a fact naming who shared it. The server copied the card
+ * from the sharer's own case file, so it is what they saw, as they saw it ("seen"). Your own shares are
+ * already your facts.
+ */
+export function withSharedEvidence(data: CaseData, messages: readonly ChatMessage[], me: PlayerId, ctx: DescribeContext): CaseData {
+  const shared = messages.filter((m): m is Extract<ChatMessage, { verified: true }> => m.verified && m.from !== me);
+  if (shared.length === 0) return data;
+  const byRound = new Map<number, { facts: Lead["facts"][number][]; names: PlayerId[] }>();
+  for (const m of shared) {
+    const r = m.card.payload.round;
+    const round = typeof r === "number" && Number.isInteger(r) && r > 0 ? r : Math.max(1, data.played);
+    const lead = byRound.get(round) ?? { facts: [], names: [] };
+    lead.facts.push({ id: `shared.${m.id}`, text: `${ctx.name(m.from)} shared: ${cardText(m.card, m.from, ctx)}`, trust: "seen" });
+    if (!lead.names.includes(m.from)) lead.names.push(m.from);
+    byRound.set(round, lead);
+  }
+  const leads: Lead[] = [...byRound].map(([round, { facts, names }]) => ({
+    id: `r${round}.shared`,
+    kind: "crew",
+    round,
+    title: "Shared evidence",
+    summary: `shared by ${names.map((p) => ctx.name(p)).join(", ")}`,
+    bell: false,
+    warnings: [],
+    names,
+    facts,
+  }));
+  return { ...data, leads: [...data.leads, ...leads] };
 }

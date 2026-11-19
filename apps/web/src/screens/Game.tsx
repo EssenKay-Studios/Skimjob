@@ -52,6 +52,7 @@ import {
 } from "../game/hud";
 import { endingText } from "../game/reveal";
 import { shareableEntries } from "../game/chat";
+import { withSharedEvidence } from "../game/caseBoard";
 import { openMeetingOf, slotText } from "../game/meeting";
 import { nextStep, type NextStep } from "../game/nextStep";
 import { CountdownBar } from "../components/Countdown";
@@ -228,7 +229,8 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
   const notes = useSeatNotes(gameId);
   const pins = usePins(gameId, notes);
   // design §15.4: the case board, worked out by the engine from your own view (the bots read the same board).
-  const caseBoard = useMemo(() => caseData(view, slotText), [view]);
+  // Owner, 19 Nov: evidence shared to you in chat joins the board as its own lead.
+  const caseBoard = useMemo(() => withSharedEvidence(caseData(view, slotText), channel.chat.messages, view.me.id, ctx), [view, channel.chat.messages, ctx]);
   const shareable = useMemo(() => new Set(shareableEntries(view).map((e) => e.seq)), [view]);
   const sendChat = channel.sendChat;
   const share = useCallback(async (seq: number) => {

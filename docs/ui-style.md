@@ -381,8 +381,9 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
 ### Chat
 - The left-side **feed** column (§8), 300–318px wide and collapsible to a "💬 3" head button with
   a clay count badge.
-- Messages are chirps: blob avatar, Pangolin name, Inter text and a muted time. System and game
-  events appear as compact toasts inline in the feed with an icon.
+- Messages are chirps: blob avatar, Pangolin name, Inter text and a muted time. Players' actions
+  (emergency calls, role claims, perk buys, shakedown results, the end of the job) appear as
+  compact toasts inline in the feed with an icon; other game events stay off the feed.
 - The composer is a paper input with a 1.3px ink border, a 10px radius and a small primary
   send button. On mobile the feed becomes a bottom sheet tab.
 

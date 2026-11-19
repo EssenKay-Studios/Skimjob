@@ -145,7 +145,9 @@ describe("feedFor", () => {
     const pub = (e: GameEvent) => feedWorthy(e);
     // design §15.2: the round summary stays out of crew chat.
     expect(pub(sampleEvents.roundResolved)).toBe(false);
-    expect(pub(sampleEvents.eventFlipped)).toBe(true);
+    expect(pub(sampleEvents.eventFlipped)).toBe(false);
+    expect(pub(sampleEvents.emergencyMeetingCalled)).toBe(true);
+    expect(pub(sampleEvents.perkSold)).toBe(true);
         const said = (statement: object) => ({ type: "said", visibility: { kind: "public" }, statement }) as GameEvent;
     expect(pub(said({ kind: "alibi", player: "p1", round: 1, room: "lobby" }))).toBe(false);
     expect(pub(said({ kind: "role", player: "p1", role: "lookout", stretch: 1 }))).toBe(true);
