@@ -43,7 +43,7 @@ describe("QA: full bot games under the R7 rules", () => {
     }
   }, SLOW);
 
-  it("bells only rise with rings, a full bell is raided at once, Wanted counts the raids, and Wanted 3 is a bust (design §5)", () => {
+  it("bells only rise with rings, a ring past the last bulb is raided at once, Wanted counts the raids, and Wanted 3 is a bust (design §5)", () => {
     const { bulbs, bustStars } = BANK_JOB.alarm;
     for (const { n, extra } of CASES) {
       for (let i = 0; i < GAMES_PER_CASE; i++) {

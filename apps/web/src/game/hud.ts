@@ -45,13 +45,13 @@ export const jobOf = (view: PlayerView): JobDef => {
 
 export const crewSize = (view: PlayerView) => view.players.length + 1;
 
-/** Coins the bank started with: its pile per player times the crew. design §6.1 */
 /**
  * Your pocket in the top bar: the coins you skimmed and still hold, your stash above the share (owner, 19 Nov).
- * Below the share (perks paid from it) it is 0, never negative. design §7
+ * A perk comes out of the pocket first, then the share: below the share it is 0, never negative. design §7, §12
  */
 export const pocketOf = (view: PlayerView): number => Math.max(0, view.me.stash - view.share);
 
+/** Coins the bank started with: its pile per player times the crew. design §6.1 */
 export const bankTotal = (view: PlayerView): number => jobOf(view).bank.coinsPerPlayer * crewSize(view);
 
 /** A seat in the crew, in seat order (you included). */

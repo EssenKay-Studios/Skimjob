@@ -16,7 +16,7 @@ import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
 import { CountdownBar } from "../components/Countdown";
 import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
-import { defaultRoom, justMissed, namesOf, roomOptions, type Timer } from "../game/hud";
+import { defaultRoom, justMissed, namesOf, roomOptions, rulesetOfView, type Timer } from "../game/hud";
 import { abilityOf, bagsOf, bellPreview, grabOf, mayRunShort, powerControl, shareEach, type PowerControl } from "../game/move";
 import { roomName } from "@skimjob/engine";
 
@@ -203,7 +203,10 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
           {picked ? `Grab from ${picked.name}` : "Pick a room"}
         </Button>
         <p className="meta move__status" aria-live="polite">
-          {`Your move is final once you lock it in. Miss the deadline and you lie low on the ${roomName(defaultRoom(view))}, grabbing nothing.`}
+          {/* design §14 (owner, 19 Nov): an untimed game (Learn the game) has no deadline to miss. */}
+          {rulesetOfView(view).untimed
+            ? "Your move is final once you lock it in. No clock: take your time."
+            : `Your move is final once you lock it in. Miss the deadline and you lie low on the ${roomName(defaultRoom(view))}, grabbing nothing.`}
         </p>
       </div>
     </SketchFrame>

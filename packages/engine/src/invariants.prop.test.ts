@@ -18,8 +18,8 @@
 //    pay the getaway car. [§5.5, §6.3, §7.2, §7.7, §10, §11.3, §12]
 //  - coins are conserved: bank + seized + coins in the bags = the bank's
 //    start. [§6.1, §7.7]
-//  - every open room's bell is a whole number below its size (a full bell is
-//    raided at once), a taped-off room has no bell, Wanted never goes down,
+//  - every open room's bell is a whole number up to its size (all bulbs lit is
+//    safe; a ring past them is raided at once), a taped-off room has no bell, Wanted never goes down,
 //    and the game is over once Wanted reaches the bust line. [§5.1–§5.5]
 //  - the phase machine never sticks: until the game ends, some scheduler
 //    deadline is accepted; and every game ends. [§4.1, §11, §17.2]
@@ -326,11 +326,11 @@ function check(ok: boolean, what: string, detail?: unknown): void {
 /** Invariants on one state. `inflow` is the running loot flow. */
 function checkState(state: GameState, inflow: number): void {
   const { bulbs, bustStars } = jobFor(state.config).alarm;
-  // design §5.1, §5.3: a full bell is raided at once, so every open bell is below its size; a taped-off room's is off.
+  // design §5.1, §5.3 (owner, 19 Nov): all bulbs lit is safe and a ring past them raids, so every open bell is at most its size; a taped-off room's is off.
   for (const room of state.rooms) {
     const open = Object.hasOwn(state.bells, room);
     check(open !== Object.hasOwn(state.taped, room), "each room in play has a bell or tape, never both", { room, bells: state.bells, taped: state.taped });
-    if (open) check(isCount(state.bells[room] as number) && (state.bells[room] as number) < bulbs, "an open bell is a whole number below its size", state.bells);
+    if (open) check(isCount(state.bells[room] as number) && (state.bells[room] as number) <= bulbs, "an open bell is a whole number up to its size", state.bells);
     else check((state.taped[room] as number) >= state.round, "a taped-off room is closed through this round or later", state.taped);
   }
   check(Object.keys(state.bells).every((r) => state.rooms.includes(r)), "bells only for rooms in play", state.bells);
