@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { openPanel, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // M2-5 acceptance (m2-plan): two browsers. The host creates a game, copies the
 // invite link, a guest joins with a nickname, the host adds bots, and start

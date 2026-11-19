@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // The recap waits for the page's GET /notes, which takes over 5 s on a loaded runner (#316).
 const expect = baseExpect.configure({ timeout: 15_000 });

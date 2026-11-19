@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA for S3b.3 (design §15.6): the Tips toggle on the landing page by
 // keyboard and touch, its accessible name and state, a failed save, sign-out,

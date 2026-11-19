@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (PR #301, #294): the alibi pop-up, the 12-crook snapshot card, its key and the mark pop-over on
 // /dev/gallery at the five widths (design §10). Screenshots kept in test-results as evidence; no page

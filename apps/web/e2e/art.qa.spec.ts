@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (PR #33, M2-9 art): cutaway, crooks, gallery and landing across viewports.
 const VIEWPORTS = [360, 390, 768, 1024, 1280].map((width) => ({ width, height: width < 700 ? 800 : 900 }));

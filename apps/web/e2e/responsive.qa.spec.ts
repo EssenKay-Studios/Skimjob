@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #19): responsive guards for the web shell. decisions.md 2026-11-01
 // "Web-first launch; responsive everywhere": 360–430 px phones, 768–1024 px

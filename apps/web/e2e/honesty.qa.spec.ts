@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // design §7.5, §15: the honesty meter in the HUD at every launch width, 12 seats and a long name.
 const WIDTHS = [360, 390, 768, 1024, 1280];

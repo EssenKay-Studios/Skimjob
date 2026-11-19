@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
 import { openVote } from "./meetingCards";
+import "./noRoleIntro";
 
 // QA for M2-7 (PR #35): three human contexts in one game, 1-hour preset at
 // TIME_SCALE 0.1 (30 s rounds, 6 s notice, 18 s vote window).

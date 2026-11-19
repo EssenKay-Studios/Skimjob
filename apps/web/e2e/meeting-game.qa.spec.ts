@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { openVote } from "./meetingCards";
 import { startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #218, S4.8): the meeting screens in a real bot game, 6 and 12 seats, a 24-character host name, Open and Secret.
 // The game is held (host pause) while each screen is looked at in all five widths. QA_SHOTS=… saves qa218-game-*.png.

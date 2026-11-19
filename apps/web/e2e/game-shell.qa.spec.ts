@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { grabAll, pickRoom } from "./move";
 import { callEmergency, chatTab, expectRankingReadable, openPanel, showResult, startGame, type PanelName, settle, DEFAULT_SEED } from "./setupGame";
+import "./noRoleIntro";
 
 const SHOTS = process.env.SHOTS_DIR;
 const VIEWPORTS = [

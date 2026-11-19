@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (PR #125, C2a): games need 3 seats. The host alone or with one bot can't
 // start; the second bot (3 seats) enables Start and it lands on the game.

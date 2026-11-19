@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // The black market sheet (design §12, mockup 5a): on /dev/gallery's local game,
 // buy with a target picker that never offers yourself (§11.1), the last-round

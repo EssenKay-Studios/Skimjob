@@ -3,6 +3,7 @@ import { LESSONS } from "@skimjob/content";
 import { expect, test, type Page } from "@playwright/test";
 import { pickRoom } from "./move";
 import { openPanel, startGame, settle, skipRoleIntro } from "./setupGame";
+import "./noRoleIntro";
 
 // The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
 test.beforeEach(({ page }) => skipRoleIntro(page));

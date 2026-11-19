@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { isWide, openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA #327: the role section lives in Crew (design §11, §15.6), and a move power's "Use power"
 // (design §11.1) brings up the move panel every time, even when This round was scrolled away from it.

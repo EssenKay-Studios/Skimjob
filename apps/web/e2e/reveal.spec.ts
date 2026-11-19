@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // S4.9: the end-of-game reveal (design §15.5) on its own demo page
 // (/dev/gallery/reveal: a small hand-made game, no server, so it loads in a blink):

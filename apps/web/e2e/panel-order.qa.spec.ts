@@ -7,6 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { settle, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 const SHOTS = process.env.SHOTS_DIR;
 const PHONES = [

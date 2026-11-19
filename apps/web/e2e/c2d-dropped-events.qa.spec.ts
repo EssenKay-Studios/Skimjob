@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { gameOver, keepRoundOpen, startGame } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
+import "./noRoleIntro";
 
 const DROPPED = /Quiet night|Payday|(?<!a )Power cut(?! in the )|Raid rumou?r|Double[- ]cross|pocket count|how many (players )?pocketed/i;
 const KEPT = /Shift change|Lockdown|Audit|Inside tip/;

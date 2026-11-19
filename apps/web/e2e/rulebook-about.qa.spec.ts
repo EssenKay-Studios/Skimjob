@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { openPanel } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for #325: the rulebook opens with "The game" (design §1, §6, §8, §15.6) and
 // fits at every launch width (CLAUDE.md UI rules).

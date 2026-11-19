@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePanel, openPanel, settle, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #335, #240): the top bar's money drawings at their edges, past the cap, a three-digit share,
 // an almost-empty and an empty bank, your stash matching the role section, and the strip inside the

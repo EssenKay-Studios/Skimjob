@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Browser } from "@playwright/test";
 import { openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 

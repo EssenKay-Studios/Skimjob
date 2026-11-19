@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { closePanel, openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA, M2-13 host controls (design §15): the host panel at 360 and 1280 px (no sideways
 // scroll, touch targets ≥ 44 px), only the host gets it, a guest's own API calls are refused,

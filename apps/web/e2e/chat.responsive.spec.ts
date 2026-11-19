@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { isWide, openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // The chat (M2-8b) at every launch viewport (decisions.md 2026-11-01 "Web-first
 // launch; responsive everywhere"): a side panel from 1024 px, a sheet behind a

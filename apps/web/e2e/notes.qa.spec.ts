@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (M2-10, PR #46; #202; #378): the seat's own pins stay private, the players'
 // seat notes are gone (design §15.3), and 12 seats fit at the narrowest and widest widths.

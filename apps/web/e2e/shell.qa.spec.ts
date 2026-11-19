@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for the game shell and bottom sheet (design §15.6, S3b.2): the breakpoint
 // edges, a landscape phone, long sheet content, the page behind a sheet, focus

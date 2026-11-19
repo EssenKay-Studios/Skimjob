@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePanel, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
+import "./noRoleIntro";
 
 // QA (PR #41): the bank board at every launch width with a full 12-seat crew
 // and with 3 seats: no overflow, every target ≥ 44 px, keyboard picking (no

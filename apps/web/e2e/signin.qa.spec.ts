@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (m2-plan M2-12): Google sign-in from the browser's side. The E2E server
 // has no Google client id, so "on" is a mocked /auth/providers answer.

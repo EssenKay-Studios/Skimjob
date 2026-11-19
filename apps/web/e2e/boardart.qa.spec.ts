@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #199, S4.1): the board in a real 12-seat game with a 24-character name, at every
 // launch width: no overflow, each bell inside its room and clear of the room's name and of
