@@ -1,4 +1,4 @@
-// QA (PR #9): adversarial checks on the bots and the all-bot runner. design §17.3
+// QA (PR #9): adversarial checks on the bots and the all-bot runner. design §19.3
 // (bots play by the same rules and see only their own view), §17.2 (determinism),
 // §5.1 (absent players get default moves), §11.2 (votes).
 import { describe, expect, it } from "vitest";
@@ -110,7 +110,7 @@ describe("QA: determinism — design §17.2", () => {
   });
 });
 
-describe("QA: bots never read the state, only their view — design §17.3", () => {
+describe("QA: bots never read the state, only their view — design §19.3", () => {
   /** Every object reachable from a value. */
   const objects = (root: unknown): Set<object> => {
     const seen = new Set<object>();
@@ -217,7 +217,7 @@ function midGame(c: GameConfig): GameState {
   return state;
 }
 
-describe("QA: vandalising a view doesn't touch the game — design §17.3", () => {
+describe("QA: vandalising a view doesn't touch the game — design §19.3", () => {
   const vandalise = (v: unknown): void => {
     if (typeof v !== "object" || v === null) return;
     for (const key of Object.keys(v)) {

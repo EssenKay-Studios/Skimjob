@@ -12,7 +12,7 @@ function gameWith(contentOverrides: unknown, want: (s: GameState) => boolean = (
   }
 }
 
-describe("jobOf / myPower with content overrides (design §17.4)", () => {
+describe("jobOf / myPower with content overrides (design §19.3)", () => {
   it("no overrides: the shipped job", () => {
     expect(jobOf(viewFor(createGame({ ...config(4, "x"), contentOverrides: null }), "ana"))).toBe(BANK_JOB);
   });

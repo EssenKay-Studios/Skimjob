@@ -2,7 +2,7 @@
 // can't be worked out from public data. Two games whose views are identical
 // (same seats, same public and private events) but whose secret seeds differ
 // give different hunches, and createBots derives the crewSeed from the hidden
-// game seed only. design §17.3 (bots are players), roles-v2 §5; PR #37 review
+// game seed only. design §19.3 (bots are players), roles-v2 §5; PR #37 review
 //
 // Also QA for PR #64 (merged in from crewseed-required.qa.test.ts): crewSeed is
 // required and the public gameDigest fallback is gone. Determinism (same seed +

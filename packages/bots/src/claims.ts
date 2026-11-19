@@ -1,4 +1,4 @@
-// Role claims and bluffs for bots (docs/roles-v2.md §4 "Claim"; design §11.3).
+// Role claims and bluffs for bots. design §11.3, §19.3
 //
 // A claim is the public `claimRole` command (a said claim on the ledger),
 // once between meetings (design §11.3). Bots don't read chat, so claims are structured engine data
@@ -7,8 +7,8 @@
 // Default policy (design §19.3): the Mole and the Fixer and the roles that
 // leave evidence (the Hacker, the Electrician) bluff a passive role nobody
 // else has claimed when accused; the rest claim truthfully
-// with chance 1 − their "lie". Each role's own line in the v2 §4 list adjusts
-// when it claims (`CLAIM_STYLE`). These are bot settings, not game rules.
+// with chance 1 − their "lie". Each role has its own habit of when it claims
+// (`CLAIM_STYLE`). These are bot settings, not game rules.
 import type { RoleId } from "@skimjob/content";
 import { roomDef, type PlayerCommand, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Personality } from "./personalities";
@@ -17,7 +17,7 @@ import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, 
 import { learned, mostSuspicious, suspicion } from "./suspicion";
 
 /**
- * How a crew role claims (v2 §4 "Claim" column):
+ * How a crew role claims:
  * - accused: the default, when accused, with chance 1 − lie;
  * - free: also without being accused (a low-risk claim);
  * - evidence: also when it holds evidence it is about to vote on (its sightings, audit, check);
@@ -57,7 +57,7 @@ const BLUFF_WHEN_ACCUSED = 0.8;
  */
 const ACCUSED_AT = 1.5;
 
-/** Is a meeting about to happen or open: the time to claim. design §11.1 */
+/** Is a meeting about to happen or open: the time to claim. design §9 */
 export function meetingTime(view: PlayerView): boolean {
   const k = view.phase.kind;
   return k === "meeting" || k === "awaitingMeeting" || k === "shakedownPending" || view.pendingEmergency !== null;
@@ -102,7 +102,7 @@ function doubleClaims(view: PlayerView): Map<RoleId, PlayerId[]> {
 }
 
 /**
- * Is the bot accused (v2 §4: "when accused at a meeting")? A shakedown of it is
+ * Is the bot accused? A shakedown of it is
  * pending, a visible ballot in the open meeting names it, someone else claimed its
  * role, or it is the crew's top public suspect.
  */
@@ -147,14 +147,13 @@ function holdsEvidence(view: PlayerView): boolean {
   return false;
 }
 
-/** v2 §4 "afterSave": the Fixer reopened a taped-off room (design §11.1). */
+/** "afterSave": the Fixer reopened a taped-off room (design §11.1). */
 function saved(view: PlayerView): boolean {
   return myPower(view)?.kind === "reopen" && ofType(view.caseFile, "abilityResolved").some((e) => e.ability.kind === "reopen");
 }
 
 /**
- * The role to claim now, or null. Only around meetings (v2 §4: "when accused
- * at a meeting"), once between meetings. Most bots tell the truth; the Mole,
+ * The role to claim now, or null. Only around meetings, once between meetings (design §11.3). Most bots tell the truth; the Mole,
  * the Fixer and evidence-leaving roles bluff (`bluffFor`).
  */
 export function chooseClaim(view: PlayerView, p: Personality, random: Random, voted = view.me.vote !== null): RoleId | null {

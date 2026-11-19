@@ -1,5 +1,5 @@
 // Small readers over a PlayerView: everything a bot knows comes from here.
-// Bots never see the game state, only viewFor() output. design §17.3
+// Bots never see the game state, only viewFor() output. design §19.3
 import { MAX_ROLE_COPIES, ROLES, type JobDef, type RoleId, type RolePower, type RoomDef, type RoomId } from "@skimjob/content";
 import { jobFor, overrideRoles, roleHandler, roomDef, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type Statement } from "@skimjob/engine";
 
@@ -82,7 +82,7 @@ export function placedRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>
  */
 export const settled = (view: PlayerView, round: number): boolean => ofType(view.ledger, "alibiWindowClosed").some((e) => e.round === round);
 
-/** Every player's role claims, oldest first (me included). design §11.3; v2 §4 */
+/** Every player's role claims, oldest first (me included). design §11.3 */
 export function claimsOf(view: PlayerView): Map<PlayerId, RoleId[]> {
   const out = new Map<PlayerId, RoleId[]>();
   for (const c of saidOf(view, "role")) out.set(c.player, [...(out.get(c.player) ?? []), c.role]);

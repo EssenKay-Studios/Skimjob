@@ -1,7 +1,7 @@
 // Bot decisions from a view: moves, alibis, meeting scheduling, votes, role
 // powers, and determinism. design §19.3 (and §5.1, §9, §10, §11.1, §11.2, §11.3)
 import { describe, expect, it } from "vitest";
-import { applyEvent, jobFor, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
+import { applyEvent, jobFor, PUBLIC, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { botRandom, chooseAlibi, chooseMove, chooseVote, createBot, crewHunch, decide, misjudged, type Random } from "./bot";
 import { runBotGame } from "./run";
@@ -16,7 +16,7 @@ const seeded = botRandom;
 
 const bank = jobById("bank");
 
-describe("Agent — design §17.3", () => {
+describe("Agent — design §19.3", () => {
   it("same seed and same view give the same commands, every time", () => {
     const s = game(5);
     for (const personality of Object.values(PERSONALITIES)) {
@@ -261,6 +261,18 @@ describe("alibis — design §11.3", () => {
     expect(chooseAlibi(viewFor(pocketed(false), "ana"), exact(PERSONALITIES.opportunist, { lie: 1 }), rolls(0))).toBe("lobby");
   });
 
+  it("a lie claims only a room the round's bells back: one that rang, or one with no coins; never one closed that round — design §3.2, §5.1, §15.4", () => {
+    const liar = exact(PERSONALITIES.opportunist, { lie: 1 });
+    // Nobody was in the Lobby, so its bell stayed dark: a Lobby claim would show as "too quiet" to everyone. Security never rings.
+    const quiet = alibiWindow(game(3), { ana: { room: "vault", pocket: 4, alibi: null }, ben: { room: "office" }, carl: { room: "office" } });
+    expect(chooseAlibi(viewFor(quiet, "ana"), liar, rolls(0))).toBe("security");
+    // Security was locked down that round: nobody could be there.
+    const locked = applyEvent(quiet, { type: "eventFlipped", visibility: PUBLIC, round: 1, card: "lockdown", room: "security" });
+    expect(chooseAlibi(viewFor(locked, "ana"), liar, rolls(0))).toBe("rooftop");
+    // Carl's coins rang the Lobby, so the Lobby (2 coins, what she handed in) backs her story.
+    expect(chooseAlibi(viewFor(pocketed(false), "ana"), liar, rolls(0))).toBe("lobby");
+  });
+
   it("the Opportunist lies only when nobody saw it; the Greedy bot lies anyway", () => {
     const opportunist = exact(PERSONALITIES.opportunist, { lie: 1 });
     const greedy = exact(PERSONALITIES.greedy, { lie: 1 });
@@ -309,7 +321,7 @@ describe("alibis — design §11.3", () => {
   });
 });
 
-describe("votes — design §11.2, §17.3", () => {
+describe("votes — design §9.5, §19.3", () => {
   // Ben pockets in the Vault in front of Ana and claims the Rooftop, twice: two caught lies. (A Lobby claim
   // would now be caught by everyone: the Lobby rings, and its bell stayed dark.)
   function liar(): GameState {
@@ -376,7 +388,7 @@ describe("votes — design §11.2, §17.3", () => {
   });
 });
 
-// ---------------------------------------------------------------- role habits (balance pass 2, task 16)
+// ---------------------------------------------------------------- role habits
 
 describe("role habits — design §11.1, §19.3", () => {
   /** `player` holds `role` (swapped in by hand), with these role-state uses. */

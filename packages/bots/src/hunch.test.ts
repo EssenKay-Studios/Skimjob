@@ -1,6 +1,6 @@
 // The crew's shared hunch changes from game to game (PR #37 review and QA): seat
 // and meeting ids are the same in every game, so they alone gave each seat a
-// fixed bias. design §17.3; docs/roles-v2.md §5
+// fixed bias. design §19.3
 import { replay, viewFor, type GameConfig, type GameEvent } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { crewHunch } from "./bot";
@@ -37,7 +37,7 @@ function meetingViews(seed: string) {
   return { crew: `${seed}/crew`, p2: viewFor(opened, "p2"), p5: viewFor(opened, "p5"), later: viewFor(replay(c, log.slice(0, end)), "p2") };
 }
 
-describe("crew hunch — design §17.3 (v2 §5)", () => {
+describe("crew hunch — design §19.3", () => {
   it("is shared by every bot and holds for the whole meeting, but differs between games for the same seat and meeting", () => {
     const games = ["g-a", "g-b", "g-c", "g-d"].map(meetingViews);
     expect(new Set(games.map((g) => crewHunch(g.p2, "p3", g.crew))).size).toBeGreaterThan(1);

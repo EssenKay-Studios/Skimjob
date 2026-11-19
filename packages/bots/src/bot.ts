@@ -1,5 +1,5 @@
 // A bot player: the same Agent interface a human client would use. It gets its
-// own viewFor() output and returns ordinary player commands. design §17.3
+// own viewFor() output and returns ordinary player commands. design §19.3
 //
 // Bots are deterministic: all their randomness comes from their own seeded RNG
 // (the engine's sfc32), never Math.random, so same seed + same views = same
@@ -32,7 +32,7 @@ import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
  * Anything that plays a seat: a bot, or (later) a human client. It sees only
  * its own view and answers with the commands it wants to send now; it is
  * asked again whenever the view may have changed, and returns [] when it has
- * nothing to do. design §17.3
+ * nothing to do. design §19.3
  */
 export interface Agent {
   readonly player: PlayerId;
@@ -102,19 +102,19 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   const room = chooseAlibi(view, p, random);
   if (room !== null && phase.kind === "alibi") out.push({ type: "postAlibi", player, round: phase.round, room });
   if (phase.kind === "meeting") {
-    // v2 §4: vote, then maybe claim a role (the Priest only after its vote).
+    // design §9.5, §11.3: vote, then maybe claim a role (the Priest only after its vote).
     const vote = view.me.vote === null ? chooseVote(view, p, random, crewSeed, opinion) : null;
     if (vote !== null) out.push({ type: "castVote", player, vote });
     out.push(...claimCommands(view, p, random, true));
     return out;
   }
   if (phase.kind === "shakedownPending") {
-    // design §9.6: a target holding Bail chooses; v2 §4: a target can still claim.
+    // design §9.6: a target holding Bail chooses; §11.3: a target can still claim.
     out.push(...bailChoice(view, p, random), ...claimCommands(view, p, random, true));
     return out;
   }
   out.push(...scheduleMeeting(view));
-  // v2 §4: claims are made around meetings (a meeting is due, or an emergency is called).
+  // design §11.3: claims are made around meetings (a meeting is due, or an emergency is called).
   if (meetingTime(view)) out.push(...claimCommands(view, p, random, false));
   out.push(...crewPowers(view));
   // design §9.3: an emergency only in the result window, while the crew's pool lasts.
@@ -154,7 +154,7 @@ function crewPowers(view: PlayerView): PlayerCommand[] {
   return top.score > 0 && claim ? [{ type: "useAbility", player, ability: { kind: "audit", room: claim } }] : [];
 }
 
-// ---------------------------------------------------------------- moves (§5.1)
+// ---------------------------------------------------------------- moves (§3.2)
 
 /** Room, grab, split and role power for this round. design §3.2, §11 */
 export function chooseMove(view: PlayerView, p: Personality, random: Random, opinion: Opinion = NO_OPINION): Move {
@@ -284,7 +284,9 @@ function choosePocket(view: PlayerView, p: Personality, random: Random, coins: n
 /**
  * The room to claim in the open alibi window (design §10), or null outside it or if already posted.
  * The truth, unless the bot pocketed and decides to cover it: then the richest
- * room whose coins are no more than what it really handed in (so the claim adds up).
+ * room whose coins are no more than what it really handed in (so the claim adds up), that was open that
+ * round (§3.2) and whose bell backs the story: a room that rang, or one with no coins, which never rings (§5.1).
+ * A coin room that stayed silent would show the lie to everyone (§15.4 "Too quiet").
  */
 export function chooseAlibi(view: PlayerView, p: Personality, random: Random): RoomId | null {
   if (view.phase.kind !== "alibi") return null;
@@ -297,20 +299,25 @@ export function chooseAlibi(view: PlayerView, p: Personality, random: Random): R
   if (split.pocket === 0 || p.lie === 0) return split.room;
   const alone = ofType(view.caseFile, "roomSighting").find((e) => e.round === round)?.others.length === 0;
   if ((p.lieOnlyWhenAlone && !alone) || random() >= p.lie) return split.room;
-  const job = jobOf(view);
+  const job = jobInRound(view, round);
+  // The bells as the round's rings left them, against where the round before's cooling left them (0 for a reopened room).
+  const rung = ofType(view.ledger, "bellsRung").find((e) => e.round === round)?.bells ?? {};
+  const before = ofType(view.ledger, "bellsCooled").find((e) => e.round === round - 1)?.bells ?? {};
+  const closed = ofType(view.ledger, "eventFlipped").find((e) => e.round === round)?.room;
+  const backed = (r: RoomId) => (roomDef(job, r).coins === 0 ? r !== closed : (rung[r] ?? 0) > (before[r] ?? 0));
   const covers = view.rooms
-    .filter((r) => r !== split.room && roomDef(job, r).coins <= split.duffel)
+    .filter((r) => r !== split.room && roomDef(job, r).coins <= split.duffel && backed(r))
     .sort((a, b) => roomDef(job, b).coins - roomDef(job, a).coins);
   return covers[0] ?? split.room;
 }
 
-// ---------------------------------------------------------------- meetings (§11)
+// ---------------------------------------------------------------- meetings (§9)
 
 /**
- * Let people pick the meeting time (design §11.1): back an open proposal, a
+ * Let people pick the meeting time (design §9.4): back an open proposal, a
  * person's first (then the best backed), at once. Bots never propose a slot
- * (STATUS "Bot scheduling", #35 review), and their backing doesn't count
- * toward the lock while the crew has people (owner decision, 2 Nov); if
+ * (#35 review), and their backing doesn't count
+ * toward the lock while the crew has people; if
  * nobody locks one, the server picks it.
  */
 function scheduleMeeting(view: PlayerView): PlayerCommand[] {

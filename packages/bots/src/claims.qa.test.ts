@@ -41,7 +41,7 @@ describe("bot claims in whole games — QA PR #37", () => {
   ];
   const results = games.map((g) => ({ ...g, r: play(g.c) }));
 
-  it("all-bot games finish in every vote mode at 3, 6 and 12 players with zero refused commands — design §17.3", () => {
+  it("all-bot games finish in every vote mode at 3, 6 and 12 players with zero refused commands — design §19.3", () => {
     for (const { n, mode, r } of results) {
       expect(r.state.phase.kind, `${n}p ${mode}`).toBe("ended");
       expect(r.rejections, `${n}p ${mode}`).toEqual([]);

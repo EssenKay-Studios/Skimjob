@@ -1,5 +1,5 @@
 // All-bot games, end to end: engine + bots + the minimal scheduler in run.ts.
-// design §17.3 (bots play by the same rules, see only their view, behave as
+// design §19.3 (bots play by the same rules, see only their view, behave as
 // their personality says), §17.2 (determinism)
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameConfig, GameState, PlayerId, VoteVisibility } from "@skimjob/engine";
@@ -29,7 +29,7 @@ const outcome = (s: GameState) => (s.phase.kind === "ended" ? s.phase.outcome : 
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("all-bot games — design §17.3", () => {
+describe("all-bot games — design §19.3", () => {
   const sizes = Array.from({ length: 10 }, (_, i) => i + 3);
   const mixes: [string, PersonalityId[]][] = [...Object.keys(PERSONALITIES).map((id) => [id, [id as PersonalityId]] as [string, PersonalityId[]]), ["mixed", MIXED]];
 
@@ -161,7 +161,7 @@ function stats(ids: readonly PersonalityId[], n: number, games: number) {
   return { success: success / games, shakedowns, dirty, by };
 }
 
-describe("personalities behave as design §17.3 describes", () => {
+describe("personalities behave as design §19.3 describes", () => {
   const all = stats(["honest", "opportunist", "greedy", "cautious"], 8, 60);
   const of = (name: string) => {
     const s = all.by.get(name);

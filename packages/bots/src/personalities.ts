@@ -1,22 +1,22 @@
 // Bot personalities as plain parameter sets: one decision code path, tuned by
-// numbers. design §17.3 (Greed / Lies / Suspicion columns)
+// numbers. design §19.3
 //
 // These are bot settings, not game rules, so they live with the bots rather
-// than in @skimjob/content. The simulator (task 10) can pass its own sets.
+// than in @skimjob/content. The simulator can pass its own sets.
 
 export interface Personality {
   readonly name: string;
-  /** Chance, each round in a looting room, of pocketing anything at all. design §17.3 "Greed" */
+  /** Chance, each round in a looting room, of pocketing anything at all. design §19.3 */
   readonly pocketChance: number;
   /** When pocketing, roughly this share of the room's loot (0–1). */
   readonly greed: number;
-  /** Chance of a cover-up alibi (a cheaper room) after pocketing. design §17.3 "Lies" */
+  /** Chance of a cover-up alibi (a cheaper room) after pocketing. design §19.3 */
   readonly lie: number;
   /** Only lie when nobody else was in the room ("when safe"). */
   readonly lieOnlyWhenAlone: boolean;
   /** Chance of keeping honesty above the line (pocketing less when it's close). design §7.5, §8.1 */
   readonly teamSpirit: number;
-  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §17.3 "Suspicion" */
+  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §19.3 */
   readonly voteAt: number;
   /** Spend one of the crew's emergency meetings once someone's score reaches this; null never does. design §9.3 */
   readonly emergencyAt: number | null;
@@ -24,7 +24,7 @@ export interface Personality {
   readonly shop: number;
   /** Use Bail when a shakedown would take at least this many coins. design §9.6 */
   readonly bailAt: number;
-  /** Chance of spending a round in Security. design §17.3 (Cautious "checks Security often") */
+  /** Chance of spending a round in Security. design §19.3 */
   readonly watch: number;
   /**
    * How far it keeps clear of a raid and a bust (0–1): how much a bell close
@@ -55,7 +55,7 @@ export interface Personality {
 export type PersonalityId = "honest" | "opportunist" | "greedy" | "cautious" | "random";
 
 /**
- * The design §17.3 bots. A dealt Mole plays its personality with Mole habits on
+ * The design §19.3 bots. A dealt Mole plays its personality with Mole habits on
  * top (a ring on the loudest bell, at most once between meetings; bot.ts).
  * Placeholder numbers, to tune with the simulator.
  */

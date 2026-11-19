@@ -1,4 +1,4 @@
-// Bot role claims and bluffs, and claims in the suspicion model. docs/roles-v2.md §4; design §11.3, §15.4, §19.3
+// Bot role claims and bluffs, and claims in the suspicion model. design §11.3, §15.4, §19.3
 import { describe, expect, it } from "vitest";
 import { handleCommand, viewFor, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality } from "./personalities";
@@ -17,14 +17,14 @@ const withRole = (s: GameState, player: string, role: string): GameState => {
 };
 /** Ana is the target of a shakedown that has just passed (the shakedown window). */
 const pending = (s: GameState, target = "ana"): GameState => ({ ...s, phase: { kind: "shakedownPending", meetingId: "meeting-1", target } });
-/** A regular meeting is due: claims are made now (v2 §4), but nobody accuses ana. */
+/** A regular meeting is due: claims are made now (design §11.3), but nobody accuses ana. */
 const awaiting = (s: GameState): GameState => ({ ...s, phase: { kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" } });
 const claims = (cmds: PlayerCommand[]) => cmds.filter((c) => c.type === "claimRole");
 /** One of each role: the Exact role list holds each once. */
 const CREW = { ana: "lookout", ben: "auditor", carl: "detective", dee: "priest", eve: "hacker" };
 const crew = (roles: Record<string, string> = {}) => game(5, { ...CREW, ...roles });
 
-describe("bot claims — docs/roles-v2.md §4", () => {
+describe("bot claims — design §11.3, §19.3", () => {
   it("a crew bot claims its true role when accused, with chance 1 − its lie", () => {
     const s = pending(withRole(crew(), "ana", "lookout"));
     expect(accused(viewFor(s, "ana"))).toBe("shakedown");
@@ -90,7 +90,7 @@ describe("bot claims — docs/roles-v2.md §4", () => {
   });
 });
 
-describe("claims in the board's liar score — v2 §4, design §15.4", () => {
+describe("claims in the board's liar score — design §11.3, §15.4", () => {
   it("a role claimed by more players than the Exact list holds raises suspicion of every claimant — design §15.4", () => {
     const s = run(
       crew({ ana: "auditor", ben: "hacker", carl: "priest", dee: "lookout", eve: "lookout" }),
