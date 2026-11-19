@@ -3,7 +3,7 @@
 // take, 3 and 12 seats, and determinism.
 import { describe, expect, it } from "vitest";
 import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type SystemCommand } from "./index";
-import { caseData, caseText, liarOf } from "./caseBoard";
+import { caseData, liarOf } from "./caseBoard";
 import { createGame } from "./deal.testkit";
 import { OLD_NUMBERS } from "./oldNumbers.testkit";
 
@@ -62,8 +62,6 @@ describe("QA: your own take and the grid — design §10.2, §15.4", () => {
     expect(d.grid.find((r) => r.player === "p1")!.cells[0]!.take).toMatchObject({ room: "office", took: 2, duffel: 1, pocket: 1 });
     expect(d.grid.filter((r) => r.player !== "p1").every((r) => r.cells.every((c) => c.take === undefined))).toBe(true);
     expect(d.coins).toEqual([{ round: 1, taken: 6, reached: 4 }]);
-    expect(caseText(d, viewFor(s, "p1"))).toContain("took 2: 1 duffel, 1 pocket");
-    expect(caseText(caseData(viewFor(s, "p3")), viewFor(s, "p3")).split("\n").find((l) => l.startsWith("- N1: R1"))).not.toContain("took");
   });
 
   it("works at 3 and 12 seats: one row per seat, every round, a score for everyone else", () => {
@@ -78,10 +76,9 @@ describe("QA: your own take and the grid — design §10.2, §15.4", () => {
     }
   });
 
-  it("is deterministic: the same view gives the same board and text", () => {
+  it("is deterministic: the same view gives the same board", () => {
     const s = playRound(createGame(cfg(5)), [grab("office"), grab("vault"), grab("office"), grab("lobby"), grab("lobby")], { type: "postAlibi", player: "p3", round: 1, room: "vault" });
     expect(caseData(viewFor(s, "p1"))).toEqual(caseData(viewFor(s, "p1")));
-    expect(caseText(caseData(viewFor(s, "p1")), viewFor(s, "p1"))).toBe(caseText(caseData(viewFor(s, "p1")), viewFor(s, "p1")));
   });
 });
 

@@ -1,9 +1,9 @@
-// Bot-to-bot whispers (Talking bots 8/10, #352): what a bot whispers, true or a
+// Bot-to-bot whispers: what a bot whispers, true or a
 // lie by its personality, and how the receiver weighs it by its personality and
 // its trust in the sender. design §15.2, §19.3
 import { describe, expect, it } from "vitest";
 import { roomDef, viewFor, type GameState, type PlayerView } from "@skimjob/engine";
-import { botRandom, chooseVote, createBot } from "./bot";
+import { botRandom, chooseVote } from "./bot";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { jobOf } from "./read";
 import { closeResult, game, round } from "./testkit";
@@ -25,28 +25,25 @@ const whispers = (view: PlayerView, p: Personality, to: string) =>
   Array.from({ length: 40 }, (_, i) => whisperFor(view, p, botRandom(`w${i}`), to)).filter((w): w is Whisper => w !== null);
 
 describe("what a bot whispers (design §19.3)", () => {
-  it("Honest tells the truth: what it saw, its top suspect, the quietest coin room", () => {
+  it("Honest tells the truth: what it saw, its top suspect", () => {
     const view = viewFor(liar(), "ana");
     const said = whispers(view, PERSONALITIES.honest, "carl");
-    expect(new Set(said.map((w) => w.kind))).toEqual(new Set(["seen", "distrust", "room"]));
+    expect(new Set(said.map((w) => w.kind))).toEqual(new Set(["seen", "distrust"]));
     for (const w of said) {
       expect(w.round).toBe(3);
       if (w.kind === "seen") expect(w).toMatchObject({ player: "ben", room: "vault" });
       if (w.kind === "distrust") expect(w.player).toBe("ben");
     }
-    expect(new Set(said.flatMap((w) => (w.kind === "room" ? [w.room] : []))).size).toBe(1);
   });
 
-  it("a liar with no team spirit names another room, a player it trusts, the riskiest bell", () => {
+  it("a liar with no team spirit names another room, a player it trusts", () => {
     const view = viewFor(liar(), "ana");
-    const honestRoom = whispers(view, PERSONALITIES.honest, "carl").find((w) => w.kind === "room");
     const said = whispers(view, exact(PERSONALITIES.greedy, { lie: 1, teamSpirit: 0 }), "carl");
     for (const w of said) {
       if (w.kind === "seen") expect(w).toMatchObject({ player: "ben" }), expect(w.room).not.toBe("vault");
       if (w.kind === "distrust") expect(w.player).not.toBe("ben");
-      if (w.kind === "room") expect(w.room).not.toBe(honestRoom?.kind === "room" ? honestRoom.room : null);
     }
-    expect(said.some((w) => w.kind === "room")).toBe(true);
+    expect(said.length).toBeGreaterThan(0);
   });
 
   it("never names the player it whispers to, and says nothing outside planning", () => {
@@ -61,7 +58,6 @@ describe("what a bot whispers (design §19.3)", () => {
     const vault = roomDef(jobOf(view), "vault").name;
     expect(whisperText(view, { kind: "seen", round: 3, player: "ben", room: "vault" })).toBe(`Last round I saw ben in the ${vault}.`);
     expect(whisperText(view, { kind: "distrust", round: 3, player: "ben" })).toBe("Don't trust ben.");
-    expect(whisperText(view, { kind: "room", round: 3, room: "vault" })).toBe(`Try the ${vault} this round.`);
   });
 });
 
@@ -118,16 +114,9 @@ describe("how the receiver weighs a whisper (design §19.3)", () => {
     expect(out.get("carl")).toBeUndefined();
     expect(out.get("ben")).toBeGreaterThan(0);
   });
-
-  it("a room suggestion counts only in the round it was sent for", () => {
-    const view = viewFor(game(4), "carl");
-    expect(opinionOf(view, PERSONALITIES.honest, [{ from: "ana", whisper: { kind: "room", round: 1, room: "lobby" } }]).room).toEqual({ room: "lobby", pull: 1 + 3 * 0.7 });
-    expect(opinionOf(view, PERSONALITIES.honest, [{ from: "ana", whisper: { kind: "room", round: 0, room: "lobby" } }]).room).toBeNull();
-    expect(opinionOf(view, PERSONALITIES.random, [{ from: "ana", whisper: { kind: "room", round: 1, room: "lobby" } }]).room?.pull).toBe(1);
-  });
 });
 
-describe("a whisper changes the receiver's vote and move (design §19.3)", () => {
+describe("a whisper changes the receiver's vote (design §19.3)", () => {
   it("two warnings carry Honest to a shakedown it wouldn't have called; Greedy still skips", () => {
     const view = viewFor(game(4), "carl");
     const heard: Heard[] = [
@@ -138,18 +127,5 @@ describe("a whisper changes the receiver's vote and move (design §19.3)", () =>
     expect(vote(exact(PERSONALITIES.honest), [])).toEqual({ kind: "skip" });
     expect(vote(exact(PERSONALITIES.honest), heard)).toEqual({ kind: "shakedown", target: "dee" });
     expect(vote(exact(PERSONALITIES.greedy), heard)).toEqual({ kind: "skip" });
-  });
-
-  it("a suggested room is picked more often, more so by the trusting", () => {
-    const view = viewFor(game(4), "carl");
-    const heard: Heard[] = [{ from: "ana", whisper: { kind: "room", round: 1, room: "lobby" } }];
-    const lobby = (p: Personality, h: readonly Heard[]) =>
-      Array.from({ length: 300 }, (_, i) => createBot({ player: "carl", personality: p, seed: `m${i}`, crewSeed: "crew", heard: h }).act(view))
-        .flat()
-        .filter((c) => c.type === "submitMove" && c.move.room === "lobby").length;
-    const honest = exact(PERSONALITIES.honest);
-    const greedy = exact(PERSONALITIES.greedy);
-    expect(lobby(honest, heard)).toBeGreaterThan(lobby(honest, []) * 1.5);
-    expect(lobby(honest, heard) - lobby(honest, [])).toBeGreaterThan(lobby(greedy, heard) - lobby(greedy, []));
   });
 });

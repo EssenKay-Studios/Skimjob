@@ -2,7 +2,7 @@
 // the liar score, the alibi grid, coins by round and stable pin ids, all from viewFor() alone.
 import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerView, type SystemCommand } from "./index";
 import { describe, expect, it } from "vitest";
-import { caseData, caseText, liarOf, liarScores } from "./caseBoard";
+import { caseData, liarOf, liarScores } from "./caseBoard";
 import { createGame } from "./deal.testkit";
 
 const config: GameConfig = {
@@ -181,15 +181,6 @@ describe("the case board adapter — design §15.4", () => {
     expect(d.coins).toEqual(resolved.map((e) => ({ round: e.round, taken: e.taken, reached: e.taken - e.missing })));
     expect(d.bank.now).toBe(view(s).bank);
     expect(d.bank.start).toBe(view(s).bank + resolved.reduce((n, e) => n + e.taken, 0));
-  });
-
-  it("writes the board as text for an LLM bot, from its own view only — design §19.3", () => {
-    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
-    const text = caseText(caseData(v), v);
-    expect(text).toContain("- Dev: +3 (Said Security in R1; you watched Security and didn't see Dev.;");
-    expect(text).toContain("- You: R1 Security (took 0: 0 duffel, 0 pocket) [no alibi]");
-    expect(text).toContain("- Ben: R1 Vault [⚠]");
-    expect(text).toMatch(/- R1: \d+ taken, \d+ reached the duffel, \d+ missing/);
   });
 
   it("keeps lead and fact ids stable as the game goes on, and unique", () => {

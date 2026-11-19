@@ -1,4 +1,4 @@
-// QA for bot-to-bot whispers (Talking bots 8/10, #352; design §15.2, §19.3):
+// QA for bot-to-bot whispers (design §15.2, §19.3):
 // player-count boundaries, determinism, who a whisper may name, whispers that
 // don't apply, and that a bot that heard nothing plays exactly as before.
 import { describe, expect, it } from "vitest";
@@ -33,21 +33,20 @@ describe("whisperFor at the player-count boundaries (design §19.3)", () => {
         expect(said.some((w) => w.kind === "seen")).toBe(true);
         for (const w of said) {
           expect(w.round).toBe(3);
-          if (w.kind !== "room") expect(ids.filter((id) => id !== me && id !== to)).toContain(w.player);
-          if (w.kind !== "distrust") expect(view.rooms).toContain(w.room);
+          expect(ids.filter((id) => id !== me && id !== to)).toContain(w.player);
+          if (w.kind === "seen") expect(view.rooms).toContain(w.room);
           expect(whisperText(view, w)).not.toMatch(/undefined|null/);
         }
       }
     });
   }
 
-  it("3 players, the only one seen last round is the receiver: no sighting to pass on", () => {
+  it("3 players, the only one seen last round is the receiver and nobody is suspect: nothing to pass on", () => {
     let s = game(3);
     for (let r = 1; r <= 2; r++) s = round(s, { ana: { room: "vault" }, ben: { room: "vault" }, carl: { room: "office" } });
     const view = viewFor(closeResult(s), "ana");
     const said = sample(view, PERSONALITIES.honest, "ben");
-    expect(said.length).toBeGreaterThan(0);
-    expect(said.some((w) => w.kind === "seen")).toBe(false);
+    expect(said).toEqual([]);
   });
 
   it("round 1: nothing seen yet, so never a sighting", () => {
@@ -69,7 +68,6 @@ describe("whispers are deterministic (engine rule: same seed, same game)", () =>
     const heard: Heard[] = [
       { from: "ana", whisper: { kind: "distrust", round: 3, player: "dee" } },
       { from: "ben", whisper: { kind: "seen", round: 3, player: "eve", room: "office" } },
-      { from: "dee", whisper: { kind: "room", round: 3, room: "lobby" } },
     ];
     for (const p of ALL) expect(opinionOf(view, p, heard)).toEqual(opinionOf(view, p, heard));
   });
@@ -80,17 +78,6 @@ describe("whispers that don't apply change nothing (design §19.3)", () => {
 
   it("a warning about the receiver itself is ignored", () => {
     for (const p of ALL) expect(opinionOf(view, p, [{ from: "ana", whisper: { kind: "distrust", round: 3, player: "carl" } }]).suspicion.size).toBe(0);
-  });
-
-  it("a stale room suggestion leaves the bot's play exactly as with nothing heard", () => {
-    const stale: Heard[] = [{ from: "ana", whisper: { kind: "room", round: 2, room: "lobby" } }];
-    for (const p of ALL) {
-      for (let i = 0; i < 20; i++) {
-        const plain = createBot({ player: "carl", personality: p, seed: `s${i}`, crewSeed: "crew" }).act(view);
-        expect(createBot({ player: "carl", personality: p, seed: `s${i}`, crewSeed: "crew", heard: [] }).act(view)).toEqual(plain);
-        expect(createBot({ player: "carl", personality: p, seed: `s${i}`, crewSeed: "crew", heard: stale }).act(view)).toEqual(plain);
-      }
-    }
   });
 
   it("a caught lie counts in full however little the receiver trusts anyone", () => {

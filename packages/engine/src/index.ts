@@ -18,7 +18,6 @@ export * from "./roles";
 export * from "./evidence";
 export * from "./perks";
 export * from "./handle";
-export * from "./choices";
 export * from "./view";
 export * from "./reveal";
 export * from "./describe";

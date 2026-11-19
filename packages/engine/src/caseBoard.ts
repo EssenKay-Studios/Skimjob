@@ -592,31 +592,3 @@ export function liarScores(
     .sort((a, b) => b.points - a.points || (a.sorted[0] && b.sorted[0] ? newest(a.sorted[0], b.sorted[0]) : b.sorted.length - a.sorted.length) || seats.indexOf(a.player) - seats.indexOf(b.player))
     .map(({ player, points, sorted }) => ({ player, points, reasons: sorted.map(({ at: _, ...x }) => x) }));
 }
-
-/**
- * The board as plain text, for an LLM bot's case file (design §19.3): the liar
- * scores with their reasons (facts, not a verdict), who says where, coins by
- * round and the leads that don't add up. Only what `data` holds: the seat's own view.
- */
-export function caseText(data: CaseData, view: PlayerView): string {
-  const names = new Map(seatsOf(view).map((p) => [p.id, p.name]));
-  const name = (p: PlayerId) => (p === view.me.id ? "You" : (names.get(p) ?? p));
-  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-  const cell = (c: GridCell) => {
-    const take = c.take === undefined ? "" : c.take === "satOut" ? " (sat out)" : ` (took ${c.take.took}: ${c.take.duffel} duffel, ${c.take.pocket} pocket)`;
-    const flags = [c.kind === "fact" ? "no alibi" : null, c.withYou ? "was with you" : null, c.warned ? "⚠" : null, c.mark ? `marked ${c.mark}` : null].filter(Boolean);
-    return `R${c.round} ${c.room === null ? "?" : roomName(c.room)}${take}${flags.length ? ` [${flags.join(", ")}]` : ""}`;
-  };
-  const scores = data.scores.filter((s) => s.reasons.length > 0);
-  const warned = data.leads.filter((l) => l.warnings.length > 0);
-  return [
-    "Liar scores (+1 per ⚠ and per Liar mark, −1 per Trusted mark; evidence, not a verdict):",
-    ...(scores.length ? scores.map((s) => `- ${name(s.player)}: ${signed(s.points)} (${s.reasons.map((r) => r.text).join("; ")})`) : ["- nobody yet"]),
-    "Who says where:",
-    ...data.grid.map((r) => `- ${name(r.player)}: ${r.cells.map(cell).join(" · ") || "no rounds yet"}`),
-    `Coins by round (bank ${data.bank.start} → ${data.bank.now}):`,
-    ...data.coins.map((c) => `- R${c.round}: ${c.taken} taken, ${c.reached} reached the duffel, ${c.taken - c.reached} missing`),
-    "Doesn't add up:",
-    ...(warned.length ? warned.flatMap((l) => l.warnings.map((w) => `- R${l.round} ${l.title}: ${w.text}`)) : ["- nothing yet"]),
-  ].join("\n");
-}
