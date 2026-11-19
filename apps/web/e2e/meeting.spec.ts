@@ -30,7 +30,7 @@ async function shot(page: Page, name: string) {
 }
 
 /** The title of a meeting's result card. */
-const RESULT_NAME = /shaken down|fell through|The crew voted|No majority|Too few votes/;
+const RESULT_NAME = /shaken down|fell through|The crew voted|A tie for the most votes/;
 
 /**
  * Holds every clock while `steps` runs, so a slow run (CI shards, a busy Mac) can't close the result window or the vote
@@ -136,7 +136,7 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     }
     // design §9.6, §9.7: a shakedown opens the stash and protects the target; any other result does neither.
     const title = (await results.locator("h2").textContent()) ?? "";
-    if (title.endsWith("shaken down") && !title.startsWith("No majority")) {
+    if (title.endsWith("shaken down") && !title.startsWith("A tie")) {
       await expect(results.locator(".result__rows")).toContainText("stash");
       await expect(results).toContainText("until the next regular meeting");
     } else {
@@ -153,7 +153,7 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
     // The case board's lead for the meeting (design §15.4): the call, the result, and your ballot, a public fact only in Open mode.
     const lead = await openLead(page, "Emergency meeting");
     await expect(lead).toContainText(mine ? "Fact You called an emergency meeting." : /Fact \w+B called an emergency meeting\./);
-    await expect(lead).toContainText(/The crew voted|No majority|Too few votes/);
+    await expect(lead).toContainText(/The crew voted|A tie for the most votes/);
     await expect(lead).toContainText(mode === "open" ? "Fact You voted to skip." : "Seen by you You voted to skip.");
     expect(errors).toEqual([]);
   });

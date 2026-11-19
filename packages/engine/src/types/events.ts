@@ -468,8 +468,8 @@ export interface VoteCast {
 export type MeetingResult =
   | { readonly kind: "shakedown"; readonly target: PlayerId }
   | { readonly kind: "skipped" }
-  | { readonly kind: "noMajority" }
-  | { readonly kind: "noQuorum" };
+  /** design §9.5 (owner, 19 Nov): a tie for the most votes (or no votes at all): nobody is shaken down. */
+  | { readonly kind: "noMajority" };
 
 /**
  * The window closed. `ballots` is filled in "hiddenThenRevealed" and "open"

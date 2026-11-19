@@ -137,20 +137,22 @@ describe("QA: full games with every kind of meeting — design §9, §6.2", () =
   });
 });
 
-describe("QA: quorum, ties and absent players at the boundaries — design §9.5", () => {
-  it("12 players: 6 ballots (exactly half) is a quorum, 5 is not; absentees don't count as votes", () => {
+describe("QA: ties and absent players at the boundaries — design §9.5 (owner, 19 Nov: the most votes wins, no quorum)", () => {
+  it("12 players: 6 ballots or 5, the most votes wins; absentees don't count as votes", () => {
     const s = toMeeting(game(12));
     const six = run(s, ...ids(12).slice(1, 7).map((p) => vote(p, "p0")), CLOSE);
     expect(LAST(six, "meetingClosed")).toMatchObject({ result: { kind: "shakedown", target: "p0" }, tally: { skip: 0, targets: { p0: 6 } } });
     expect(LAST(six, "shakedownResolved")).toMatchObject({ target: "p0", taken: 0, clean: true });
     const five = run(s, ...ids(12).slice(1, 6).map((p) => vote(p, "p0")), CLOSE);
-    expect(LAST(five, "meetingClosed")?.result).toEqual({ kind: "noQuorum" });
-    expect(ofType(five.log, "shakedownResolved")).toEqual([]);
+    expect(LAST(five, "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
+    const none = run(s, CLOSE);
+    expect(LAST(none, "meetingClosed")?.result).toEqual({ kind: "noMajority" });
+    expect(ofType(none.log, "shakedownResolved")).toEqual([]);
   });
 
-  it("3 players: one ballot is no quorum, two are; a 1–1 split between targets is no majority", () => {
+  it("3 players: one ballot is enough; a 1–1 split between targets is a tie", () => {
     const s = toMeeting(game(3));
-    expect(LAST(run(s, vote("p1", "p0"), CLOSE), "meetingClosed")?.result).toEqual({ kind: "noQuorum" });
+    expect(LAST(run(s, vote("p1", "p0"), CLOSE), "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
     expect(LAST(run(s, vote("p1", "p0"), vote("p2", "p0"), CLOSE), "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
     expect(LAST(run(s, vote("p1", "p0"), vote("p0", "p1"), CLOSE), "meetingClosed")?.result).toEqual({ kind: "noMajority" });
   });
@@ -167,6 +169,9 @@ describe("QA: quorum, ties and absent players at the boundaries — design §9.5
     expect(LAST(three, "meetingClosed")?.result).toEqual({ kind: "noMajority" });
     const seven = run(s, ...crew.map((p, i) => vote(p, i < 5 ? null : "p0")), CLOSE);
     expect(LAST(seven, "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p0" });
+    // 5 / 4 / 3: the most alone carries it, short of half (owner, 19 Nov).
+    const most = run(s, ...crew.map((p, i) => vote(p, i < 5 ? "p11" : i < 9 ? "p0" : null)), CLOSE);
+    expect(LAST(most, "meetingClosed")?.result).toEqual({ kind: "shakedown", target: "p11" });
   });
 
   it("an all-skip emergency goes on to the next round; a sealed vote is final and counts once", () => {

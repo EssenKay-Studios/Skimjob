@@ -106,7 +106,7 @@ describe("the shakedown result (board 5b, design §9.6, §9.7)", () => {
   it("a skip or a tie shows the tally and no stash or protection", () => {
     const s = run(meeting(NO_BAIL), shake("p1", "p2"), { type: "castVote", player: "p3", vote: { kind: "skip" } }, { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } });
     const out = resultOf(viewFor(s, "p1"));
-    expect(out).toMatch(/Too few votes|No majority/);
+    expect(out).toMatch(/A tie for the most votes/);
     expect(out).not.toContain("Protected");
     expect(out).not.toContain("stash");
   });

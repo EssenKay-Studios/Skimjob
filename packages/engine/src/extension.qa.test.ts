@@ -124,20 +124,17 @@ describe("the win rule (design §8)", () => {
   });
 });
 
-describe("one vote rule for every crew size, 3..12 (docs/archive/extension.md \"Voting\")", () => {
-  it("passes when at least half the crew votes and one player has more than half the votes cast", () => {
+describe("one vote rule for every crew size, 3..12 (design §9.5; owner, 19 Nov)", () => {
+  it("the most votes alone carries it, whatever the crew size; a tie for the most shakes nobody down", () => {
     for (let n = 3; n <= 12; n++) {
-      const half = Math.ceil(n / 2);
-      expect(meetingResult(n, half, 0, new Map([["x", half]]), half), `n=${n} quorum`).toEqual({ kind: "shakedown", target: "x" });
-      expect(meetingResult(n, half - 1, 0, new Map([["x", half - 1]]), half - 1).kind, `n=${n} below quorum`).toBe("noQuorum");
-      // Exactly half of the votes cast is not more than half.
-      if (n % 2 === 0) expect(meetingResult(n, n, 0, new Map([["x", n / 2], ["y", n / 2]]), n).kind, `n=${n} split`).toBe("noMajority");
-      else expect(meetingResult(n, n, 0, new Map([["x", (n + 1) / 2], ["y", (n - 1) / 2]]), n), `n=${n} bare majority`).toEqual({ kind: "shakedown", target: "x" });
-      // Skip wins with more than half; exactly half of each is no majority.
-      if (n % 2 === 0) expect(meetingResult(n, n, n / 2, new Map([["x", n / 2]]), n).kind).toBe("noMajority");
+      const top = Math.ceil(n / 3) + 1;
+      const rest = n - top;
+      expect(meetingResult(0, new Map([["x", top], ["y", Math.min(rest, top - 1)]])), `n=${n} on top`).toEqual({ kind: "shakedown", target: "x" });
+      expect(meetingResult(0, new Map([["x", 1]])), `n=${n} one vote`).toEqual({ kind: "shakedown", target: "x" });
+      expect(meetingResult(1, new Map([["x", 1]])).kind, `n=${n} tie with skip`).toBe("noMajority");
     }
-    expect(meetingResult(12, 12, 2, new Map([["x", 5], ["y", 3], ["z", 2]]), 12).kind).toBe("noMajority");
-    expect(meetingResult(9, 9, 1, new Map([["x", 4], ["y", 2], ["z", 2]]), 9).kind).toBe("noMajority");
+    expect(meetingResult(2, new Map([["x", 5], ["y", 3], ["z", 2]]))).toEqual({ kind: "shakedown", target: "x" });
+    expect(meetingResult(1, new Map([["x", 4], ["y", 4]])).kind).toBe("noMajority");
   });
 });
 
