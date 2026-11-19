@@ -12,6 +12,12 @@ export function jobThisRound(view: PlayerView, job: JobDef = jobOf(view)): JobDe
   return view.card && view.card.round === view.round ? roundJob(job, view.card, cardsOf(view)) : job;
 }
 
+/** The job as it played in resolved `round`: its card is on the ledger (design §13). */
+export function jobInRound(view: PlayerView, round: number, job: JobDef = jobOf(view)): JobDef {
+  const flip = ofType(view.ledger, "eventFlipped").find((e) => e.round === round);
+  return flip ? roundJob(job, { round, id: flip.card, room: flip.room }, cardsOf(view)) : job;
+}
+
 /** The rooms open this round: in play, not taped off (design §5.3) and not closed by Lockdown (§13). */
 export const openRooms = (view: PlayerView): RoomId[] => view.rooms.filter((r) => Object.hasOwn(view.bells, r) && view.card?.room !== r);
 

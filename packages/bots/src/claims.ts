@@ -14,7 +14,7 @@ import { roomDef, type PlayerCommand, type PlayerId, type PlayerView } from "@sk
 import type { Personality } from "./personalities";
 import type { Random } from "./bot";
 import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, placedRooms, saidOf, saidRooms, settled, winsSunk } from "./read";
-import { suspicion } from "./suspicion";
+import { learned, mostSuspicious, suspicion } from "./suspicion";
 
 /**
  * How a crew role claims (v2 §4 "Claim" column):
@@ -128,30 +128,19 @@ export function bluffFor(view: PlayerView): RoleId | null {
   return SAFE_BLUFFS.find((r) => r !== view.me.role && !taken.has(r) && couldBeDealt(view, r)) ?? null;
 }
 
-/** v2 §4 "evidence": the bot holds its own evidence against the player it is about to vote for. */
+/** "evidence": the bot holds its own evidence against the player it is about to vote for. */
 function holdsEvidence(view: PlayerView): boolean {
-  const scores = suspicion(view);
-  const top = [...scores].sort((a, b) => b[1] - a[1])[0];
-  if (!top || top[1] <= 0) return false;
-  const [target] = top;
+  const top = mostSuspicious(suspicion(view));
+  if (!top || top.score <= 0) return false;
+  const target = top.player;
   const power = myPower(view);
-  const abilities = ofType(view.caseFile, "abilityResolved").map((e) => e.ability);
-  const job = jobOf(view);
-  const said = saidRooms(view);
-  const alibi = (round: number) => said.get(round)?.get(target);
-  // A grab bigger than the room they claimed allows.
-  if (power?.kind === "detect") {
-    return abilities.some((a) => {
-      const said = a.kind === "detect" && a.target === target ? alibi(a.round) : undefined;
-      return a.kind === "detect" && said !== undefined && a.grabbed > roomDef(job, said).coins;
-    });
-  }
-  // Fewer coins reached the duffel from their claimed room than its claimants' grabs.
-  if (power?.kind === "audit") return abilities.some((a) => a.kind === "audit" && alibi(a.round) === a.room && a.duffel < roomDef(job, a.room).coins);
+  // What its Detective or Auditor results showed against them (suspicion.ts `learned`).
+  if (power?.kind === "detect" || power?.kind === "audit") return (learned(view).get(target) ?? 0) > 0;
   if (power?.kind === "lookout") {
     // A sighting that contradicts the target's alibi.
+    const said = saidRooms(view);
     return ofType(view.caseFile, "roomWatched").some((w) => {
-      const room = alibi(w.round);
+      const room = said.get(w.round)?.get(target);
       return !w.offline && room !== undefined && (w.seen.includes(target) ? room !== w.room : room === w.room);
     });
   }

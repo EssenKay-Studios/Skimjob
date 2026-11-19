@@ -362,6 +362,24 @@ describe("role habits — design §11.1, §19.3", () => {
     expect(uses(run(s, detect), "detective")).toEqual([]);
   });
 
+  it("the Detective is never idle: with no suspect it looks at whoever said the poorest room — design §11.1", () => {
+    // Nobody is suspected; Dee said the Rooftop, the story any grab at all contradicts.
+    const s = closeResult(round(game(5, { ana: "detective" }), { ana: lobby, ben: { room: "vault" }, carl: { room: "office" }, dee: { room: "rooftop" }, eve: lobby }));
+    expect([...suspicion(viewFor(s, "ana")).values()].every((n) => n === 0)).toBe(true);
+    expect(uses(s, "detective")).toEqual([{ type: "useAbility", player: "ana", ability: { kind: "detect", target: "dee" } }]);
+  });
+
+  it("the Priest with no suspect absolves someone once coins have gone missing, and nobody while none have — design §7.4, §11.1", () => {
+    // Ben pockets in the Vault and tells the truth: coins are missing, but nothing points at anyone.
+    const missing = withRole(closeResult(round(game(5), { ana: lobby, ben: { room: "vault", pocket: 4 }, carl: lobby, dee: lobby, eve: lobby })), "ana", "priest");
+    expect([...suspicion(viewFor(missing, "ana")).values()].every((n) => n === 0)).toBe(true);
+    const targets = new Set(moves(missing, exact(PERSONALITIES.honest)).map((m) => (m.ability?.kind === "absolve" ? m.ability.target : null)));
+    expect(targets.has(null)).toBe(false);
+    expect(targets.size).toBeGreaterThan(1);
+    const clean = withRole(closeResult(round(game(5), { ana: lobby, ben: { room: "vault" }, carl: lobby, dee: lobby, eve: lobby })), "ana", "priest");
+    expect(moves(clean, exact(PERSONALITIES.honest)).every((m) => m.ability === undefined)).toBe(true);
+  });
+
   it("the Hacker hides its own room's bell when it skims there and its coins ring", () => {
     const s = game(4, { ana: "hacker" });
     for (const m of moves(s)) {

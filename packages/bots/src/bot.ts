@@ -20,11 +20,11 @@ import {
   type VoteChoice,
 } from "@skimjob/engine";
 import type { Personality } from "./personalities";
-import { jobOf, lastResolvedRound, myPower, ofType, roomsWhere, saidOf, saidRooms } from "./read";
+import { jobOf, lastResolvedRound, myPower, ofType, placedRooms, roomsWhere, saidOf, saidRooms } from "./read";
 import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
-import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, raids } from "./alarm";
+import { bustDanger, jobInRound, jobThisRound, openRooms, quietGrab, raidRisk, raids } from "./alarm";
 import { leaning } from "./forecast";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
@@ -130,23 +130,28 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
 // ---------------------------------------------------------------- powers used now (§11.1)
 
 /**
- * The Auditor's and the Detective's powers, while planning: the Detective
- * (every round) looks into its top suspect's grab in the latest round; the
- * Auditor (once between meetings) audits the room its top suspect claimed for it.
+ * The Auditor's and the Detective's powers, while planning. The Auditor (once between meetings) audits the room
+ * its top suspect was placed in last round. The Detective (every round) is never idle: it looks into its top
+ * suspect's grab last round, or with no suspect into whoever said the poorest room (the story a grab most
+ * easily contradicts: any coin at all on the Rooftop).
  */
 function crewPowers(view: PlayerView): PlayerCommand[] {
   const power = myPower(view);
   if (view.phase.kind !== "planning" || (power?.kind !== "audit" && power?.kind !== "detect")) return [];
   if (power.kind === "audit" && view.me.roleState.usedThisStretch >= power.perStretch) return [];
   const top = mostSuspicious(suspicion(view));
-  if (top === null || top.score <= 0) return [];
+  if (top === null) return [];
   const player = view.me.id;
   const round = lastResolvedRound(view);
   // The engine allows one use per resolved round (a regular meeting can free the Auditor's again before a new round resolves).
   if (round === 0 || ofType(view.caseFile, "abilityResolved").some((e) => e.ability.kind === power.kind && "round" in e.ability && e.ability.round === round)) return [];
-  if (power.kind === "detect") return [{ type: "useAbility", player, ability: { kind: "detect", target: top.player } }];
-  const claim = saidRooms(view).get(round)?.get(top.player);
-  return claim ? [{ type: "useAbility", player, ability: { kind: "audit", room: claim } }] : [];
+  if (power.kind === "detect") {
+    const job = jobInRound(view, round);
+    const poorest = [...(saidRooms(view).get(round) ?? [])].filter(([id]) => id !== player).sort((a, b) => roomDef(job, a[1]).coins - roomDef(job, b[1]).coins)[0];
+    return [{ type: "useAbility", player, ability: { kind: "detect", target: top.score > 0 || !poorest ? top.player : poorest[0] } }];
+  }
+  const claim = placedRooms(view).get(round)?.get(top.player);
+  return top.score > 0 && claim ? [{ type: "useAbility", player, ability: { kind: "audit", room: claim } }] : [];
 }
 
 // ---------------------------------------------------------------- moves (§5.1)
@@ -180,13 +185,16 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
     const richest = byCoins(coinRooms).sort((a, b) => b[1] - a[1])[0];
     if (pocket > 0 && richest !== undefined) ability = { kind: "blackout", room: richest[0] };
   } else if (power?.kind === "absolve" && charged) {
-    // design §11.1: the Priest absolves its top suspect, never the same player twice in a row.
+    // design §11.1: the Priest absolves its top suspect, never the same player twice in a row. With no suspect it
+    // still absolves once coins have gone missing (§7.4): one of the least trusted, drawn with its own dice.
     const last = ofType(view.caseFile, "abilityResolved")
       .map((e) => e.ability)
       .filter((a) => a.kind === "absolve")
       .at(-1);
-    const top = mostSuspicious(new Map([...suspicion(view)].filter(([id]) => last?.kind !== "absolve" || id !== last.target)));
+    const scores = [...suspicion(view)].filter(([id]) => last?.kind !== "absolve" || id !== last.target);
+    const top = mostSuspicious(new Map(scores));
     if (top !== null && top.score > 0) ability = { kind: "absolve", target: top.player };
+    else if (top !== null && view.honesty.reached < view.honesty.taken) ability = { kind: "absolve", target: pick(scores.filter(([, n]) => n === top.score), random)[0] };
   } else if (power?.kind === "ring" && charged && ringServesWin(view, job, room)) {
     // design §5.2, §11.1: the Mole tips the police off on the loudest open bell elsewhere, if any is lit.
     const loudest = openRooms(view)
