@@ -11,6 +11,7 @@ import { CrookAvatar } from "../art/Crook";
 import type { SeatLook } from "../game/board";
 import { LEAD_KIND_NAMES, newestFirst, pinnedGroups, pinOn, playerStat } from "../game/caseBoard";
 import type { PinsChannel } from "../game/notes";
+import { FLAGS } from "../flags";
 import { AlibiGrid } from "./AlibiGrid";
 import { Avatar } from "./Avatar";
 import { CoinsByRound } from "./CoinsByRound";
@@ -185,7 +186,7 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
     </div>
   );
 
-  const grid = (
+  const grid = FLAGS.whoSaysWhere && (
     <div className="cb__group" role="group" aria-label="Who says where">
       <h3 className="cb__h">
         Who says where
@@ -219,7 +220,7 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
   );
 
   const picker = (
-    <div className={wide ? "cb__picker is-wrapped" : "cb__picker"} role="group" aria-label="Round">
+    <div className="cb__picker" role="group" aria-label="Round">
       <span className="cb__h">Round:</span>
       <button type="button" className="cb__rbtn cb__all" aria-pressed={pick === "all"} onClick={() => setPick("all")}>
         All
@@ -261,32 +262,55 @@ export function CaseBoard({ data, me, crew, pins, card, shareable = NONE, share,
     </div>
   );
 
+  const pinError = pins.error && (
+    <p className="cb__error" role="alert">
+      {pins.error}
+    </p>
+  );
+  const coins = data.coins.length > 0 && <CoinsByRound coins={data.coins} bank={data.bank} honesty={honesty} latest={round ?? data.played} />;
+
   return (
     // #344: the board sits on its manila with no frame around it, to free space.
     <section className={wide ? "panel cb is-wide" : "panel cb"} aria-label="Case board">
       <h2 className="cb__heading">
         <Underline seed={`${seed}-heading`}>Case board</Underline>
       </h2>
-      <div className="cb__cols">
-        <div className="cb__col">
-          {liarCard}
-          {players}
-          {playerPanel}
+      {wide ? (
+        // Full screen (owner, 19 Nov): the players and the leads on the left, the rounds on the right.
+        <div className="cb__cols">
+          <div className="cb__col">
+            {liarCard}
+            {players}
+            {playerPanel}
+            {pinError}
+            {pinned}
+            {leadList}
+          </div>
+          <div className="cb__col">
+            {picker}
+            {round !== null && card?.(round)}
+            {coins}
+            {grid}
+          </div>
         </div>
-        <div className="cb__col">
-          {pins.error && (
-            <p className="cb__error" role="alert">
-              {pins.error}
-            </p>
-          )}
-          {pinned}
-          {picker}
-          {round !== null && card?.(round)}
-          {data.coins.length > 0 && <CoinsByRound coins={data.coins} bank={data.bank} honesty={honesty} latest={round ?? data.played} />}
-          {grid}
-          {leadList}
+      ) : (
+        <div className="cb__cols">
+          <div className="cb__col">
+            {liarCard}
+            {players}
+            {playerPanel}
+          </div>
+          <div className="cb__col">
+            {pinError}
+            {pinned}
+            {picker}
+            {round !== null && card?.(round)}
+            {coins}
+            {grid}
+            {leadList}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

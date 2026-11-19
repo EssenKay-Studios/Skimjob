@@ -2,11 +2,12 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SeatLook } from "../game/board";
 import { LEAD_KIND_NAMES, NO_LEADS } from "../game/caseBoard";
 import { FIXTURE } from "../game/caseBoard.fixture";
 import type { PinsChannel } from "../game/notes";
+import { FLAGS } from "../flags";
 import { CaseBoard } from "./CaseBoard";
 import { PanelExpanded } from "./GameShell";
 
@@ -47,6 +48,16 @@ describe("player chips (design §15.4)", () => {
 });
 
 describe("Who says where and Coins by round (design §15.4)", () => {
+  beforeEach(() => void (FLAGS.whoSaysWhere = true));
+  afterEach(() => void (FLAGS.whoSaysWhere = false));
+
+  it("is off by its feature flag for now: no grid, the chart still there (owner, 19 Nov)", () => {
+    FLAGS.whoSaysWhere = false;
+    const out = html();
+    expect(out).not.toContain('aria-label="Who says where"');
+    expect(out).toContain('aria-label="Coins by round"');
+  });
+
   it("draws the grid: one row per player, your own take in your row, rings, ⚠ and marks", () => {
     const out = html();
     expect(out).toContain('role="group" aria-label="Who says where"');
@@ -119,13 +130,27 @@ describe("the round picker (design §10, §15.4, #245)", () => {
 });
 
 describe("the expanded laptop panel (#378)", () => {
-  it("flows into two columns; the grid fits and the round buttons wrap", () => {
-    const out = renderToStaticMarkup(createElement(PanelExpanded.Provider, { value: true }, board()));
+  const wide = () => renderToStaticMarkup(createElement(PanelExpanded.Provider, { value: true }, board()));
+
+  it("flows into two columns: players and leads on the left, the round picker, its card and Coins by round on the right (owner, 19 Nov)", () => {
+    const out = wide();
     expect(out).toContain('class="panel cb is-wide"');
-    expect(out).toContain('class="ag is-fit"');
-    expect(out).toContain('class="cb__picker is-wrapped"');
     expect(css("./caseboard.css")).toMatch(/\.cb\.is-wide \.cb__cols \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
-    expect(css("./caseboard.css")).toMatch(/\.cb__picker\.is-wrapped \.cb__rounds \{[^}]*flex-wrap: wrap;/);
+    const [left, right] = out.split('<div class="cb__col">').slice(1);
+    for (const label of ["Most likely liar", "Players", "Leads"]) expect(left, label).toContain(`aria-label="${label}`);
+    for (const label of ["Round", "Coins by round"]) expect(right, label).toContain(`aria-label="${label}"`);
+    expect(right).not.toContain('aria-label="Leads"');
+  });
+
+  it("keeps the round buttons on one scrolling row, as on phones and the side panel (owner, 19 Nov)", () => {
+    expect(wide()).toContain('<div class="cb__picker" role="group" aria-label="Round">');
+    expect(css("./caseboard.css")).not.toContain("is-wrapped");
+  });
+
+  it("fits the grid to the panel when the flag turns it on", () => {
+    FLAGS.whoSaysWhere = true;
+    expect(wide()).toContain('class="ag is-fit"');
+    FLAGS.whoSaysWhere = false;
   });
 });
 
