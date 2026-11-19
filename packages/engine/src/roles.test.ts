@@ -480,9 +480,10 @@ describe("Mole: once between meetings, ring any room once — design §5.2, §11
     expect(ofType(since(s, raid), "roomRaided")).toMatchObject([{ room: "vault" }]);
   });
 
-  it("never the Rooftop or a taped-off room; once between meetings", () => {
+  it("never the Rooftop, Security (no bell; owner, 19 Nov) or a taped-off room; once between meetings", () => {
     const s = game(3, ["mole"]);
     expect(reason(s, mv("p0", "lobby", 0, ring("rooftop")))).toMatch(/Rooftop/);
+    expect(reason(s, mv("p0", "lobby", 0, ring("security")))).toMatch(/Security has no bell/);
     const raided = pastBriefing(run(s, mv("p0", "lobby", 0, ring("vault")), mv("p1", "vault"), mv("p2", "vault"), ROUND));
     expect(raided.taped).toHaveProperty("vault");
     expect(reason(raided, mv("p0", "lobby", 0, ring("office")))).toMatch(/already rung a bell/);

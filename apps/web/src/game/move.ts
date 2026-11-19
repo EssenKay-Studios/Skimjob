@@ -119,7 +119,7 @@ export function powerControl(view: PlayerView): PowerControl | null {
     case "hide":
       return { kind: "hide", target: "room", pick: 1, rooms: roomOptions(view).filter((o) => !o.closed).map((o) => o.id) };
     case "ring":
-      return { kind: "ring", target: "room", pick: 1, rooms: rooms((r) => !taped(r) && !job.rooms[r]?.lieLow) };
+      return { kind: "ring", target: "room", pick: 1, rooms: rooms((r) => !taped(r) && !job.rooms[r]?.lieLow && job.rooms[r]?.coins !== 0) };
     case "reopen":
       return { kind: "reopen", target: "room", pick: 1, rooms: rooms(taped) };
     default:

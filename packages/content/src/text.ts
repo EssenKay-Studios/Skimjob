@@ -110,7 +110,7 @@ export const ROLE_TEXT: Readonly<Record<RoleId, RoleText>> = {
   },
   mole: {
     name: "Mole",
-    power: "Once between meetings, secretly ring any room once (not the Rooftop or a taped-off room).",
+    power: "Once between meetings, secretly ring any room once (not the Rooftop, Security or a taped-off room).",
     win: "sunk",
     spot: "A bell rang more than the people in the room can explain.",
   },

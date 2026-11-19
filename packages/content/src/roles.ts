@@ -27,7 +27,7 @@ export type RolePower =
   | { readonly kind: "blackout"; readonly perStretch: number }
   /** Priest: `perStretch` times per stretch, a move may absolve one player at this round's split. */
   | { readonly kind: "absolve"; readonly perStretch: number }
-  /** Mole: `perStretch` times per stretch, a move may ring any room once (not the Rooftop or a taped-off room). design §5.2 */
+  /** Mole: `perStretch` times per stretch, a move may ring any room once (not the Rooftop, Security or a taped-off room). design §5.2 */
   | { readonly kind: "ring"; readonly perStretch: number }
   /** Fixer: `perGame` times per game, a move may tear the tape off a taped-off room; it reopens next round. design §5.3 */
   | { readonly kind: "reopen"; readonly perGame: number };

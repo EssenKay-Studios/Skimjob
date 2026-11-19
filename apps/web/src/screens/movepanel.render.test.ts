@@ -42,6 +42,14 @@ describe("the move panel", () => {
     expect(out).toContain('move__lock" disabled=""'); // design §3.2: Lock it in waits for 1 coin in a bag
   });
 
+  it("says what a missed deadline does; in Learn the game there is no deadline to miss (design §3.3, §14; owner, 19 Nov)", () => {
+    expect(html(viewAs("detective"), "office")).toContain("Miss the deadline and you lie low on the Rooftop, grabbing nothing.");
+    const learn = viewFor(createGame({ ...config(4), ruleset: "learn" }, ["detective"]), "p1");
+    const out = html(learn, "office");
+    expect(out).toContain("No clock: take your time.");
+    expect(out).not.toContain("Miss the deadline");
+  });
+
   it("has no coins to grab in Security or on the Rooftop (design §3.1)", () => {
     const out = html(viewAs("detective"), "rooftop");
     expect(out).toContain("No coins to grab here.");

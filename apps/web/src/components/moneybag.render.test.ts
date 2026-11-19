@@ -59,10 +59,10 @@ describe("the bank's safe (design §6.1)", () => {
 
 describe("a top-bar stat", () => {
   it("puts the name and its i under the drawing", () => {
-    const out = renderToStaticMarkup(createElement(MoneyBag, { kind: "pouch", name: "Stash", info: { kind: "term", id: "stash" }, value: 5, coins: 5, label: "Your stash: 5 coins", className: "hud__stash" }));
-    expect(out).toContain('class="hud__stat money-bag hud__stash"');
-    expect(out).toContain('aria-label="Your stash: 5 coins"');
-    expect(out.indexOf("</svg>")).toBeLessThan(out.indexOf("Stash"));
+    const out = renderToStaticMarkup(createElement(MoneyBag, { kind: "pouch", name: "Pocket", info: { kind: "term", id: "pocket" }, value: 5, coins: 5, label: "Your pocket: 5 coins", className: "hud__pocket" }));
+    expect(out).toContain('class="hud__stat money-bag hud__pocket"');
+    expect(out).toContain('aria-label="Your pocket: 5 coins"');
+    expect(out.indexOf("</svg>")).toBeLessThan(out.indexOf("Pocket"));
     expect(out).toContain("infotip");
   });
 

@@ -120,12 +120,15 @@ function absolve(state: GameState, player: PlayerState, raw: Raw): AbilityUse | 
   return { kind: "absolve", target };
 }
 
-/** Mole (once between meetings): ring any room once, except the Rooftop (§5.5) or a taped-off room (§5.3). */
+/** Mole (once between meetings): ring any room once, except the Rooftop (§5.5), Security (no bell, §5.1) or a taped-off room (§5.3). */
 function ring(state: GameState, player: PlayerState, raw: Raw): AbilityUse | string {
   if (spentThisStretch(player, (powerOf(state.config, player.role) as PowerOf<"ring">).perStretch)) return "you have already rung a bell since the last meeting";
   if (!roomInPlay(state, raw.room)) return "ring a room in play";
   if (isTaped(state, raw.room)) return "a taped-off room's bell is off";
-  if (roomDef(jobFor(state.config), raw.room).lieLow) return "nothing can ring the Rooftop";
+  const def = roomDef(jobFor(state.config), raw.room);
+  if (def.lieLow) return "nothing can ring the Rooftop";
+  // design §5.1 (owner, 19 Nov): a room with no coins (Security) has no bell.
+  if (def.coins === 0) return `the ${def.name} has no bell to ring`;
   return { kind: "ring", room: raw.room };
 }
 
