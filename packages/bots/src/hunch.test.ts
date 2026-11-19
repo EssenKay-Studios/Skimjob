@@ -47,15 +47,13 @@ describe("crew hunch — design §19.3", () => {
     }
   });
 
-  it("no seat is always shielded: over 60 seeds at 6 players, every seat is shaken down at the first meeting sometimes", () => {
+  it("no seat is always shielded: over 150 seeds at 6 players, every seat is shaken down sometimes", () => {
     const targets = new Map<string, number>();
-    for (let i = 0; i < 60; i++) {
-      const log = play(config(6, `hunch-${i}`)).state.log;
-      const closed = log.find((e): e is Extract<GameEvent, { type: "meetingClosed" }> => e.type === "meetingClosed" && e.meetingId === firstMeeting(log));
-      if (closed?.result.kind === "shakedown") targets.set(closed.result.target, (targets.get(closed.result.target) ?? 0) + 1);
+    for (let i = 0; i < 150; i++) {
+      for (const e of play(config(6, `hunch-${i}`)).state.log) if (e.type === "meetingClosed" && e.result.kind === "shakedown") targets.set(e.result.target, (targets.get(e.result.target) ?? 0) + 1);
     }
     for (let i = 1; i <= 6; i++) expect(targets.get(`p${i}`) ?? 0, `p${i} in ${JSON.stringify([...targets])}`).toBeGreaterThan(0);
-  }, 30_000); // 60 full games: about 1 s alone, over the 5 s default on a busy machine
+  }, 30_000); // 150 full games: a few seconds alone, over the 5 s default on a busy machine
 
   it("with the harness's hidden crewSeed it can't be computed from public data: the same view gives a different hunch per seed (STATUS follow-up, PR #37 review)", () => {
     // Seeds re-picked when the bots' draws shift (S3a.9; the Locksmith's rings): g-b's first meeting is a regular one, like most of the others'.

@@ -85,6 +85,9 @@ const pick = <T>(items: readonly T[], random: Random): T => items[Math.floor(ran
 /** Team-minded bots keep honesty at least this many times the line (bot setting). design §7.5 */
 const HONESTY_MARGIN = 1.1;
 
+/** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
+const AHEAD_LIES_LOW = 0.25;
+
 function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random() * total;
@@ -242,7 +245,7 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   // a bust, a bot that rates itself ahead goes up more readily: an escapee keeps its stash, and the biggest wins (§8.3).
   const roof = open.find((r) => roomDef(job, r).lieLow);
   const danger = bustDanger(view, base);
-  const wary = danger >= 1 && ratesSelfTop(view) ? (1 + p.caution) / 2 : p.caution;
+  const wary = danger >= 1 && ratesSelfTop(view) ? p.caution + (1 - p.caution) * AHEAD_LIES_LOW : p.caution;
   if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
   if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;

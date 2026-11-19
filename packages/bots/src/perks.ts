@@ -2,9 +2,9 @@
 // Bot settings, not game rules. design §9.6, §12, §19.3
 //
 // A bot buys at most one perk a round, as it submits its move, with its
-// personality's `shop` chance. A perk comes out of the stash (design §12) and a
-// stash under the share can't win (§8.2), so it pays only with coins it holds
-// above the share, and only for a perk whose effect it will use:
+// personality's `shop` chance, when its stash covers the cost and it will use
+// the perk's effect. A perk comes out of the stash (design §12), so the
+// team-minded buy none while the whole crew is on course to win together (§8.2).
 // - Tail: the richest open room, once coins have gone missing.
 // - Check ballot: never (bots don't read others' ballots).
 // - Soft shoes: when silence would let it take at least their price in coins its own rings forbid now.
@@ -18,6 +18,7 @@ import type { Random } from "./bot";
 import { ofType } from "./read";
 import { publicSuspicion } from "./claims";
 import { jobThisRound, openRooms, quietGrab, raids, richestOpen } from "./alarm";
+import { crewWinOn } from "./forecast";
 
 /** The use of `perk` (at `cost` coins) that fits `move`, or null when the bot doesn't want it. */
 function wanted(view: PlayerView, perk: PerkId, cost: number, move: Move): PerkUse | null {
@@ -50,12 +51,14 @@ function wanted(view: PlayerView, perk: PerkId, cost: number, move: Move): PerkU
   }
 }
 
-/** The perk to buy with this round's `move`: the dearest of this game's three it wants and can pay for from its pocket. design §12 */
+/** The perk to buy with this round's `move`: the dearest of this game's three it wants and can pay for. design §12 */
 export function buyPerk(view: PlayerView, p: Personality, random: Random, move: Move): PlayerCommand[] {
   if (view.phase.kind !== "planning" || ofType(view.caseFile, "perkBought").some((e) => e.round === view.round)) return [];
   if (random() >= p.shop) return [];
+  // design §8.2: a perk buyer ends below the share and out of the crew's joint win.
+  if (crewWinOn(view) && random() < p.teamSpirit) return [];
   for (const { perk, cost } of [...view.shop].sort((a, b) => b.cost - a.cost)) {
-    if (cost > view.me.stash - view.share) continue;
+    if (cost > view.me.stash) continue;
     const use = wanted(view, perk, cost, move);
     if (use) return [{ type: "buyPerk", player: view.me.id, perk: use }];
   }

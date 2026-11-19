@@ -24,19 +24,28 @@ describe("buying a perk — design §12", () => {
   };
   const one = (shop: PerkId[], move: Move, extra: Partial<GameState> = {}, stash = 9) => bought(buyPerk(at(shop, extra, stash), keen, always, move));
 
-  it("pays only with coins above its share, the dearest perk it wants first; at most one a round — design §8.2, §12", () => {
+  it("the dearest perk it wants and its stash covers; at most one a round — design §12", () => {
     const shop: PerkId[] = ["tail", "blackout", "plantEvidence"];
     // A skim wants all three: Plant evidence (3 coins) goes first.
     expect(one(shop, vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
-    // With 2 coins above the share it can't pay for it: the Blackout. With 1: the Tail. With none: nothing, whatever its stash.
-    expect(one(shop, vault(3), { share: 7 })).toEqual([{ kind: "blackout", room: "vault" }]);
-    expect(one(shop, vault(3), { share: 8 })).toEqual([{ kind: "tail", room: "vault" }]);
-    expect(one(shop, vault(3), { share: 9 })).toEqual([]);
+    // A stash of 2 can't pay for it: the Blackout. Of 1: the Tail. Of 0: nothing.
+    expect(one(shop, vault(3), {}, 2)).toEqual([{ kind: "blackout", room: "vault" }]);
+    expect(one(shop, vault(3), {}, 1)).toEqual([{ kind: "tail", room: "vault" }]);
+    expect(one(shop, vault(3), {}, 0)).toEqual([]);
     const s = withStash(withShop(game(5), shop), "ana", 9);
     const after = run(s, { type: "buyPerk", player: "ana", perk: { kind: "tail", room: "depositBoxes" } });
     expect(buyPerk({ ...viewFor(after, "ana"), honesty: { reached: 4, taken: 6 } }, keen, always, vault(3))).toEqual([]);
     // The personality's chance: no draw under it, no purchase.
     expect(buyPerk(at(shop), { ...keen, shop: 0 }, always, vault(3))).toEqual([]);
+  });
+
+  it("while the whole crew is on course to win together, the team-minded buy nothing: a buyer ends below the share — design §8.2, §12", () => {
+    // Nothing is missing and its stash is the share: a Blackout (wanted on any skim) would cost it the joint win.
+    const view = { ...viewFor(withStash(withShop(game(5), ["blackout"]), "ana", 9), "ana"), share: 9 };
+    expect(bought(buyPerk(view, { ...keen, teamSpirit: 1 }, always, vault(3)))).toEqual([]);
+    expect(bought(buyPerk(view, { ...keen, teamSpirit: 0 }, always, vault(3)))).toEqual([{ kind: "blackout", room: "vault" }]);
+    // Coins have gone missing: no joint win to keep.
+    expect(bought(buyPerk({ ...view, honesty: { reached: 4, taken: 6 } }, { ...keen, teamSpirit: 1 }, always, vault(3)))).toEqual([{ kind: "blackout", room: "vault" }]);
   });
 
   it("Tail only once coins have gone missing; never a Check ballot — design §7.4, §12", () => {

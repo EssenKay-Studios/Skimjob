@@ -238,7 +238,7 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     const onRoof = (v: typeof view) => Array.from({ length: 200 }, (_, i) => chooseMove(v, bold, seeded(`u${i}`)).room).filter((r) => r === "rooftop").length;
     // A stash above the share with nothing missing elsewhere: nobody can hold more.
     const ahead = onRoof({ ...view, me: { ...view.me, stash: view.share + 5 } });
-    expect(ahead).toBeGreaterThan(onRoof(view) * 2);
+    expect(ahead).toBeGreaterThan(onRoof(view) * 1.5);
     // Further from the bust line, being ahead changes nothing.
     expect(onRoof({ ...view, wanted: 1, me: { ...view.me, stash: view.share + 5 } })).toBe(onRoof({ ...view, wanted: 1 }));
   });

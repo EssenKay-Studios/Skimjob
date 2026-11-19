@@ -121,7 +121,8 @@ describe("QA PR #43: crewSeed — the hunch is not computable from public data",
 
   it("it changes votes: same view, same bot random, different crewSeed → some vote differs; same crewSeed → identical votes", () => {
     const view = viewFor(games[0]!.state, "p3");
-    const p = PERSONALITIES.honest;
+    // A hunch big enough to carry a vote on its own: the shipped one only breaks near-ties (design §19.3).
+    const p = { ...PERSONALITIES.honest, hunch: 3 };
     const votes = SEEDS.map((s) => JSON.stringify(chooseVote(view, p, botRandom("same"), `${s}/crew`)));
     expect(new Set(votes).size).toBeGreaterThan(1);
     const plain = games.map((g) => JSON.stringify(chooseVote(viewFor(g.state, "p3"), p, botRandom("same"), "fixed/crew")));

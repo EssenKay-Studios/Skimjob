@@ -28,9 +28,8 @@ export interface Personality {
   readonly watch: number;
   /**
    * How far it keeps clear of a raid and a bust (0–1): how much a bell close
-   * to its last bulb puts it off a room, its chance of grabbing only what keeps
-   * the bell below a raid, and (× bust danger²) of lying low on the Rooftop
-   * near the bust line. design §5.2, §5.3, §5.5
+   * to its last bulb puts it off a room, and its chance (× bust danger²) of
+   * lying low on the Rooftop near the bust line. design §5.3, §5.5
    */
   readonly caution: number;
   /** Chance that any one decision is made uniformly at random instead. 1 = the Random bot. */
