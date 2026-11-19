@@ -41,7 +41,7 @@ export const ROOM_TEXT: Readonly<Record<RoomId, string>> = {
   managersOffice: "Up to 2 coins. Each coin rings the bell once.",
   serverRoom: "Up to 2 coins. Each coin rings the bell once.",
   vault: "Up to 3 coins, and they ring the bell. Big money, big noise.",
-  security: "No coins, but you watch one room's cameras and see who was there.",
+  security: "No coins, but you watch one room's cameras: who was there and how many coins were taken.",
   rooftop: "No coins. Lie low, cool the hottest bell, and it's the only way out of a bust.",
 };
 

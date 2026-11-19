@@ -228,6 +228,11 @@ export interface RoomWatched {
    * Security (owner, 8 Nov), so `seen` is empty. design §11.1
    */
   readonly offline: boolean;
+  /**
+   * Security's cameras only, when online: the coins taken from the watched room this round, every
+   * visitor's grab together (seized ones too), like an Audit of one room (owner, 19 Nov). design §3.1
+   */
+  readonly taken?: number;
 }
 
 /** Honesty's two counts over the whole game: coins that reached the duffel and coins taken from the bank (seized ones left out). design §7.5 */

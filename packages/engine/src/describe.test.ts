@@ -36,6 +36,11 @@ describe("describeEvent", () => {
 
   it("speaks to the viewer as you", () => {
     expect(describeEvent(sampleEvents.coinsGrabbed, asAna)).toBe("Round 1, Vault: you grabbed 3 coins, 1 to the duffel and 2 pocketed.");
+    // design §3.1 (owner, 19 Nov): Security's cameras name who was there and count the coins taken.
+    expect(describeEvent(sampleEvents.roomWatched, { ...asAna, me: "ben" })).toBe("Round 1, on the cameras: Ana in the Vault, 3 coins taken.");
+    expect(describeEvent({ ...sampleEvents.roomWatched, seen: [], taken: 1 }, { ...asAna, me: "ben" })).toBe("Round 1, on the cameras: nobody in the Vault, 1 coin taken.");
+    const { taken: _t, ...lookout } = sampleEvents.roomWatched;
+    expect(describeEvent({ ...lookout, source: "lookout" }, { ...asAna, me: "ben" })).toBe("Round 1, on lookout: Ana in the Vault.");
     expect(describeEvent(sampleEvents.coinsGrabbed, asCyd)).toBe("Round 1, Vault: Ana grabbed 3 coins, 1 to the duffel and 2 pocketed.");
     // design §11.3: alibis and role claims are said entries, true or not.
     const said = (statement: Extract<GameEvent, { type: "said" }>["statement"]): GameEvent => ({ type: "said", visibility: { kind: "public" }, statement });

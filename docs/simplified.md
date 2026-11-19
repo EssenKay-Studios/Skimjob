@@ -56,7 +56,7 @@ Two fixes: **Part A** remakes the rules around a few visible things (coins, bell
    | Deposit boxes | 2 | As the Office | 5+ |
    | Manager's office | 2 | As the Office | 9+ |
    | Vault | 3 | Every coin rings once | All |
-   | Security | 0 | Watch one room's cameras: see who was in it | All |
+   | Security | 0 | Watch one room's cameras: see who was in it and how many coins were taken there *(owner, 19 Nov)* | All |
    | Server room | 2 | As the Office | 5+ |
    | Rooftop | 0 | Lie low: automatically cools the hottest room (A2), and it's the only escape on a bust (A5) | All |
 

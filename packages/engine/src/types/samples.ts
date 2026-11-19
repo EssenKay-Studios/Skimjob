@@ -87,6 +87,7 @@ export const sampleEvents: { readonly [T in GameEventType]: EventOfType<T> } = {
     room: "vault",
     seen: [ana],
     offline: false,
+    taken: 3,
   },
   roundResolved: { type: "roundResolved", visibility: PUBLIC, round: 1, bank: 58, taken: 6, missing: 1, honesty: { reached: 5, taken: 6 } },
   duffelSplit: { type: "duffelSplit", visibility: PUBLIC, round: 1, handedIn: 5, setAside: 0, kittyIn: 0, cut: 2, kitty: 1, share: 2 },
