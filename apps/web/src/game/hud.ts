@@ -187,14 +187,13 @@ export function timerFor(timers: readonly Timer[], key: string | null): Timer | 
 export const remainingMs = (timer: Timer, now: number): number => Math.max(0, timer.dueAt - (timer.pausedAt ?? now));
 
 /**
- * The countdown bar's fill: time left on the shown timer over the window's full length (design §15.6).
- * A round's early end measures against the round's own length, so the grace seconds show as a sliver.
+ * The countdown bar's fill: time left on the shown timer over that timer's own length (design §15.6).
+ * An early end (everyone has acted) refills the bar and drains it over its 10 s (owner, 19 Nov).
  */
 export function barShare(timers: readonly Timer[], key: string | null, now: number): number | null {
   const shown = timerFor(timers, key);
   if (!shown) return null;
-  const length = (timers.find((t) => t.key === key) ?? shown).lengthMs;
-  return Math.min(1, remainingMs(shown, now) / length);
+  return Math.min(1, remainingMs(shown, now) / shown.lengthMs);
 }
 
 /** "0:42", "12:05", "4h 12m", "2d 3h". Rounded up, so it never shows 0:00 early. */
