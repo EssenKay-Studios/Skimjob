@@ -167,6 +167,17 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     }
   });
 
+  it("a Mole or Fixer leaning toward theft pockets its whole grab, whatever its pocket chance — design §8.4, §19.3", () => {
+    const base = viewFor(game(4, { ana: "fixer" }), "ana");
+    const leaning = { ...base, honesty: { reached: 0, taken: 20 }, me: { ...base.me, stash: 10 } };
+    const rarely = exact(PERSONALITIES.honest, { pocketChance: 0, watch: 0, caution: 0 });
+    for (let i = 0; i < 20; i++) {
+      const m = chooseMove(leaning, rarely, seeded(`k${i}`));
+      expect([m.duffel, m.pocket]).toEqual([0, roomDef(jobFor(config(4, "x")), m.room).coins]);
+    }
+    expect(chooseMove(base, rarely, seeded("k")).pocket).toBe(0);
+  });
+
   it("when the bank is short it plans no more than the bank holds — design §3.2", () => {
     const s = { ...game(4), bank: 2 } satisfies GameState;
     for (const m of grabs(s, exact(PERSONALITIES.greedy))) expect(m.duffel + m.pocket).toBeLessThanOrEqual(2);

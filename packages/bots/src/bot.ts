@@ -247,10 +247,10 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
 function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number): number {
   if (coins === 0) return 0;
   if (random() < p.noise) return Math.floor(random() * (coins + 1));
-  if (random() >= p.pocketChance) return 0;
-  let pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
   // design §19.3: the Mole or Fixer leaning toward theft skims all it can.
   if (leaning(view) !== null) return coins;
+  if (random() >= p.pocketChance) return 0;
+  let pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
   if (random() < p.teamSpirit) {
     // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.
     const keep = jobOf(view).honestyLine * HONESTY_MARGIN * (view.honesty.taken + coins);
