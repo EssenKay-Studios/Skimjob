@@ -155,6 +155,16 @@ describe("the This game rulebook — design §12, §13, §15.6, §20", () => {
     for (const [id, room] of Object.entries(BANK_JOB.rooms)) if (!v.rooms.includes(id)) expect(ui, id).not.toContain(`${room.name}</b>`);
   });
 
+  it("each room shows its bell icon between its name and its info icon: a bell, the Rooftop's cooling bulb, Security's crossed-out bulb (owner, 19 Nov)", () => {
+    const ui = html(createElement(Rulebook, { view: game() }));
+    const row = (name: string) => ui.slice(ui.indexOf(`${name}</b>`), ui.indexOf("</div>", ui.indexOf(`${name}</b>`)));
+    const kind = (name: string) => row(name).match(/class="bell-kind" role="img" aria-label="([^"]+)"/)?.[1];
+    expect(kind("Rooftop")).toBe("No bell: it cools the hottest bell");
+    expect(kind("Security")).toBe("No bell: it never rings");
+    for (const name of ["Lobby", "Office", "Vault"]) expect(kind(name), name).toBe("Its bell rings with every coin");
+    for (const name of ["Rooftop", "Security", "Lobby"]) expect(row(name).indexOf("bell-kind"), name).toBeLessThan(row(name).indexOf('aria-label="About'));
+  });
+
   it("reads the Terms from the game's own numbers, not content's defaults", () => {
     const ui = html(createElement(Rulebook, { view: game({ contentOverrides: { alarm: { bulbs: 6, bustStars: 4 } } }) }));
     expect(ui).toContain("A ring past the 6th bulb");

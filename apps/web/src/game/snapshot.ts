@@ -6,6 +6,8 @@ import type { EventId, RoomId } from "@skimjob/content";
 import { marksOf, type AlibiMark, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
 import { bankLayout } from "../art/bankLayout";
 import { roomName } from "@skimjob/engine";
+import type { BellKind } from "../components/Bell";
+import { bellKind } from "./board";
 import { seatsOf } from "./hud";
 
 /** One crook on the card: what they say (an alibi), or a fact (no alibi, shown in their real room). */
@@ -19,6 +21,8 @@ export interface SnapshotRoom {
   readonly name: string;
   /** Lit bulbs as the round rang them; "hidden" for a bell a Hacker hid ("?"); null while taped off (no bell). */
   readonly bell: number | "hidden" | null;
+  /** The room's bell kind: the Rooftop and Security show their icon, not bulbs. design §3.1, §5.6 */
+  readonly kind: BellKind;
   /** Coins seized in a raid on this room this round, or null. */
   readonly raided: number | null;
   /** The room rang this round with nobody saying or shown there. */
@@ -62,7 +66,7 @@ export function snapshotOf(view: PlayerView, round: number): Snapshot | null {
     const lit = rung && Object.hasOwn(rung.bells, id) ? rung.bells[id]! : null;
     // It rang when its bulbs went up from where cooling left them (unknown under a hidden bell, then or now).
     const rang = lit !== null && !hiddenBefore.has(id) && lit > (before?.bells[id] ?? 0);
-    return { id, name: roomName(id), bell: hidden ? "hidden" : lit, raided: raids.get(id) ?? null, quiet: rang && crooks.length === 0, crooks };
+    return { id, name: roomName(id), bell: hidden ? "hidden" : lit, kind: bellKind(view, id), raided: raids.get(id) ?? null, quiet: rang && crooks.length === 0, crooks };
   };
   const floors = bankLayout(view.rooms, "wide").storeys.flatMap((s) => (s.rooms.length ? [s.rooms.map(room)] : []));
   const card = inRound(view, "eventFlipped", round)[0]?.card ?? null;

@@ -28,7 +28,7 @@ import { Underline } from "../components/Underline";
 import { MaskMark, Wordmark } from "../components/Wordmark";
 import { Clock, Lock } from "../components/icons";
 import { BANK_JOB } from "@skimjob/content";
-import { AlarmBell, WantedStars } from "../components/Bell";
+import { AlarmBell, BellKindIcon, QuietBell, WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { CoinBags } from "../components/CoinBags";
 import { bagCoins, MoneyArt, safeCoins } from "../components/MoneyBag";
@@ -387,11 +387,20 @@ function GameKitSamples() {
       <div className="g-row g-row--center">
         <AlarmBell bulbs={bulbs} lit={0} />
         <AlarmBell bulbs={bulbs} lit={2} />
-        <AlarmBell bulbs={bulbs} lit={bulbs - 1} />
+        <AlarmBell bulbs={bulbs} lit={bulbs} />
         <AlarmBell bulbs={bulbs} lit={1} preview={2} />
         <AlarmBell bulbs={bulbs} lit={0} hidden />
         <AlarmBell bulbs={bulbs} lit={2} size="xs" />
-        <span className="meta">empty · 2 lit · one from a raid · your grab would add 2 (dashed) · hidden by the Hacker · narrow rooms</span>
+        <span className="meta">empty · 2 lit · all lit, one ring from a raid · your grab would add 2 (dashed) · hidden by the Hacker · narrow rooms</span>
+      </div>
+      <div className="g-row g-row--center">
+        <QuietBell kind="cools" />
+        <QuietBell kind="silent" />
+        <QuietBell kind="cools" size="xs" />
+        <BellKindIcon kind="rings" />
+        <BellKindIcon kind="cools" />
+        <BellKindIcon kind="silent" />
+        <span className="meta">the Rooftop cools the hottest bell · Security never rings · narrow · the rulebook's room icons</span>
       </div>
       <div className="g-row g-row--center">
         {Array.from({ length: bustStars + 1 }, (_, n) => (

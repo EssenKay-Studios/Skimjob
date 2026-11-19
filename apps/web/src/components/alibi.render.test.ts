@@ -40,10 +40,10 @@ const crew = new Map<string, SeatLook>(["Sam", "Ava", "Ben", "Cleo"].map((name, 
 const snap: Snapshot = {
   round: 2,
   floors: [
-    [{ id: "lobby", name: "Lobby", bell: 1, raided: null, quiet: true, crooks: [] }],
+    [{ id: "lobby", name: "Lobby", bell: 1, kind: "rings", raided: null, quiet: true, crooks: [] }],
     [
-      { id: "vault", name: "Vault", bell: 5, raided: 4, quiet: false, crooks: [{ player: "p1", kind: "says" }, { player: "p2", kind: "says" }, { player: "p3", kind: "fact" }] },
-      { id: "office", name: "Office", bell: "hidden", raided: null, quiet: false, crooks: [{ player: "p4", kind: "says" }] },
+      { id: "vault", name: "Vault", bell: 5, kind: "rings", raided: 4, quiet: false, crooks: [{ player: "p1", kind: "says" }, { player: "p2", kind: "says" }, { player: "p3", kind: "fact" }] },
+      { id: "office", name: "Office", bell: "hidden", kind: "rings", raided: null, quiet: false, crooks: [{ player: "p4", kind: "says" }] },
     ],
   ],
   card: "shiftChange",

@@ -16,7 +16,7 @@ import { cardName, roomName as roomNameOf, the } from "@skimjob/engine";
 import type { Snapshot, SnapshotCrook, SnapshotRoom } from "../game/snapshot";
 import { useMedia } from "../game/useMedia";
 import { Avatar } from "./Avatar";
-import { AlarmBell } from "./Bell";
+import { AlarmBell, QuietBell } from "./Bell";
 import { SHELL_WIDE_QUERY } from "./GameShell";
 import { InfoTip } from "./InfoTip";
 import { Close, Coin, Lock, Tick, Warn } from "./icons";
@@ -128,7 +128,7 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
                   <RoomIcon room={r.id as BankRoomId} size={16} />
                   <span className="snap__room-name hand">{r.name}</span>
                 </span>
-                {r.raided !== null ? <span className="snap__raid">raided −{r.raided}</span> : r.bell !== null && <AlarmBell bulbs={bulbs} lit={r.bell === "hidden" ? 0 : r.bell} hidden={r.bell === "hidden"} size="xs" />}
+                {r.raided !== null ? <span className="snap__raid">raided −{r.raided}</span> : r.bell !== null && (r.kind === "rings" ? <AlarmBell bulbs={bulbs} lit={r.bell === "hidden" ? 0 : r.bell} hidden={r.bell === "hidden"} size="xs" /> : <QuietBell kind={r.kind} size="xs" />)}
               </div>
               {r.quiet && !truth && <p className="snap__quiet">rang, nobody says they were here</p>}
               <ul className="snap__crooks" aria-label={`Crew in the ${r.name}`}>

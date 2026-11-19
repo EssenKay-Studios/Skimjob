@@ -4,7 +4,7 @@
 import { handleCommand, viewFor, type GameConfig, type GameState, type PlayerCommand, type PlayerView, type SystemCommand } from "@skimjob/engine";
 import { createGame } from "./deal.testkit";
 import { describe, expect, it } from "vitest";
-import { boardScene, seatLooks, timeOfRound } from "./board";
+import { bellKind, boardScene, seatLooks, timeOfRound } from "./board";
 import { BANK_JOB } from "@skimjob/content";
 
 const config = (n = 4): GameConfig => ({
@@ -154,6 +154,18 @@ describe("board scene (M2-9 wiring)", () => {
       expect(boardScene(v, "lobby").bells.lobby?.preview).toBe(1);
       expect(boardScene(v, "security").bells.security).not.toHaveProperty("preview");
       expect(boardScene(v, "vault").bells.office).not.toHaveProperty("preview");
+    });
+
+    it("the Rooftop and Security have no bulbs: the Rooftop cools, Security never rings (owner, 19 Nov; design §3.1, §5.6)", () => {
+      const v = planning();
+      expect(boardScene(v).bells.rooftop).toEqual({ lit: 0, quiet: "cools" });
+      expect(boardScene(v, "security").bells.security).toEqual({ lit: 0, quiet: "silent" });
+      expect(bellKind(v, "rooftop")).toBe("cools");
+      expect(bellKind(v, "security")).toBe("silent");
+      for (const room of ["lobby", "office", "vault"]) {
+        expect(bellKind(v, room), room).toBe("rings");
+        expect(boardScene(v).bells[room], room).not.toHaveProperty("quiet");
+      }
     });
 
     it("a Locksmith's Office or Vault grab is silent: nothing to preview (design §5.2)", () => {

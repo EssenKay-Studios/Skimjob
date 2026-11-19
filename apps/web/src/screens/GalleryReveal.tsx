@@ -57,6 +57,7 @@ const snapCard = (round: number, missing: number, at: Partial<Record<RoomId, { b
       id,
       name: BANK_JOB.rooms[id]!.name,
       bell: at[id]?.bell ?? 0,
+      kind: id === "rooftop" ? ("cools" as const) : id === "security" ? ("silent" as const) : ("rings" as const),
       raided: at[id]?.raided ?? null,
       quiet: false,
       crooks: (at[id]?.crooks ?? []).map(([player, kind]) => ({ player, kind })),

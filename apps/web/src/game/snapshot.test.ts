@@ -51,6 +51,12 @@ describe("snapshot card (design §10)", () => {
     expect(snapshotOf(viewFor(s, "p1"), 2)).toBeNull();
   });
 
+  it("marks each room's bell kind: the Rooftop cools, Security never rings, the rest ring (design §3.1, §5.6)", () => {
+    const snap = snapshotOf(viewFor(closed(played()), "p1"), 1)!;
+    const kinds = Object.fromEntries(snap.floors.flat().map((r) => [r.id, r.kind]));
+    expect(kinds).toEqual({ rooftop: "cools", security: "silent", office: "rings", lobby: "rings", vault: "rings" });
+  });
+
   it("lays the rooms in play out by floor, top down", () => {
     const snap = snapshotOf(viewFor(closed(played()), "p1"), 1)!;
     expect(snap.floors.map((f) => f.map((r) => r.id))).toEqual([["rooftop"], ["security", "office"], ["lobby"], ["vault"]]);

@@ -40,7 +40,7 @@
 // with `roomBoxPercent(layout, id)` inside a wrapper with the drawing's aspect.
 import { BANK_JOB } from "@skimjob/content";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { AlarmBell, bellWidth } from "../components/Bell";
+import { AlarmBell, type BellKind, bellWidth, QuietBell } from "../components/Bell";
 import type { Seed } from "../components/sketch";
 import { BANK_ROOM_NAMES, bankLayout, roomBoxPercent, roomSlots, type BankLayout, type BankLayoutMode, type BankRoomId, type RoomBox, type Slot } from "./bankLayout";
 import { CrookFigure, nameTagWidth } from "./Crook";
@@ -74,6 +74,8 @@ export interface RoomBell {
   readonly lit: number;
   readonly preview?: number;
   readonly hidden?: boolean;
+  /** A room with no bulbs: the Rooftop cools the hottest bell, Security never rings (design §3.1, §5.6). */
+  readonly quiet?: Exclude<BellKind, "rings">;
 }
 
 export interface BankCutawayProps {
@@ -665,10 +667,14 @@ export function BankCutaway({
         // Beside the room's name when there is space for both, else under it, or on the room's top edge when a crowd fills the room.
         const crowded = roomSlots(box.w, box.h, occupants[box.id]?.length ?? 0, figureScale).some((s) => s.back);
         const nameEnd = labels ? (8 + tagWidth(nameOf(box.id), 15)) * pxPerUnit + 4 : 0;
-        const beside = nameEnd + 6 + bellWidth({ bulbs, size, hidden: !!bell.hidden }) + 6 <= wPx;
+        const beside = nameEnd + 6 + (bell.quiet ? bellWidth({ bulbs: 0, size }) : bellWidth({ bulbs, size, hidden: !!bell.hidden })) + 6 <= wPx;
         return (
           <div key={box.id} className={crowded ? "bank__ov bank__ov--over" : beside ? "bank__ov" : "bank__ov bank__ov--under"} data-bell={box.id} style={{ ...at, "--bell-top": `${Math.round(37 * pxPerUnit)}px` } as CSSProperties}>
-            <AlarmBell bulbs={bulbs} lit={bell.lit} {...(bell.preview !== undefined && { preview: bell.preview })} {...(bell.hidden && { hidden: true })} size={size} />
+            {bell.quiet ? (
+              <QuietBell kind={bell.quiet} size={size} />
+            ) : (
+              <AlarmBell bulbs={bulbs} lit={bell.lit} {...(bell.preview !== undefined && { preview: bell.preview })} {...(bell.hidden && { hidden: true })} size={size} />
+            )}
           </div>
         );
       })}
