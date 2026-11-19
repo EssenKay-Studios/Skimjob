@@ -138,12 +138,12 @@ describe("seats", () => {
     expect(presenceOf({ presence: [] })).toBeNull();
   });
 
-  it("the bar is time left over the window's length, against the round's length on an early end, frozen when paused (design §15.6)", () => {
+  it("the bar is time left over the shown timer's length, refilled by an early end, frozen when paused (design §15.6; owner, 19 Nov)", () => {
     const round = { key: "round:2", dueAt: 50_000, lengthMs: 100_000, pausedAt: null };
     const early = { key: "roundEarly:2", dueAt: 20_000, lengthMs: 10_000, pausedAt: null };
     expect(barShare([round], "round:2", 0)).toBe(0.5);
     expect(barShare([round], "round:3", 0)).toBeNull();
-    expect(barShare([round, early], "round:2", 15_000)).toBe(0.05);
+    expect(barShare([round, early], "round:2", 15_000)).toBe(0.5);
     expect(barShare([{ ...round, pausedAt: 25_000 }], "round:2", 99_000)).toBe(0.25);
     expect(barShare([round], "round:2", 99_000)).toBe(0);
   });
@@ -165,8 +165,8 @@ describe("seats", () => {
     const close = { key: "closeMeeting:meeting-1", dueAt: 180_000, lengthMs: 180_000, pausedAt: null };
     const closeEarly = { key: "closeMeetingEarly:meeting-1", dueAt: 40_000, lengthMs: 10_000, pausedAt: null };
     expect(timerFor([close, closeEarly], "closeMeeting:meeting-1")).toBe(closeEarly);
-    // The bar measures against the window's own length, so the last 10 s show as a sliver.
-    expect(barShare([close, closeEarly], "closeMeeting:meeting-1", 30_000)).toBeCloseTo(10_000 / 180_000);
+    // The early end refills the bar and drains it over its own 10 s (owner, 19 Nov).
+    expect(barShare([close, closeEarly], "closeMeeting:meeting-1", 30_000)).toBe(1);
   });
 });
 

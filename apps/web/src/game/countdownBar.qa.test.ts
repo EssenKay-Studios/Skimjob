@@ -19,10 +19,12 @@ describe("barShare edges (#361)", () => {
     expect(barShare([t("round:3", 10_000, 40_000), t("roundEarly:3", 30_000, 5_000)], "round:3", 0)).toBe(0.25);
   });
 
-  it("an early end while paused stays frozen at the grace's share of the round", () => {
-    const timers = [t("round:4", 60_000, 60_000, 5_000), t("roundEarly:4", 11_000, 6_000, 5_000)];
-    expect(barShare(timers, "round:4", 5_000)).toBe(0.1);
-    expect(barShare(timers, "round:4", 500_000)).toBe(0.1);
+  it("an early end refills the bar and drains over its own 10 s (owner, 19 Nov); paused, it stays frozen", () => {
+    expect(barShare([t("round:6", 60_000, 60_000), t("roundEarly:6", 20_000, 10_000)], "round:6", 10_000)).toBe(1);
+    expect(barShare([t("alibi:6", 20_000, 20_000), t("alibiEarly:6", 15_000, 10_000)], "alibi:6", 10_000)).toBe(0.5);
+    const timers = [t("round:4", 60_000, 60_000, 5_000), t("roundEarly:4", 11_000, 10_000, 5_000)];
+    expect(barShare(timers, "round:4", 5_000)).toBe(0.6);
+    expect(barShare(timers, "round:4", 500_000)).toBe(0.6);
   });
 
   it("the share falls as time passes: half-way into the window it is half", () => {
