@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for #234 (design §15.6): the laptop game layout fills the window up to
 // --shell-max-w, then sits centred. Common laptop and monitor sizes between and

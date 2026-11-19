@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
+import "./noRoleIntro";
 
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const seat = (page: Page, name: string) => page.locator(".crew-seat:not(.is-you)").filter({ hasText: name });

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clearMeeting } from "./meetingCards";
 import { openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (S4.7, #108): the black market sheet in real bot games, Open and Secret
 // vote modes. Every websocket frame is kept: no frame may tie a purchase to its

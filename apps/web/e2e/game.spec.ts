@@ -3,6 +3,7 @@ import { openVote } from "./meetingCards";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closePanel, expectRankingReadable, gameOver, isWide, keepRoundOpen, openLeads, openPanel, showResult, startGame, settle } from "./setupGame";
 import { dragTo, grabAll, pickRoom, pileCoins, tapMove } from "./move";
+import "./noRoleIntro";
 
 // M2-6 acceptance (docs/m2-plan.md): a host and a guest play a 15-min game
 // against bots to the end in the browser and see the ranking.

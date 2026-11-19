@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // S4.1 board art (design §5.1, §5.3, §6.1, §15.6): the bells, the tape and siren on a
 // raided room, the Vault's pile and door, at every launch width with a full crew. The art

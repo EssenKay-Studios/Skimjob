@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { grabAll, pickRoom } from "./move";
 import { openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // #361 (design §15.6): the countdown bar is time left over the window's full length, so reloading
 // part-way into a round shows it part-drained, not full again.

@@ -1,6 +1,7 @@
 import { ROOM_TEXT, TERMS, TIPS } from "@skimjob/content";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // The InfoTip (design §15.6, §20.5, S3b.1) on the gallery page at the five launch
 // widths: it opens on a tap, a hover and keyboard focus, shows the line from content

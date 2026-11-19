@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Browser, type Page } from "@playwright/test";
 import { chatTab, closeChat, openChat, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
+import "./noRoleIntro";
 
 // Several browsers and a server share the machine: allow for slow round trips.
 const expect = baseExpect.configure({ timeout: 15_000 });

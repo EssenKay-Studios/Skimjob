@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { openPanel } from "./setupGame";
+import "./noRoleIntro";
 
 // Adversarial QA for the role cards and rulebook: private purchases across
 // clients (design §12, §18) and the role list host setting in a real game (§11.3).

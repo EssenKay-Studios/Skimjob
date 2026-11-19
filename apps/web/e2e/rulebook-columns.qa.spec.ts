@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { openPanel } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for #356: the rulebook's boxed sections flow down CSS columns (design §15.6,
 // CLAUDE.md UI rules). Column count at the 900 / 1200 px breakpoints, reading order

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePanel, openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // M2-13 (design §15): the host pauses (everyone sees it, it survives a reload),
 // adds time and resumes, all from the game Menu, then ends the game early; in the lobby the host removes a guest's seat.

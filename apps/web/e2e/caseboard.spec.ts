@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // The case board (design §15.4, S3b.5, #378) on /dev/gallery at the five launch widths:
 // the most likely liar with its reasons, player chips (tap one for their alibis and

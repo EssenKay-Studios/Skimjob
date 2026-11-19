@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { settle, startGame, skipRoleIntro } from "./setupGame";
+import "./noRoleIntro";
 
 // The role card at the start (owner, 19 Nov) would cover what these tests look at: shown already.
 test.beforeEach(({ page }) => skipRoleIntro(page));

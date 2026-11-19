@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // M2-7 acceptance (docs/m2-plan.md): one full meeting and vote in the browser,
 // in each vote mode. The 1-hour preset at TIME_SCALE 0.1: round 1 resolves

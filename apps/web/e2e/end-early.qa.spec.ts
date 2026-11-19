@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePanel, openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA, #239 End game early (design §6.2, §16): at 360, 390, 768, 1024 and 1280 px, by touch
 // (narrow) and mouse (wide). The host's controls sit in the Menu and nowhere in "This round";

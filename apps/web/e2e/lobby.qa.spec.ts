@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { openPanel, settle, DEFAULT_SEED } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #27, M2-5b): lobby flows with two/three browsers. Screens go to
 // /home/claude/pipeline/shots when QA_SHOTS is set (evidence, not assertions).

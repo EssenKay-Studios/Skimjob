@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (PR #219, S4.9): the reveal demo page's three endings, round by round (design §3.3, §5.4, §15.5, §18):
 // the bust story's raids climb to Wanted 3 in order, Dot's sat-out round is told in every ending,

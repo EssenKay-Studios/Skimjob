@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { callEmergency, closePanel, isWide, openPanel, settle, startGame } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
 import { openVote } from "./meetingCards";
+import "./noRoleIntro";
 
 const WIDTHS = [360, 390, 768, 1024, 1280];
 

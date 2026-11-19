@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./noRoleIntro";
 
 // S3b.3, design §15.6: the per-user Tips setting on the landing page. It is on
 // by default, saved on the user (a guest here), and survives reloads.

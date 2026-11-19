@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePanel, openPanel, startGame } from "./setupGame";
 import { dragTo, grabAll, pickRoom, pileCoins, tapMove } from "./move";
+import "./noRoleIntro";
 
 /** Tabs forward until `match` holds for the focused element (at most `max` presses). */
 async function tabTo(

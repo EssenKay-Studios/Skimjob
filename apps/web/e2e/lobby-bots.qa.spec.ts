@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for #346 (design §15.1, §16): bots stay unlabelled for every seat, the guest
 // sees Talking bots read-only and no Add bot button, and the host's Add bot

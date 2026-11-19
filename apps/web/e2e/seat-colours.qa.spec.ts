@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #296, issue #261): a 12-seat lobby shows 12 different avatar colours at every width;
 // a bot removed from the middle frees its colour and nobody else's changes. design §15; ui-style "Player avatars"

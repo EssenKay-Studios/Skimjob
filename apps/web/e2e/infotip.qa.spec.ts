@@ -1,6 +1,7 @@
 import { TERMS, TIPS } from "@skimjob/content";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for the InfoTip (design §15.6 "Info on everything", §20.5, S3b.1): the tip
 // placed at every edge and corner of the screen at the launch widths and on a

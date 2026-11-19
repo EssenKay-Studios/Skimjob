@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chatTab, openChat, openPanel, startGame, settle } from "./setupGame";
 import { grabAll } from "./move";
+import "./noRoleIntro";
 
 // The one-screen layout shell and the bottom sheet (design §15.6, S3b.2) at the
 // five launch widths, on the gallery's demo page: no horizontal overflow, targets

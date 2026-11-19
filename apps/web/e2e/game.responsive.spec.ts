@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openVote } from "./meetingCards";
 import { callEmergency, closePanel, openPanel, startGame, settle } from "./setupGame";
 import { pickRoom, pileCoins } from "./move";
+import "./noRoleIntro";
 
 // The live game screen (M2-6) at every launch viewport (decisions.md
 // 2026-11-01 "Web-first launch; responsive everywhere"): no horizontal

@@ -8,6 +8,7 @@ import { closePanel, gameOver, keepRoundOpen, openPanel, showResult, settle, DEF
 import { expect, test, type APIRequestContext, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { openLeads } from "./setupGame";
 import { grabAll, pickOtherRoom, pickRoom, tapMove } from "./move";
+import "./noRoleIntro";
 
 const SHOTS = process.env.SHOTS_DIR;
 const LONG_HOST = "WWWWWWWWWWWWWWWWWWWWWWWW"; // 24, the cap; the widest glyph, no break points

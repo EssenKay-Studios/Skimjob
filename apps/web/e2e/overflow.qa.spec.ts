@@ -6,6 +6,7 @@
 // nothing past the edge, and every name still whole in the DOM (wrapped, not cut).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { openPanel, showResult, settle, DEFAULT_SEED } from "./setupGame";
+import "./noRoleIntro";
 
 const WIDE = "W".repeat(24);
 const EMOJI = "\u{1F600}".repeat(24); // 24 code points, no break points

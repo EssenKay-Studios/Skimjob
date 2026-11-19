@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { ROLES, TERMS, TIPS } from "@skimjob/content";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { closePanel, openPanel, settle, DEFAULT_SEED } from "./setupGame";
+import "./noRoleIntro";
 
 // QA for PR #207 (S4.5; design §11.3, §15.6, §18, §20): the role card, Roles in
 // play and the "This game" rulebook in real bot games with Exact, Possible and

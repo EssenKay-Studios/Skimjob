@@ -7,6 +7,7 @@
 //     picker); now only its children scale. ui-style §5, design §12.1
 import { expect as baseExpect, test, type Browser, type Page } from "@playwright/test";
 import { chatTab, openChat, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 

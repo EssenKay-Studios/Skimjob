@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./noRoleIntro";
 
 // Smoke test: the landing page renders its main actions (m2-plan M2-5), with
 // no console errors, and the invite field rejects junk without a request.

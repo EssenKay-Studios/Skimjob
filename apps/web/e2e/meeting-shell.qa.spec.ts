@@ -4,6 +4,7 @@ import { openVote } from "./meetingCards";
 import { applyEvent, handleCommand, privateTo, viewFor, type GameState, type PlayerCommand, type SystemCommand } from "@skimjob/engine";
 import { createGame } from "../src/game/deal.testkit";
 import { startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #218, S4.8, after #200): the vote window, the Bail prompt and the result card inside the GameShell. A bot game can't be steered into "you are the
 // target and hold a Bail", so the game's socket is mocked with a real engine view of that state (design §9.6, §17.4);

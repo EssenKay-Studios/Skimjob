@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // Google sign-in on the landing page (m2-plan M2-12). The E2E server has no
 // Google client id, so "on" is the server's /auth/providers answer mocked here;

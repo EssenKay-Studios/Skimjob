@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import "./noRoleIntro";
 
 // QA (S3b.5, PR #165): the case board shell on /dev/gallery (design §15.4, §15.6).
 // Screenshots at the five widths (evidence in test-results), keyboard and

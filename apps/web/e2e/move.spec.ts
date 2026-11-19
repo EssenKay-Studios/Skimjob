@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openPanel, startGame } from "./setupGame";
 import { grabAll, pickRoom, pileCoins, touchDragTo } from "./move";
+import "./noRoleIntro";
 
 test.use({ hasTouch: true });
 

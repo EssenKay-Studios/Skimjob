@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (PR #226, the lost vote): seed meeting-4's round 1 ends in a raid whose police briefing shakes a bot down, so that
 // bot is protected (design §9.2, §9.7). The sealed picker in the result window still lists them (a sealed vote may name

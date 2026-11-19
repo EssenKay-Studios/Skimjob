@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { openPanel, startGame } from "./setupGame";
+import "./noRoleIntro";
 
 // QA (#246, PR #313): the case board's Players strip as compact avatar + initials
 // chips (design §15.4) in a live 12-seat game, at the five launch widths, by touch

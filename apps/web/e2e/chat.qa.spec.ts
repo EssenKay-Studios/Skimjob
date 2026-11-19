@@ -6,6 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type Browser, type Page } from "@playwright/test";
 import { chatTab, closeChat, openChat, showResult, startGame, DEFAULT_SEED } from "./setupGame";
+import "./noRoleIntro";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 // Screenshots only when QA_SHOTS names a folder (CI has no such folder).
