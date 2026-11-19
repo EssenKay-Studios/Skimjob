@@ -2,7 +2,7 @@
 // taped-off rooms and stars in its view. design §5, §13
 import { EVENTS, type JobDef, type RoomId } from "@skimjob/content";
 import { overrideEvents, ringsOf, roomDef, roundJob, type EventTable, type PlayerView } from "@skimjob/engine";
-import { createdOf, jobOf, myPower } from "./read";
+import { createdOf, jobOf, myPower, ofType } from "./read";
 
 /** The event cards with the game's public content overrides. design §13 */
 const cardsOf = (view: PlayerView): EventTable => overrideEvents(EVENTS, createdOf(view).contentOverrides);
@@ -15,17 +15,24 @@ export function jobThisRound(view: PlayerView, job: JobDef = jobOf(view)): JobDe
 /** The rooms open this round: in play, not taped off (design §5.3) and not closed by Lockdown (§13). */
 export const openRooms = (view: PlayerView): RoomId[] => view.rooms.filter((r) => Object.hasOwn(view.bells, r) && view.card?.room !== r);
 
+/** Whether the bot wears Soft shoes this round: it bought them the round before. design §12 */
+const softShoes = (view: PlayerView): boolean => ofType(view.caseFile, "perkBought").some((e) => e.round === view.round - 1 && e.perk.kind === "softShoes");
+
 /**
  * How close a grab of `coins` in `room` brings its bell to a raid on its own:
  * the lit bulbs plus its rings, ÷ one more than the bell's size (1 or more: it
- * raids; every bulb lit is still safe, owner 19 Nov).
+ * raids; every bulb lit is still safe). Its rings are the engine's `ringsOf`: one fewer
+ * for the Locksmith (design §5.2), none in Soft shoes (§12).
  * Others' rings are unknown until the round resolves (design §5.2).
  */
 export function raidRisk(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {
   const power = myPower(view);
-  // design §5.2: the Locksmith's grab rings one time fewer.
-  return ((view.bells[room] ?? 0) + ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0)) / (job.alarm.bulbs + 1);
+  const rings = softShoes(view) ? 0 : ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0);
+  return ((view.bells[room] ?? 0) + rings) / (job.alarm.bulbs + 1);
 }
+
+/** Whether the bot's own grab of `coins` rings `room` past its last bulb: a raid. design §5.3 */
+export const raids = (view: PlayerView, job: JobDef, room: RoomId, coins: number): boolean => raidRisk(view, job, room, coins) >= 1;
 
 /** The most coins (1 up to `coins`) whose rings keep `room`'s bell below a raid; `coins` if even 1 would raid. design §5.2, §5.3 */
 export function quietGrab(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {

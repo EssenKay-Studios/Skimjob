@@ -24,7 +24,7 @@ import { jobOf, lastResolvedRound, myPower, ofType, roomsWhere, saidOf, saidRoom
 import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
-import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
+import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, raids } from "./alarm";
 import { leaning } from "./forecast";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
@@ -159,9 +159,7 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
   // design §5.3, §13: a taped-off or locked-down room is refused, so the bot only picks open rooms.
   const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random, opinion);
   const def = roomDef(job, room);
-  // design §3.2, §5.2: the bot grabs the room's limit, or (cautiously) only what keeps the bell below a raid,
-  // and splits it between the two bags.
-  const coins = def.coins > 0 && random() < p.caution ? quietGrab(view, job, room, def.coins) : def.coins;
+  const coins = grabIn(view, job, room);
   const pocket = choosePocket(view, p, random, coins);
   let move: Move = { room, duffel: coins - pocket, pocket };
   // design §3.1: Security watches one room; a coin room, more often the richer ones.
@@ -213,15 +211,22 @@ function ringServesWin(view: PlayerView, job: JobDef, room: RoomId): boolean {
   return leaning(view) === "theft";
 }
 
+/**
+ * The coins the bot grabs in `room`: its limit, less whatever its own rings would raid the room with
+ * (design §5.2, §5.3; the limit if even one coin would), and never more than the bank holds (§3.2).
+ */
+const grabIn = (view: PlayerView, job: JobDef, room: RoomId): number => Math.min(quietGrab(view, job, room, roomDef(job, room).coins), view.bank);
+
 function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: Opinion): RoomId {
   const base = jobOf(view);
   // design §13: this round's card can add coins to a room (Shift change).
   const job = jobThisRound(view, base);
   const open = openRooms(view);
-  const coinRooms = open.filter((r) => roomDef(job, r).coins > 0);
+  // design §5.3: never a room its own rings would raid even with one coin; a smaller grab covers the rest (`grabIn`).
+  const coinRooms = open.filter((r) => roomDef(job, r).coins > 0 && !raids(view, job, r, 1));
   const fallback = open.includes(job.defaultRoom) ? job.defaultRoom : (open.find((r) => roomDef(job, r).lieLow) ?? (open[0] as RoomId));
-  // design §19.3: the Mole or Fixer leaning toward theft skims the richest room.
-  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => roomDef(job, b).coins - roomDef(job, a).coins)[0] ?? fallback;
+  // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
+  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => grabIn(view, job, b) - grabIn(view, job, a))[0] ?? fallback;
   // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait.
   const roof = open.find((r) => roomDef(job, r).lieLow);
   if (roof && random() < p.caution * bustDanger(view, base) ** 2) return roof;
@@ -230,7 +235,7 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
   // a room another bot whispered to try is likelier by how far it believes them (design §19.3).
   const options = coinRooms.map((r) => {
-    const coins = roomDef(job, r).coins;
+    const coins = grabIn(view, job, r);
     const risk = Math.min(1, raidRisk(view, job, r, coins));
     const pull = opinion.room?.room === r ? opinion.room.pull : 1;
     return [r, pull * coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;

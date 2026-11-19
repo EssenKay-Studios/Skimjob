@@ -1,7 +1,7 @@
 // Bot decisions from a view: moves, alibis, meeting scheduling, votes, role
 // powers, and determinism. design §19.3 (and §5.1, §9, §10, §11.1, §11.2, §11.3)
 import { describe, expect, it } from "vitest";
-import { jobFor, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
+import { applyEvent, jobFor, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { botRandom, chooseAlibi, chooseMove, chooseVote, createBot, crewHunch, decide, misjudged, type Random } from "./bot";
 import { runBotGame } from "./run";
@@ -116,6 +116,60 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     const office = { ...exact(PERSONALITIES.cautious), caution: 1, watch: 0, pocketChance: 0 };
     const moves = Array.from({ length: 10 }, (_, i) => chooseMove(viewFor(loud, "ana"), office, seeded(`o${i}`))).filter((m) => m.room === "office");
     for (const m of moves) expect(m.duffel + m.pocket).toBe(1);
+  });
+
+  // The testkit's bells have 1000 bulbs: a bell at 998 takes 2 more rings, one at 1000 none.
+  const withBells = (s: GameState, bells: Record<string, number>): GameState => ({ ...s, bells: { ...s.bells, ...bells } });
+  const grabs = (s: GameState, p: Personality, n = 40) => Array.from({ length: n }, (_, i) => chooseMove(viewFor(s, "ana"), p, seeded(`g${i}`)));
+
+  it("no personality grabs past the last bulb on its own when a smaller grab avoids the raid — design §5.2, §5.3", () => {
+    const s = withBells(game(4), { vault: 998, office: 999 });
+    for (const p of Object.values(PERSONALITIES)) {
+      const inVault = grabs(s, p).filter((m) => m.room === "vault");
+      for (const m of inVault) expect(m.duffel + m.pocket, p.name).toBe(2);
+      for (const m of grabs(s, p).filter((m) => m.room === "office")) expect(m.duffel + m.pocket, p.name).toBe(1);
+    }
+    expect(grabs(s, exact(PERSONALITIES.greedy, { watch: 0 })).some((m) => m.room === "vault")).toBe(true);
+  });
+
+  it("never picks a room its own first coin would raid; with every coin room that loud it takes no coins — design §5.3", () => {
+    const full = withBells(game(4), { vault: 1000 });
+    const all = withBells(game(4), { vault: 1000, office: 1000, lobby: 1000 });
+    for (const base of [PERSONALITIES.honest, PERSONALITIES.opportunist, PERSONALITIES.greedy, PERSONALITIES.cautious]) {
+      expect(grabs(full, exact(base)).filter((m) => m.room === "vault"), base.name).toEqual([]);
+      for (const m of grabs(all, exact(base))) expect(roomDef(bank, m.room).coins, base.name).toBe(0);
+    }
+  });
+
+  it("counts its own rings as the engine does: the Locksmith's one fewer and none in Soft shoes — design §5.2, §12", () => {
+    const greedy = exact(PERSONALITIES.greedy, { watch: 0 });
+    const vaultGrabs = (s: GameState) => grabs(s, greedy).filter((m) => m.room === "vault").map((m) => m.duffel + m.pocket);
+    const loud = withBells(game(4), { vault: 999 });
+    expect(new Set(vaultGrabs(loud))).toEqual(new Set([1]));
+    expect(new Set(vaultGrabs(withBells(game(4, { ana: "locksmith" }), { vault: 999 })))).toEqual(new Set([2]));
+    // Soft shoes bought in round 1 are worn in round 2: nothing rings, so even a full bell takes the whole grab.
+    const lobby = { room: "lobby" };
+    const round2 = closeResult(round(game(4), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }));
+    const shod = applyEvent(round2, { type: "perkBought", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, perk: { kind: "softShoes" }, cost: 0 });
+    expect(vaultGrabs(withBells(round2, { vault: 1000 }))).toEqual([]);
+    expect(new Set(vaultGrabs(withBells(shod, { vault: 1000 })))).toEqual(new Set([6]));
+  });
+
+  it("a Mole or Fixer leaning toward theft takes the room it can grab most from, never one its own rings raid — design §5.3, §19.3", () => {
+    const s = withBells(game(4, { ana: "mole" }), { vault: 1000, office: 997 });
+    const base = viewFor(s, "ana");
+    const leaning = { ...base, honesty: { reached: 0, taken: 20 }, me: { ...base.me, stash: 10 } };
+    const skimmer = exact(PERSONALITIES.greedy, { watch: 0, caution: 0 });
+    // The Office (4 coins) takes 3 more rings; the Lobby gives 2.
+    for (let i = 0; i < 20; i++) {
+      const m = chooseMove(leaning, skimmer, seeded(`m${i}`));
+      expect([m.room, m.duffel + m.pocket]).toEqual(["office", 3]);
+    }
+  });
+
+  it("when the bank is short it plans no more than the bank holds — design §3.2", () => {
+    const s = { ...game(4), bank: 2 } satisfies GameState;
+    for (const m of grabs(s, exact(PERSONALITIES.greedy))) expect(m.duffel + m.pocket).toBeLessThanOrEqual(2);
   });
 
   it("keeps honesty above the line when it's close, and pockets when there is room — design §7.5, §8.1", () => {
