@@ -111,7 +111,7 @@ describe("what a bot's crew line wakes (design §16, #386)", () => {
     socket.ws.close();
     return { ...g, speaker, woken: wokenBy(LINE) };
   }
-  const LINE = "Psst, quiet one in the Lobby.";
+  const LINE = "Psst, quiet Lobby.";
 
   it("a line naming one bot wakes only that bot", async () => {
     const { bots, woken } = await botSpeaks((b) => [b[2]!]);
@@ -140,7 +140,7 @@ describe("what a bot's crew line wakes (design §16, #386)", () => {
   it("bot-to-bot wakes per window: bots aimed at nobody never chain, and stop short of the cap", async () => {
     // Every talk call says something new, aimed at nobody: only the round's opening and the person's line wake bots.
     let n = 0;
-    talkAnswer = () => say(`Another view of the vault ${++n}`);
+    talkAnswer = () => say(`Vault view ${++n}`);
     const g = await startGame();
     const rows = await db.query<{ from_player: string }>("select from_player from chat_messages where game_id = $1 and whisper is null", [g.id]);
     // One line per bot from the round's opening; a line for nobody wakes nobody, so no replies follow.

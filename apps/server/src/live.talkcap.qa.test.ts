@@ -105,7 +105,7 @@ describe("the talk cap: QA edges (design §16, #383)", () => {
   it("one bot's crew and DM threads talking at the same time still stop at exactly the cap", async () => {
     const { id, host, bots } = await startGame();
     const [talker] = bots as [string];
-    talkAnswer = (r) => (r.system!.includes(`You play as ${talker},`) ? say(`The vault, I tell you. ${++said}`) : say(""));
+    talkAnswer = (r) => (r.system!.includes(`You play as ${talker},`) ? say(`The vault, I say. ${++said}`) : say(""));
     const socket = await open(id, host);
     // Both threads at once: each pair wakes the talker in its crew thread and its DM thread together
     // (4 pairs: the host's chat rate limit allows 8 messages).
@@ -121,7 +121,7 @@ describe("the talk cap: QA edges (design §16, #383)", () => {
   it("an off-topic crew message gets its canned line from a bot that isn't capped, and none when every bot is", async () => {
     const { id, host, bots } = await startGame();
     const [talker, second] = bots as [string, string, string];
-    talkAnswer = (r) => (r.system!.includes(`You play as ${talker},`) ? say(`Not me, I was in the lobby. ${++said}`) : say(""));
+    talkAnswer = (r) => (r.system!.includes(`You play as ${talker},`) ? say(`Not me, lobby. ${++said}`) : say(""));
     const socket = await open(id, host);
     for (let i = 0; i < BOT_LINES_PER_WINDOW; i++) await socket.chat({ text: `who took the vault coins ${i}?` });
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, 0, 0]);
@@ -134,7 +134,7 @@ describe("the talk cap: QA edges (design §16, #383)", () => {
     socket.ws.close();
 
     // Every bot capped: the first off-topic message in a run gets no canned line at all.
-    talkAnswer = () => say(`And another thing about the vault. ${++said}`);
+    talkAnswer = () => say(`Also, the vault. ${++said}`);
     onTopicAnswer = true;
     const g2 = await startGame();
     expect(await linesBy(g2.id, g2.bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
@@ -155,7 +155,7 @@ describe("the talk cap: QA edges (design §16, #383)", () => {
   });
 
   it("a host pause and resume is no new window: capped bots stay silent", async () => {
-    talkAnswer = () => say(`And another thing about the vault. ${++said}`);
+    talkAnswer = () => say(`Also, the vault. ${++said}`);
     const { id, host, bots } = await startGame();
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
     for (const step of ["pause", "resume"]) {

@@ -100,7 +100,7 @@ async function open(gameId: string, who: string) {
 
 describe("bots in crew chat (design §15.2, §19.3, #349)", () => {
   it("bots start a conversation when the round opens, and answer each other", async () => {
-    talkAnswer = (r) => (userText(r).includes("(quiet so far)") ? say("Who's taking the vault this round?") : say(""));
+    talkAnswer = (r) => (userText(r).includes("(quiet so far)") ? say("Who's taking the vault?") : say(""));
     const { id, bots } = await startGame(true);
     const chat = await crew(id);
     expect(chat.length).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe("bots in crew chat (design §15.2, §19.3, #349)", () => {
   });
 
   it("costs: talk woken by another bot's line is the bot-to-bot sub-total; a person's message is talk only (design §19.4, #354)", async () => {
-    talkAnswer = (r) => (userText(r).includes("(quiet so far)") ? say("Who's taking the vault this round?") : say(""));
+    talkAnswer = (r) => (userText(r).includes("(quiet so far)") ? say("Who's taking the vault?") : say(""));
     const { id } = await startGame(true);
     const [bot] = await db.query<{ bot_talk_in: number; talk_in: number; decision_in: number; tokens_in: number }>("select bot_talk_in, talk_in, decision_in, tokens_in from llm_costs where game_id = $1", [id]);
     expect(bot!.bot_talk_in).toBeGreaterThan(0);
@@ -133,13 +133,13 @@ describe("bots in crew chat (design §15.2, §19.3, #349)", () => {
     const { id, people, bots } = await startGame(true);
     const host = await open(id, people[0]!);
     fake.calls.length = 0;
-    talkAnswer = (r) => (userText(r).includes("who took the vault coins?") && !userText(r).includes("Not me") ? say("Not me, I was in the lobby.") : say(""));
+    talkAnswer = (r) => (userText(r).includes("who took the vault coins?") && !userText(r).includes("Not me") ? say("Not me, I was lobby.") : say(""));
     await host.chat({ text: "who took the vault coins?" });
     const talks = callsOf("talk");
     for (const b of bots) expect(talks.some((r) => r.system!.includes(`You play as ${b},`))).toBe(true);
-    expect((await crew(id)).filter((m) => m.text === "Not me, I was in the lobby.").length).toBeGreaterThan(0);
+    expect((await crew(id)).filter((m) => m.text === "Not me, I was lobby.").length).toBeGreaterThan(0);
     const notes = await db.query<{ bot_notes: { text: string } }>("select bot_notes from seats where game_id = $1 and player_id = any($2)", [id, bots]);
-    expect(notes.some((r) => r.bot_notes.text.includes('I said "Not me, I was in the lobby."'))).toBe(true);
+    expect(notes.some((r) => r.bot_notes.text.includes('I said "Not me, I was lobby."'))).toBe(true);
     host.ws.close();
   });
 
@@ -284,11 +284,11 @@ describe("DMs between people and bots (design §15.2, #351)", () => {
     const { id, people, bots } = await startGame(true, 1);
     const [a, b] = [await open(id, people[0]!), await open(id, people[1]!)];
     const hostId = await seatOf(id, people[0]!);
-    talkAnswer = (r) => (isDm(r) ? say("") : json({ say: "psst, I saw the guest pocket.", lie: false, opinion: "o", dm: caller(r, bots) === bots[0] ? hostId : bots[2] }));
+    talkAnswer = (r) => (isDm(r) ? say("") : json({ say: "psst, saw the guest pocket.", lie: false, opinion: "o", dm: caller(r, bots) === bots[0] ? hostId : bots[2] }));
     await a.chat({ text: "who took the vault coins?" });
-    expect((await dms(id)).filter((m) => m.from_player === bots[0])).toEqual([{ from_player: bots[0], to_player: hostId, text: "psst, I saw the guest pocket." }]);
+    expect((await dms(id)).filter((m) => m.from_player === bots[0])).toEqual([{ from_player: bots[0], to_player: hostId, text: "psst, saw the guest pocket." }]);
     expect((await dms(id)).some((m) => bots.includes(m.to_player))).toBe(false);
-    expect((await crew(id)).map((m) => m.text)).not.toContain("psst, I saw the guest pocket.");
+    expect((await crew(id)).map((m) => m.text)).not.toContain("psst, saw the guest pocket.");
     await vi.waitFor(() => expect(b.raw.some((t) => t.includes(`"dmNotice":{"from":"${bots[0]}","to":"${hostId}"`))).toBe(true), { interval: 1, timeout: 5000 });
     expect(b.raw.join("\n")).not.toContain("psst");
     a.ws.close();

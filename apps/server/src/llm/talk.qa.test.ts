@@ -54,7 +54,7 @@ describe("reply guards at their limits (design §15.2)", () => {
 
   it("before it locks a move, a room claim is not checked; a claim about someone else never is", () => {
     expect(cleanSay("I'm in the vault", viewFor(game(), "p1"), false)).toBe("I'm in the vault");
-    expect(cleanSay("P2 said they were in the vault", inRoom("lobby"), false)).toBe("P2 said they were in the vault");
+    expect(cleanSay("P2 said: in the vault", inRoom("lobby"), false)).toBe("P2 said: in the vault");
   });
 });
 

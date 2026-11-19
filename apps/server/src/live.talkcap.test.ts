@@ -110,7 +110,7 @@ const tickAt = async (t: number) => {
 describe("the talk cap (design §16, #383)", () => {
   it("bots replying to each other stop at the cap; no talk call after it; a phase change gives a fresh count", async () => {
     // Every talk call says something, so each line wakes the other bots: without a cap this never ends.
-    talkAnswer = () => say(`And another thing about the vault. ${++said}`);
+    talkAnswer = () => say(`Also, the vault. ${++said}`);
     const { id, host, bots } = await startGame();
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
     // Capped: a person's message wakes nobody for talk, so no talk call and no reply.
@@ -137,7 +137,7 @@ describe("the talk cap (design §16, #383)", () => {
     // The round's whispers are out (one from the talker) and are no lines of its count.
     expect((await db.query("select 1 from chat_messages where game_id = $1 and from_player = $2 and whisper is not null", [id, talker])).length).toBe(1);
     expect(await linesBy(id, [talker])).toEqual([0]);
-    talkAnswer = (r) => (!r.system!.includes(`You play as ${talker},`) ? say("") : isDm(r) ? say(`In the DM: deal ${++said}.`) : say(`In the crew: not me ${++said}.`));
+    talkAnswer = (r) => (!r.system!.includes(`You play as ${talker},`) ? say("") : isDm(r) ? say(`In the DM: deal ${++said}.`) : say(`Crew: not me ${++said}.`));
     const socket = await open(id, host);
     // 1: the canned off-topic line, in the talker's DM.
     onTopicAnswer = false;
@@ -156,8 +156,8 @@ describe("the talk cap (design §16, #383)", () => {
     const lines = await db.query<{ to_player: string | null; text: string }>("select to_player, text from chat_messages where game_id = $1 and from_player = $2 and whisper is null order by n", [id, talker]);
     expect(lines.map((l) => [l.to_player, l.text])).toEqual([
       [hostId, expect.any(String)],
-      [null, expect.stringContaining("In the crew: not me")],
-      [null, expect.stringContaining("In the crew: not me")],
+      [null, expect.stringContaining("Crew: not me")],
+      [null, expect.stringContaining("Crew: not me")],
       [hostId, expect.stringContaining("In the DM: deal")],
       [hostId, expect.stringContaining("In the DM: deal")],
     ]);
@@ -167,7 +167,7 @@ describe("the talk cap (design §16, #383)", () => {
 
   it("a capped bot holding its move still locks in before the deadline (design §17.3)", async () => {
     decision = ""; // every bot holds its move while the crew talks
-    talkAnswer = () => say(`Hold on, let's talk the vault through. ${++said}`);
+    talkAnswer = () => say(`Hold on, the vault. ${++said}`);
     const { id, bots } = await startGame();
     expect(await linesBy(id, bots)).toEqual([BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW, BOT_LINES_PER_WINDOW]);
     const state = (await store.load(id))!;

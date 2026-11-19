@@ -2,7 +2,7 @@
 // and the chat it can see; replies stay plain chat text that never contradicts
 // the bot's move unless it chose to lie; the on-topic gate. design §15.2, §19.3
 import { PERSONALITIES } from "@skimjob/bots";
-import { BOT_LINE_MAX_CHARS, BOT_REPEAT_LINES, VOICES } from "@skimjob/content";
+import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, BOT_REPEAT_LINES, VOICES } from "@skimjob/content";
 import { createGame, handleCommand, viewFor, type GameState } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../chat";
@@ -96,14 +96,21 @@ describe("short lines, who a line is for, no repeats (design §16, #386)", () =>
   const say = (text: string, forWho: unknown = []) => provider({ say: text, lie: false, opinion: "o", for: forWho }).llm;
   const mine = (n: number) => Array.from({ length: n }, (_, i) => line("p1", `Line number ${i}.`));
 
-  it("every voice's sample lines are 3-8 words", () => {
-    for (const v of VOICES) for (const e of v.examples) expect(e.split(/\s+/).length, e).toBeGreaterThanOrEqual(3), expect(e.split(/\s+/).length, e).toBeLessThanOrEqual(8);
+  it("every voice's canned lines fit the word cap: samples, phrases and the off-topic line", () => {
+    for (const v of VOICES) for (const t of [...v.examples, ...v.phrases, v.offTopic]) expect(t.split(/\s+/).length, t).toBeLessThanOrEqual(BOT_LINE_MAX_WORDS);
+  });
+
+  it("a line over the word cap is dropped, never cut; one at it posts", () => {
+    const view = viewFor(lobbyMove(game()), "p1");
+    expect(BOT_LINE_MAX_WORDS).toBe(5);
+    expect(cleanSay("Who was in the vault?", view, false)).toBe("Who was in the vault?");
+    expect(cleanSay("Who was in the vault, Max?", view, false)).toBeNull();
   });
 
   it("the prompt asks for a short text-message line, lists its own last lines and no longer invites bot chat", () => {
     const req = talkPromptFor(input(game(), [...mine(7), line("p0", "hi")]));
     expect(req.system).toContain(`at most ${BOT_LINE_MAX_CHARS} characters`);
-    expect(req.system).toMatch(/under 8 words/);
+    expect(req.system).toContain(`at most ${BOT_LINE_MAX_WORDS} words`);
     expect(req.system).not.toContain("bots included");
     const said = userText(req).split("# You already said")[1]!.split("# Crew chat")[0]!;
     expect(said).toContain("Line number 6.");
@@ -146,11 +153,11 @@ describe("what a bot may post (design §15.2)", () => {
 
   it("consistency: a room claim must match its own move unless it chose to lie", () => {
     expect(cleanSay("I'm in the lobby, honest.", view, false)).toBe("I'm in the lobby, honest.");
-    expect(cleanSay("I'm in the Vault this round.", view, false)).toBeNull();
+    expect(cleanSay("I'm in the Vault now.", view, false)).toBeNull();
     expect(cleanSay("I'm going to the office", view, false)).toBeNull();
     expect(cleanSay("I’m in the vault", view, false)).toBeNull(); // typographic apostrophe
     expect(cleanSay("I’ll be in the vault", view, false)).toBeNull();
-    expect(cleanSay("I'm in the Vault this round.", view, true)).toBe("I'm in the Vault this round.");
+    expect(cleanSay("I'm in the Vault now.", view, true)).toBe("I'm in the Vault now.");
     // Talking about someone else's room is no claim about its own move.
     expect(cleanSay("p2 went to the vault", view, false)).toBe("p2 went to the vault");
   });
@@ -175,8 +182,8 @@ describe("what a bot may post (design §15.2)", () => {
     const locked = handleCommand(s, { type: "submitMove", player: "p1", move: { room: "vault", duffel: 1, pocket: 0 } });
     if (!locked.ok) throw new Error(locked.reason);
     const next = viewFor(locked.state, "p1");
-    expect(cleanSay("I was in the lobby last round.", next, false)).toBe("I was in the lobby last round.");
-    expect(cleanSay("I was in the vault last round.", next, false)).toBeNull();
+    expect(cleanSay("I was in the lobby.", next, false)).toBe("I was in the lobby.");
+    expect(cleanSay("I was in the vault.", next, false)).toBeNull();
     expect(cleanSay("I'm heading to the vault.", next, false)).toBe("I'm heading to the vault.");
     expect(cleanSay("I'm heading to the lobby.", next, false)).toBeNull();
   });
@@ -246,8 +253,8 @@ describe("DMs between people and bots (Talking bots 7/10, #351; design §15.2)",
   });
 
   it("a DM reply goes to its person and its notes say so; a bot reply is cleaned the same way", async () => {
-    const out = await talk(provider({ say: "Deal. Vault for both of us?", lie: false, opinion: "p0 wants a side deal." }).llm, dmIn(game(), [toP1("deal?")]));
-    expect(out).toEqual({ say: "Deal. Vault for both of us?", to: "p0", wakes: [], line: 'Round 1 DM with p0: I said "Deal. Vault for both of us?". p0 wants a side deal.' });
+    const out = await talk(provider({ say: "Deal. Vault for both?", lie: false, opinion: "p0 wants a side deal." }).llm, dmIn(game(), [toP1("deal?")]));
+    expect(out).toEqual({ say: "Deal. Vault for both?", to: "p0", wakes: [], line: 'Round 1 DM with p0: I said "Deal. Vault for both?". p0 wants a side deal.' });
     expect((await talk(provider({ say: "I'm a bot, see https://x.com", lie: false, opinion: "" }).llm, dmIn(game(), [])))?.say).toBeNull();
   });
 
@@ -307,7 +314,7 @@ describe("facts only, no trash talk (owner, 18 Nov; design §15.2)", () => {
     for (const line of ["Vault, no shame.", `${name.name} is a rat.`, "Office? Idiot move.", "Rookie mistake, 2 short."]) expect(cleanSay(line, view, false), line).toBeNull();
     // A banned word inside another word is fine, and a game question about a thief is a fact.
     expect(cleanSay("Rooftop cools the bells.", view, false)).toBe("Rooftop cools the bells.");
-    expect(cleanSay("Who's the thief? 3 coins gone.", view, false)).toBe("Who's the thief? 3 coins gone.");
+    expect(cleanSay("Who's the thief? 3 gone.", view, false)).toBe("Who's the thief? 3 gone.");
   });
 
   it("a player whose name is a banned word can still be named", () => {
