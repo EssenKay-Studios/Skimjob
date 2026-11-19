@@ -5,7 +5,7 @@ import { PERSONALITIES, type Personality } from "./personalities";
 import { decide, type Random } from "./bot";
 import { accused, bluffFor, chooseClaim, publicSuspicion } from "./claims";
 import { suspicion } from "./suspicion";
-import { game, run } from "./testkit";
+import { closeAlibi, game, round, run } from "./testkit";
 
 /** A personality with no noise or misreading at votes, so a test can pin its behaviour. */
 const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, misread: 0, hunch: 0, ...change });
@@ -105,5 +105,28 @@ describe("claims in the board's liar score — v2 §4, design §15.4", () => {
     for (const id of ["dee", "eve"]) expect(scores.get(id)).toBe(0);
     const pub = publicSuspicion(viewFor(s, "ana"));
     expect(pub.get("ben")).toBeGreaterThan(pub.get("dee") ?? 0);
+  });
+});
+
+describe("public suspicion — design §7.4, §10.1, §15.4", () => {
+  it("a missing alibi is a fact, not a mark against them: their real room weighs as it is, and a no-coin room clears them — design §10.1", () => {
+    // Ana pockets 2 of the Vault's 6; Ben (Office) and Dee (Rooftop) post no alibi, so the window's close shows them there.
+    const s = round(game(4), { ana: { room: "vault", pocket: 2 }, ben: { room: "office", alibi: null }, carl: { room: "rooftop" }, dee: { room: "rooftop", alibi: null } });
+    const pub = publicSuspicion(viewFor(s, "ana"));
+    // The 2 missing coins, by room limit, +1 for an alibi (it may be a lie): Vault 7, Office 4, Rooftop said 1, Rooftop fact 0.
+    expect(pub.get("ana")).toBeCloseTo((2 * 7) / 12);
+    expect(pub.get("ben")).toBeCloseTo((2 * 4) / 12);
+    expect(pub.get("carl")).toBeCloseTo((2 * 1) / 12);
+    expect(pub.get("dee")).toBe(0);
+    // With nothing missing, nobody is suspected, alibi or not.
+    const clean = round(game(4), { ana: { room: "vault" }, ben: { room: "office", alibi: null }, carl: { room: "rooftop" }, dee: { room: "rooftop", alibi: null } });
+    expect([...publicSuspicion(viewFor(clean, "ana")).values()]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("a quiet grab is no theft: only the round's missing coins count, not the room's limit — design §7.4, §15.4", () => {
+    // Everyone takes 1 coin from the Vault (limit 6) and hands it in.
+    let s = run(game(3), ...["ana", "ben", "carl"].map((player) => ({ type: "submitMove", player, move: { room: "vault", duffel: 1, pocket: 0 } })), { type: "advance", deadline: { kind: "round", round: 1 } });
+    s = closeAlibi(run(s, ...["ana", "ben", "carl"].map((player) => ({ type: "postAlibi", player, round: 1, room: "vault" }))));
+    expect([...publicSuspicion(viewFor(s, "ana")).values()]).toEqual([0, 0, 0]);
   });
 });

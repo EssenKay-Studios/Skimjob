@@ -67,6 +67,19 @@ export function saidRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> 
 }
 
 /**
+ * Where each player is publicly placed, per round: their alibi, or with none the room the window's
+ * close showed them in, a fact (design §10.1). A player with neither sat the round out (§3.3).
+ */
+export function placedRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> {
+  const out = saidRooms(view);
+  for (const e of ofType(view.ledger, "alibiWindowClosed")) {
+    if (!out.has(e.round)) out.set(e.round, new Map());
+    for (const { player, room } of e.noAlibi) out.get(e.round)?.set(player, room);
+  }
+  return out;
+}
+
+/**
  * Has the crew had its say about `round`: its alibi window has closed (design §10). Before that,
  * silence is no evidence yet.
  */

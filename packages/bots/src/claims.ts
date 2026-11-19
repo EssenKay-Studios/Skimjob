@@ -13,7 +13,7 @@ import type { RoleId } from "@skimjob/content";
 import { roomDef, type PlayerCommand, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Personality } from "./personalities";
 import type { Random } from "./bot";
-import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, saidOf, saidRooms, settled, winsSunk } from "./read";
+import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, placedRooms, saidOf, saidRooms, settled, winsSunk } from "./read";
 import { suspicion } from "./suspicion";
 
 /**
@@ -64,31 +64,28 @@ export function meetingTime(view: PlayerView): boolean {
 }
 
 /**
- * Suspicion of every player, me included, from public data only: the ledger's
- * alibis and round summaries (each round's shortfall against the claimed
- * rooms, shared by how much each claimant could have taken), missing alibis,
- * shakedown results and double role claims. What the crew can see of me.
+ * Suspicion of every player, me included, from public data only: each round's
+ * missing coins (design §7.4), shared by what each player's public room could
+ * give them, shakedown results and double role claims. What the crew can see of me.
  */
 export function publicSuspicion(view: PlayerView): Map<PlayerId, number> {
   const job = jobOf(view);
   const ids = [view.me.id, ...view.players.map((o) => o.id)];
   const score = new Map<PlayerId, number>(ids.map((id) => [id, 0]));
   const add = (id: PlayerId, n: number) => score.has(id) && score.set(id, (score.get(id) ?? 0) + n);
-  const maxCoins = Math.max(...view.rooms.map((r) => roomDef(job, r).coins));
   const said = saidRooms(view);
+  const placed = placedRooms(view);
   for (const { event: e } of view.ledger) {
     if (e.type === "shakedownResolved") score.set(e.target, e.clean ? -3 : 1);
-    if (e.type !== "roundResolved" || !settled(view, e.round)) continue;
-    const claims = said.get(e.round) ?? new Map<PlayerId, string>();
-    let expected = 0;
-    for (const room of claims.values()) expected += roomDef(job, room).coins;
-    const short = expected - (e.taken - e.missing);
-    const weights = ids.map((id) => [id, claims.has(id) ? roomDef(job, claims.get(id) as string).coins + 1 : maxCoins + 1] as const);
+    if (e.type !== "roundResolved" || e.missing === 0 || !settled(view, e.round)) continue;
+    // Coins per room are not public (design §15.4), so each weighs as much as their room's limit: an alibi may be
+    // a lie, so it weighs one more; a "no alibi" fact is their real room (§10.1), and no room is no weight (§3.3).
+    const weights = ids.flatMap((id) => {
+      const room = placed.get(e.round)?.get(id);
+      return room === undefined ? [] : [[id, roomDef(job, room).coins + (said.get(e.round)?.has(id) ? 1 : 0)] as const];
+    });
     const total = weights.reduce((s, [, w]) => s + w, 0);
-    for (const [id, w] of weights) {
-      if (!claims.has(id)) add(id, 1.5);
-      if (short > 0) add(id, (short * w) / total);
-    }
+    for (const [id, w] of weights) if (w > 0) add(id, (e.missing * w) / total);
   }
   for (const [role, who] of doubleClaims(view)) if (role) for (const id of who) add(id, 2);
   return score;
