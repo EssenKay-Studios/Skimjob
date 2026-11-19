@@ -217,7 +217,7 @@ test("HUD with 12 seats and a 24-character name: the bags line up and the i stay
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator(".hud__bank > .meta")).toBeVisible(); // the shell swaps its layout at 1024 px: wait for the new one
     await expect(async () => {
-      const ys = await page.evaluate(() => [".hud__stash", ".hud__share", ".hud__bank"].map((q) => document.querySelector(`${q} > .meta`)?.getBoundingClientRect().y ?? NaN));
+      const ys = await page.evaluate(() => [".hud__pocket", ".hud__share", ".hud__bank"].map((q) => document.querySelector(`${q} > .meta`)?.getBoundingClientRect().y ?? NaN));
       expect(Math.max(...ys) - Math.min(...ys), `${width}px`).toBeLessThanOrEqual(2);
     }).toPass({ timeout: 5_000 });
     // Measured in one go in the page, so a layout swap between two reads cannot leave a stale handle.

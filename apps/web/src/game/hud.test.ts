@@ -15,6 +15,7 @@ import {
   namesOf,
   outcomeOf,
   phaseInfo,
+  pocketOf,
   presenceInfo,
   remainingMs,
   roomOptions,
@@ -82,6 +83,29 @@ describe("bank count", () => {
     const v = viewFor(createGame(custom), "p1");
     expect(bankTotal(v)).toBe(15);
     expect(jobOf(v).roundCap).toBe(7);
+  });
+});
+
+describe("the top bar's pocket (design §7, §15.6; owner, 19 Nov)", () => {
+  it("is your stash above the share: the coins you skimmed and still hold, never below 0", () => {
+    const v = viewFor(createGame(config(3)), "p1");
+    const at = (stash: number, share: number) => pocketOf({ ...v, share, me: { ...v.me, stash } });
+    expect(at(0, 0)).toBe(0);
+    expect(at(9, 6)).toBe(3);
+    expect(at(6, 6)).toBe(0);
+    // Perks paid from the share leave the stash below it: the pocket shows 0, not a debt.
+    expect(at(4, 6)).toBe(0);
+  });
+
+  it("matches the coins pocketed in a real round, not share + pocket", () => {
+    let s = createGame(config(3));
+    for (const [player, room, duffel, pocket] of [["p1", "vault", 1, 2], ["p2", "office", 2, 0], ["p3", "lobby", 1, 0]] as const)
+      s = run(s, { type: "submitMove", player, move: { room, duffel, pocket } } as PlayerCommand);
+    s = run(s, round(1));
+    const v = viewFor(s, "p1");
+    expect(v.share).toBeGreaterThan(0);
+    expect(pocketOf(v)).toBe(2);
+    expect(pocketOf(viewFor(s, "p2"))).toBe(0);
   });
 });
 

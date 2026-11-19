@@ -37,6 +37,7 @@ import { cardName, describeEvent, roleName, roomName } from "@skimjob/engine";
 import {
   alibiDue,
   bankTotal,
+  pocketOf,
   defaultRoom,
   jobOf,
   justMissed,
@@ -388,15 +389,15 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
       </div>
       <div className="hud__stats">
         <div className="hud__bags">
-          {/* design §7: your stash is private, so this is only ever yours. */}
+          {/* design §7: your pocket (your stash above the share) is private, so this is only ever yours (owner, 19 Nov). */}
           <MoneyBag
-            className="hud__stash"
+            className="hud__pocket"
             kind="pouch"
-            name="Stash"
-            info={{ kind: "term", id: "stash" }}
-            value={view.me.stash}
-            coins={bagCoins(view.me.stash)}
-            label={`Your stash: ${view.me.stash} coins`}
+            name="Pocket"
+            info={{ kind: "term", id: "pocket" }}
+            value={pocketOf(view)}
+            coins={bagCoins(pocketOf(view))}
+            label={`Your pocket: ${pocketOf(view)} coins`}
           />
           {/* design §7.3: the share is public. */}
           <MoneyBag

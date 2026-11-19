@@ -25,16 +25,16 @@ test("past the cap the pouch and duffel stay full, a big share writes small, an 
   test.skip(info.project.name !== "mobile", "viewports are set per test");
   test.setTimeout(90_000);
   const game = await startGame(page.request, { bots: 4 });
-  await patchViews(page, { stash: 27, share: 150, bank: 1 });
+  await patchViews(page, { stash: 177, share: 150, bank: 1 });
   await page.goto(`/game/${game.id}`);
-  // design §7: your own stash, the same number as the role section's.
-  await expect(page.getByRole("img", { name: "Your stash: 27 coins" })).toBeVisible();
-  await expect(page.locator(".hud__stash .money-bag__num")).toHaveText("27");
+  // design §7, §15.6 (owner, 19 Nov): your pocket is your stash above the share; the role card keeps the whole stash.
+  await expect(page.getByRole("img", { name: "Your pocket: 27 coins" })).toBeVisible();
+  await expect(page.locator(".hud__pocket .money-bag__num")).toHaveText("27");
   await openPanel(page, "Crew");
-  await expect(page.locator(".role-card__stash .num")).toHaveText("27");
+  await expect(page.locator(".role-card__stash .num")).toHaveText("177");
   await closePanel(page);
   // Past the cap of 12 the bags stay full and only the number counts on.
-  await expect(page.locator(".hud__stash .money-bag__coin")).toHaveCount(12);
+  await expect(page.locator(".hud__pocket .money-bag__coin")).toHaveCount(12);
   await expect(page.locator(".hud__share .money-bag__coin")).toHaveCount(12);
   await expect(page.locator(".hud__share .money-bag__num")).toHaveText("150");
   await expect(page.locator(".hud__share .money-bag__num")).toHaveClass(/money-bag__num--long/);
@@ -75,7 +75,7 @@ test("with a notch the top bar stays inside the safe area, padded, and its i tip
   const inset = 48;
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: inset, right: inset, top: 30, bottom: 20 } });
   await page.goto(`/game/${game.id}`);
-  await page.locator(".hud__stash").waitFor();
+  await page.locator(".hud__pocket").waitFor();
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await settle(page);
