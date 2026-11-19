@@ -62,7 +62,7 @@ export const BOT_LINES_PER_WINDOW = 5;
  * (case and punctuation ignored) is dropped too. design §16
  */
 export const BOT_LINE_MAX_CHARS = 80;
-/** Talking bots: a bot line over this many words is dropped, never cut (owner, 19 Nov). design §16 */
+/** Talking bots: a bot line over this many words is dropped, never cut. design §16 */
 export const BOT_LINE_MAX_WORDS = 5;
 export const BOT_REPEAT_LINES = 5;
 
