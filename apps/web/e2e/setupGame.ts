@@ -1,7 +1,7 @@
 // Starts a game through the lobby API (M2-2) from inside a browser context, so
 // the context's cookie is the host's session. The lobby screens (M2-5b) do the
 // same with clicks; the game screen tests only need a started game.
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { clearMeeting } from "./meetingCards";
 
 /** Every game is seeded, so a spec replays one course of play; a spec that needs a particular course passes its own `seed`. */
@@ -28,6 +28,20 @@ export interface StartedGame {
 async function ok<T>(res: Awaited<ReturnType<APIRequestContext["post"]>>): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
+}
+
+/**
+ * With Tips on, your role card opens by itself at the start of a game (owner, 19 Nov; design §15.6). A spec
+ * about the teaching pop-ups or the guide marks every game's role card as already shown on this page or
+ * browser context, as a player who has closed it once; roles.spec.ts tests the card itself.
+ */
+export async function skipRoleIntro(target: Page | BrowserContext): Promise<void> {
+  await target.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith("skimjob.roleIntro.") ? '["shown"]' : get.call(this, key);
+    };
+  });
 }
 
 /**

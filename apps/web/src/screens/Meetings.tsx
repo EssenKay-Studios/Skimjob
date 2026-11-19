@@ -578,7 +578,7 @@ export function RoleCard({ view, send, toMove }: { view: PlayerView; send: Send;
 }
 
 /** A formal, public, possibly false role claim, once between meetings (R4b; design §8, §12.1). */
-function ClaimRole({ view, send }: { view: PlayerView; send: Send }) {
+export function ClaimRole({ view, send }: { view: PlayerView; send: Send }) {
   const claim = claimState(view);
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<string | null>(null);
