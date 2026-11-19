@@ -227,8 +227,16 @@ describe("your own power's line replaces the public one (owner, 19 Nov) — desi
     const pub = { seq: 9001, event: { type: "powerCut", visibility: { kind: "public" }, round: 2, room: "vault" } };
     const own = { seq: 9000, event: { type: "abilityResolved", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, ability: { kind: "blackout", room: "vault" } } };
     const lead = (d: PlayerView) => caseData(d).leads.find((l) => l.id === "r2.room.vault");
-    expect(lead(withLedger(v, [pub], [own]))?.facts.map((f) => f.text)).toEqual(["Round 2: you cut the power in the Vault: nobody there is seen, its cameras are offline."]);
+    expect(lead(withLedger(v, [pub], [own]))?.facts.map((f) => f.text)).toEqual(["Round 1: you cut the power in the Vault for round 2: nobody there is seen, its cameras are offline."]);
     expect(lead(withLedger(v, [pub], []))?.facts.map((f) => f.text)).toEqual(["Power cut in the Vault this round."]);
+  });
+
+  it("a blackout whose round never came (the game ended first) stays with the round it was used", () => {
+    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
+    const own = { seq: 9000, event: { type: "abilityResolved", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, ability: { kind: "blackout", room: "vault" } } };
+    const leads = caseData(withLedger(v, [], [own])).leads;
+    expect(leads.find((l) => l.id === "r2.room.vault")).toBeUndefined();
+    expect(leads.find((l) => l.id === "r1.room.vault")?.facts.map((f) => f.text)).toContain("Round 1: you cut the power in the Vault for round 2: nobody there is seen, its cameras are offline.");
   });
 
   it("the same for your hidden bell and your reopened room", () => {

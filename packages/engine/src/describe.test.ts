@@ -152,7 +152,7 @@ describe("describeEvent", () => {
     expect(as(abilities.audit[0])).toBe("Audit: 1 coin reached the duffel from the Office in round 2.");
     expect(as(abilities.hide[0])).toBe("Round 1: you hid the Vault's bell; it really shows 3 lit.");
     expect(as(abilities.hide[1]!)).toBe("Round 1: you hid the Vault's bell.");
-    expect(as(abilities.blackout[0])).toBe("Round 2: you cut the power in the Office: nobody there is seen, its cameras are offline.");
+    expect(as(abilities.blackout[0])).toBe("Round 1: you cut the power in the Office for round 2: nobody there is seen, its cameras are offline.");
     expect(as(abilities.absolve[0])).toBe("Round 1: you absolved Ben: 2 set aside for the next split.");
     // design §11.1: on a bust the absolve never resolves.
     expect(as(abilities.absolve[1]!)).toBe("Round 1: you absolved Ben, but the bust came first.");

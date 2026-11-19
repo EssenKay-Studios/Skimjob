@@ -72,7 +72,7 @@ describe("powers you can see (owner, 19 Nov)", () => {
     const card = (p: string) => snapshotOf(viewFor(s, p) as PlayerView, 2)!;
     expect(card("p2").floors.flat().find((r) => r.id === "vault")?.mark).toBe("dark");
     expect(card("p2").powers).toEqual([]);
-    expect(card("p1").powers).toEqual(["Round 2: you cut the power in the Vault: nobody there is seen, its cameras are offline."]);
+    expect(card("p1").powers).toEqual(["Round 1: you cut the power in the Vault for round 2: nobody there is seen, its cameras are offline."]);
     expect(snapshotOf(viewFor(s, "p1"), 1)!.powers).toEqual([]);
   });
 });
