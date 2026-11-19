@@ -154,7 +154,7 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
   });
   // design §15.6 (#339): no strip in a round without an event of its own.
   await page.goto(`/game/${game.id}`);
-  await page.locator(".hud__stash").waitFor();
+  await page.locator(".hud__pocket").waitFor();
   await expect(page.locator(".hud__event")).toHaveCount(0);
   // The strip along the bottom reads "Event: …", a Lockdown with its closed room (the longest room name, so it must
   // wrap on a phone rather than run off it), and no old "Card:" line is left.
@@ -163,9 +163,9 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
   const event = page.locator(".hud__event").getByRole("button", { name: /^Event: Lockdown · Manager's office closed ?\. What it means$/ });
   await expect(event).toBeVisible();
   await expect(page.locator(".hud").getByText(/^Card:/)).toHaveCount(0);
-  // design §7: your own stash only, the first stat, before Share.
-  await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__stash/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
-  await expect(page.getByRole("img", { name: "Your stash: 0 coins" })).toBeVisible();
+  // design §7, §15.6 (owner, 19 Nov): your own pocket only, the first stat, before Share.
+  await expect(page.locator(".hud .hud__stat")).toHaveClass([/hud__pocket/, /hud__share/, /hud__bank/, /hud__honesty/, /hud__wanted/]);
+  await expect(page.getByRole("img", { name: "Your pocket: 0 coins" })).toBeVisible();
   // design §6.1: the bank starts full and shows only the coins left.
   await expect(page.getByRole("img", { name: /^Bank: \d+ coins left$/ })).toBeVisible();
   await expect(page.locator(".hud__bank .money-bag__num")).toHaveText(/^\d+$/);
@@ -195,7 +195,7 @@ test("the top bar: your stash first, the safe full with no total, the stats on o
       // Each stat's bottom line: the bags' names, Honesty's percent line and the Wanted label (never the event strip).
       const rows = await page.evaluate(() =>
         [
-          [".hud__stash > .meta", ".hud__share > .meta", ".hud__bank > .meta"],
+          [".hud__pocket > .meta", ".hud__share > .meta", ".hud__bank > .meta"],
           [".hud__honesty > .meta:last-child", ".hud__wanted > .meta"],
         ].map((row) => row.map((q) => Math.round(document.querySelector(q)!.getBoundingClientRect().bottom))),
       );

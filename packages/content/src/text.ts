@@ -144,7 +144,7 @@ export const EVENT_TEXT: Readonly<Record<string, string>> = {
 export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" | "honestyLine" | "roundCap">) => ({
   duffel: { name: "Duffel", text: "The crew bag. Split equally every round." },
   share: { name: "Share", text: "Your equal cut of every split so far." },
-  pocket: { name: "Pocket", text: "Coins you skimmed. Yours alone." },
+  pocket: { name: "Pocket", text: "Coins you skimmed and still hold. Yours alone. Your stash is share + pocket." },
   stash: { name: "Stash", text: "Your private total: share + pocket. The biggest wins." },
   kitty: { name: "Kitty", text: "Leftover change, carried into the next split." },
   shakedown: { name: "Shakedown", text: "A vote that opens one stash; what's above the share goes into the next split." },

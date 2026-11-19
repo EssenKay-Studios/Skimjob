@@ -511,6 +511,7 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 
 - **One look everywhere:** the hand-drawn notebook style of `docs/ui-style.md`, from the shared kit and `theme.css` tokens only.
 - **One screen, no long scroll:** the bank board in the middle (coins, bells, tape, Wanted, the bank pile), a "This round" panel (your move and its preview, the event card), and the ledger, chat and rules in tabs or drawers; bottom sheets on phones, three columns on laptops. Checked at 360, 390, 768, 1024 and 1280 px.
+- **The top bar's bags** *(owner, 19 Nov)*: **Pocket** (private: the coins you skimmed and still hold, your stash above the share, never below 0), **Share** (public) and **Bank** (coins left). Your full stash (share + pocket) is on your role card.
 - **The event in the top bar:** in a round with an event card (§13), a strip along the bottom of the top bar, under every stat, reads "Event: {name}" (a Lockdown adds its closed room); a tap opens the event's line (§20.4) in the shared `InfoTip` pop-up. In a round without one, there is no strip.
 - **The move as a picture:** pick your room by tapping it on the bank (there are no room buttons), tap coins, drag each into the duffel or the pocket; the bell previews the rings.
 - **The action button** *(owner, 16 Nov)*: on phones and tablets the bottom bar's button, on laptops the one at the foot of its panel in "This round", names what to do now: "Pick a room", "Grab from {room}", "Vote now", "Use your Bail?". Once you've acted it is gone, and a countdown bar (the alibi pop-up's) runs in its place (once everyone has acted, it refills and drains over the last 10 s, §17.3; *owner, 19 Nov*): "Grabbed from {room}", "You said: {room}", "Voted: {name}" or "Voted: skip", "Bail: used" or "Bail: kept". With nothing to do (the result window, a meeting due, an emergency called, a shakedown on someone else) the bar shows the moment's name and its countdown. Nothing opens by itself when a vote or the Bail choice opens: the button opens it.
@@ -686,7 +687,7 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 |---|---|
 | Duffel | The crew bag. Split equally every round. |
 | Share | Your equal cut of every split so far. |
-| Pocket | Coins you skimmed. Yours alone. |
+| Pocket | Coins you skimmed and still hold. Yours alone. Your stash is share + pocket. |
 | Stash | Your private total: share + pocket. The biggest wins. |
 | Kitty | Leftover change, carried into the next split. |
 | Shakedown | A vote that opens one stash; what's above the share goes into the next split. |
