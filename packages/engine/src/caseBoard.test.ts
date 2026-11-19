@@ -219,6 +219,27 @@ describe("power cuts — design §11.1, §18", () => {
   });
 });
 
+describe("your own power's line replaces the public one (owner, 19 Nov) — design §11.1, §15.4", () => {
+  const withLedger = (v: PlayerView, extra: { seq: number; event: object }[], file: { seq: number; event: object }[]) =>
+    ({ ...v, ledger: [...v.ledger, ...extra], caseFile: [...v.caseFile, ...file] }) as PlayerView;
+  it("your blackout sits with the round it darkens, once; the crew's public line is the only one others get", () => {
+    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
+    const pub = { seq: 9001, event: { type: "powerCut", visibility: { kind: "public" }, round: 2, room: "vault" } };
+    const own = { seq: 9000, event: { type: "abilityResolved", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, ability: { kind: "blackout", room: "vault" } } };
+    const lead = (d: PlayerView) => caseData(d).leads.find((l) => l.id === "r2.room.vault");
+    expect(lead(withLedger(v, [pub], [own]))?.facts.map((f) => f.text)).toEqual(["Round 2: you cut the power in the Vault: nobody there is seen, its cameras are offline."]);
+    expect(lead(withLedger(v, [pub], []))?.facts.map((f) => f.text)).toEqual(["Power cut in the Vault this round."]);
+  });
+
+  it("the same for your hidden bell and your reopened room", () => {
+    const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));
+    const reopenPub = { seq: 9101, event: { type: "roomReopened", visibility: { kind: "public" }, round: 1, room: "office" } };
+    const reopenOwn = { seq: 9100, event: { type: "abilityResolved", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, ability: { kind: "reopen", room: "office" } } };
+    const facts = caseData(withLedger(v, [reopenPub], [reopenOwn])).leads.find((l) => l.id === "r1.room.office")?.facts.map((f) => f.text) ?? [];
+    expect(facts.filter((t) => /office/i.test(t))).toEqual(["Round 1: you tore the tape off the Office."]);
+  });
+});
+
 describe("your own Plant evidence — design §12, §15.4", () => {
   it("isn't evidence: the feed sighting you planted gives no Seen elsewhere, and doesn't count in Too quiet", () => {
     const v = view(game(ROLES, { room: "lobby", duffel: 1, pocket: 0 }));

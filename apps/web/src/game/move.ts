@@ -1,9 +1,28 @@
 // Pure helpers behind the move panel: what a grab would do (bell bulbs, share),
 // whether the bank may run short, the two bags, and which targets the move
 // powers offer. All read from the player's own view. design §3.2, §5.2, §11.1
-import { powerOf, ringsOf, type AbilityUse, type Move, type PlayerId, type PlayerView, type RoomId } from "@skimjob/engine";
+import { powerOf, ringsOf, roomName, type AbilityUse, type Move, type PlayerId, type PlayerView, type RoomId } from "@skimjob/engine";
 import type { RolePower } from "@skimjob/content";
-import { crewSize, jobOf, roomOptions, setupOf, type RoomOption } from "./hud";
+import { crewSize, jobOf, namesOf, roomOptions, setupOf, type RoomOption } from "./hud";
+
+/** What a move's power will do, said to you as you lock it in (owner, 19 Nov; design §11.1). */
+export function powerPlan(ability: AbilityUse, view: PlayerView): string {
+  const name = namesOf(view);
+  switch (ability.kind) {
+    case "lookout":
+      return `Keeping lookout on the ${ability.rooms.map(roomName).join(" and ")} this round: you'll see who was there.`;
+    case "hide":
+      return `Hiding the ${roomName(ability.room)}'s bell from everyone else this round.`;
+    case "blackout":
+      return `Cutting the lights in the ${roomName(ability.room)} next round: nobody there is seen, its cameras go dark.`;
+    case "absolve":
+      return `Taking back what ${name(ability.target)} holds above the share at this round's split.`;
+    case "ring":
+      return `Ringing the ${roomName(ability.room)}'s bell once more, in secret.`;
+    case "reopen":
+      return `Tearing the tape off the ${roomName(ability.room)}: it reopens next round.`;
+  }
+}
 
 /** The coins grabbed: the player's choice, from none (a fresh move) up to the room's limit; 0 where there are none. The least that locks in is 1. design §3.2 */
 export const grabOf = (coins: number, wanted: number): number => Math.min(coins, Math.max(0, wanted));

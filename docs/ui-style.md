@@ -358,6 +358,12 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   down arrow (it cools), Security a bulb crossed out in `--bad`. The rulebook's Rooms list shows
   the same icons (a plain bell for the rest) between a room's name and its "i".
 - A raided room gets police tape, a blue-red siren light and a "CLOSED 2" sign that counts down.
+- The same template marks a room for one round *(owner, 19 Nov)*: a power cut gets a night wash
+  (`--art-sky-night` under `--art-ink`) and a "POWER CUT" sign with a crossed-out bulb; a room the
+  Fixer reopened gets torn tape ends and a "REOPENED" sign. On the round's card the room tile goes
+  night-dark or carries a short tape strip, with a one-line label.
+- Your own power's lines (at lock-in, on the round's card, in the leads) use the case board's
+  private look: a `--clay-l` band, a small lock, "Only you · your power" and a gold bolt.
 - **Wanted** is 3 sheriff stars at the top of the screen; the third star is a bust.
 
 ### Bank pile and honesty meter

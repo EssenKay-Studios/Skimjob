@@ -381,6 +381,11 @@ Every role has a one-sentence power, a "How you win" line and a "How to spot it"
 
 *The Priest* *(owner, 6 Nov)*: the target is chosen while planning and resolved at the split step (§4.2 step 5) of that round, after this round's pocketing and purchases, against their share **before** this round's split. The returned coins are **set aside** in the duffel for the next split, not this one, and earn honesty credit when they reach it; in the last round they join the kitty and go to the getaway car (§6.3). **On a bust the absolve never resolves** (a bust skips the split step): the target keeps their whole stash (an escapee keeps it for the win) and the Priest's use is still spent.
 
+**Seeing powers used** *(owner, 19 Nov)*:
+- **At lock-in**, a move's power is said back to its user under "Grabbed from …", in the private "Only you · your power" band (the case board's "only you" look): "Cutting the lights in the Vault next round: nobody there is seen, its cameras go dark."
+- **On the round's card and in the leads**, the user's own result shows in the same band ("Round 4: you cut the power in the Vault: …"); a blackout counts for the round it darkens. A user's own line **replaces** the public line about the same thing (a hidden bell, a power cut, a reopened room), so a lead never says it twice.
+- **On the bank art and the round's card, for everyone, never naming who:** a power cut darkens the room (a night wash) with a **"POWER CUT"** sign and a crossed-out bulb, and a room the Fixer reopened shows torn tape ends and a **"REOPENED"** sign, each for that one round. Both use the raid's template (§5.3): its wash layer and its CLOSED sign; a taped-off room shows CLOSED instead. A hidden bell keeps its "?". The Mole's ring, the Priest's take and the information powers (Lookout, Detective, Auditor) leave no public mark: only their user's lines.
+
 ### 11.2 The frequency rule
 
 - Powers that only **narrow suspicion** are **every round**.

@@ -40,15 +40,16 @@ const crew = new Map<string, SeatLook>(["Sam", "Ava", "Ben", "Cleo"].map((name, 
 const snap: Snapshot = {
   round: 2,
   floors: [
-    [{ id: "lobby", name: "Lobby", bell: 1, kind: "rings", raided: null, quiet: true, crooks: [] }],
+    [{ id: "lobby", name: "Lobby", bell: 1, kind: "rings", raided: null, quiet: true, mark: null, crooks: [] }],
     [
-      { id: "vault", name: "Vault", bell: 5, kind: "rings", raided: 4, quiet: false, crooks: [{ player: "p1", kind: "says" }, { player: "p2", kind: "says" }, { player: "p3", kind: "fact" }] },
-      { id: "office", name: "Office", bell: "hidden", kind: "rings", raided: null, quiet: false, crooks: [{ player: "p4", kind: "says" }] },
+      { id: "vault", name: "Vault", bell: 5, kind: "rings", raided: 4, quiet: false, mark: null, crooks: [{ player: "p1", kind: "says" }, { player: "p2", kind: "says" }, { player: "p3", kind: "fact" }] },
+      { id: "office", name: "Office", bell: "hidden", kind: "rings", raided: null, quiet: false, mark: null, crooks: [{ player: "p4", kind: "says" }] },
     ],
   ],
   card: "shiftChange",
   taken: 11,
   missing: 4,
+  powers: [],
 };
 const card = (marks = new Map<string, "trusted" | "liar">()) => renderToStaticMarkup(createElement(SnapshotCard, { snap, crew, me: "p1", marks, bulbs: 5, onMark: () => {} }));
 

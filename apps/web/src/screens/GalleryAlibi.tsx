@@ -24,6 +24,7 @@ const room = (id: RoomId, bell: SnapshotRoom["bell"], crooks: [number, "says" | 
   kind: id === "rooftop" ? "cools" : id === "security" ? "silent" : "rings",
   raided: null,
   quiet: false,
+  mark: null,
   crooks: crooks.map(([seat, kind]) => ({ player: `p${seat}`, kind })),
   ...extra,
 });
@@ -31,13 +32,14 @@ const SNAP: Snapshot = {
   round: 4,
   floors: [
     [room("rooftop", 0, [[3, "says"], [9, "fact"]])],
-    [room("security", 0, [[2, "says"]]), room("office", 2, [[1, "says"], [4, "says"]]), room("managersOffice", 1, [[5, "fact"]]), room("serverRoom", "hidden", [[6, "says"]])],
+    [room("security", 0, [[2, "says"]]), room("office", 2, [[1, "says"], [4, "says"]]), room("managersOffice", 1, [[5, "fact"]], { mark: "dark" }), room("serverRoom", "hidden", [[6, "says"]])],
     [room("lobby", 1, [], { quiet: true })],
-    [room("vault", 5, [[7, "says"], [8, "says"], [10, "fact"], [11, "says"], [12, "says"]], { raided: 3 }), room("depositBoxes", 2, [])],
+    [room("vault", 5, [[7, "says"], [8, "says"], [10, "fact"], [11, "says"], [12, "says"]], { raided: 3 }), room("depositBoxes", 2, [], { mark: "reopened" })],
   ],
   card: "shiftChange",
   taken: 11,
   missing: 4,
+  powers: ["Round 4: you cut the power in the Manager's office: nobody there is seen, its cameras are offline."],
 };
 
 export function AlibiSection() {

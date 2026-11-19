@@ -31,6 +31,10 @@ export interface BoardScene {
   readonly taped: Readonly<Record<RoomId, number>>;
   /** Each open room's bell: lit bulbs, your preview, or hidden. A taped-off room's bell is off (no entry). design §5.1, §5.2 */
   readonly bells: Readonly<Record<RoomId, RoomBell>>;
+  /** Rooms dark this round: a power cut (the Electrician's, or the Blackout perk), no source. design §11.1 */
+  readonly dark: readonly RoomId[];
+  /** Rooms back this round after the Fixer tore their tape off ("REOPENED", one round), no source. design §5.3, §11.1 */
+  readonly reopened: readonly RoomId[];
   readonly time: TimeOfDay;
 }
 
@@ -132,6 +136,20 @@ function bellsOf(view: PlayerView, selected: RoomId | null, taped: Readonly<Reco
  * The board for this view. `pick` is the room picked in the move panel or on
  * the board but not yet locked in (planning only).
  */
+/**
+ * Public marks on the rooms for `round` (owner, 19 Nov): the power cuts announced for it, and the rooms
+ * reopened at the end of the round before. Never who did it. design §5.3, §11.1
+ */
+export function roomMarks(view: PlayerView, round: number): { dark: RoomId[]; reopened: RoomId[] } {
+  const dark: RoomId[] = [];
+  const reopened: RoomId[] = [];
+  for (const { event: e } of view.ledger) {
+    if (e.type === "powerCut" && e.round === round) dark.push(e.room);
+    else if (e.type === "roomReopened" && e.round === round - 1) reopened.push(e.room);
+  }
+  return { dark, reopened };
+}
+
 export function boardScene(view: PlayerView, pick: RoomId | null = null): BoardScene {
   const looks = seatLooks(view);
   const occupants: Record<string, BankOccupant[]> = {};
@@ -153,11 +171,11 @@ export function boardScene(view: PlayerView, pick: RoomId | null = null): BoardS
     const selected = pick ?? view.me.move?.room ?? null;
     if (selected) put(selected, view.me.id);
     const taped = tapedLeft(view);
-    return { round, mode: "pick", selected, occupants, closed: closedIn(view, round), taped, bells: bellsOf(view, selected, taped), time: timeOfRound(round, jobOf(view).roundCap) };
+    return { round, mode: "pick", selected, occupants, closed: closedIn(view, round), taped, bells: bellsOf(view, selected, taped), ...roomMarks(view, round), time: timeOfRound(round, jobOf(view).roundCap) };
   }
 
   const round = resolvedRound(view);
-  if (round < 1) return { round: 0, mode: "seen", selected: null, occupants, closed: [], taped: {}, bells: bellsOf(view, null, {}), time: "day" };
+  if (round < 1) return { round: 0, mode: "seen", selected: null, occupants, closed: [], taped: {}, bells: bellsOf(view, null, {}), dark: [], reopened: [], time: "day" };
   const mine = ownRoom(view, round);
   const seen = new Set<PlayerId>();
   if (mine) put(mine, view.me.id);
@@ -189,5 +207,5 @@ export function boardScene(view: PlayerView, pick: RoomId | null = null): BoardS
     if (!there) put(room, player, "ghost");
   }
   const taped = tapedLeft(view);
-  return { round, mode: "seen", selected: mine, occupants, closed: closedIn(view, round), taped, bells: bellsOf(view, mine, taped), time: timeOfRound(round, jobOf(view).roundCap) };
+  return { round, mode: "seen", selected: mine, occupants, closed: closedIn(view, round), taped, bells: bellsOf(view, mine, taped), ...roomMarks(view, round), time: timeOfRound(round, jobOf(view).roundCap) };
 }
