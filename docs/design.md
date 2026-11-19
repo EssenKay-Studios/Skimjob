@@ -759,6 +759,6 @@ Each is "What just happened / What it means / What you can do", shown once per p
 | G7 | **Perks don't decide games** | Buyers' win rate ÷ non-buyers' within 0.8–1.25; no single perk's buyers above 1.3× the cell average (pooled over all endings, as in G5) | 6, 12 (reported at 3) |
 | G8 | **Sunk by theft** (report only) | Reported, with Mole and Fixer wins in it | 3, 6, 12 |
 
-*Watch in S5:* with the per-coin rule, a Locksmith's grab is always silent, so Soft shoes adds nothing for them; G5 should show whether the Locksmith sits high.
+*Watch in S5:* with one ring fewer per grab *(owner, 20 Nov)*, only a Locksmith's 1-coin grab is silent, so Soft shoes still helps them in the bigger rooms; G5 should show where the Locksmith sits.
 
 `docs/balance/baseline.json` is refreshed in S5 against these gates.

@@ -319,6 +319,6 @@ test("a real game: bells on every room, the bank count and the Wanted stars @boa
   await page.locator('.bank-room[data-room="vault"]').click();
   await expect(page.locator('.bank-room[data-room="vault"]')).toHaveAttribute("aria-label", /selected/);
   const previewed = await page.locator("[data-bell]").filter({ has: page.locator(".bulb--pv") }).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.bell));
-  expect(previewed.filter((r) => r !== "vault")).toEqual([]);
-  if (previewed.length) await expect(page.locator('[data-bell="vault"] .bell')).toHaveAccessibleName(/your grab adds \d+/);
+  expect(previewed).toEqual(["vault"]);
+  await expect(page.locator('[data-bell="vault"] .bell')).toHaveAccessibleName(/your grab adds \d+/);
 });
