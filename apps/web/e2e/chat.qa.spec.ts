@@ -383,7 +383,6 @@ test("QA: chat survives phase changes (draft kept, event rows), and still works 
   const kicker = page.locator(".hud__kicker");
   await expect(kicker).toContainText(/Round ([2-9]|1[0-2]) of 12/, { timeout: 60_000 });
   await expect(composer(page)).toHaveValue(draft);
-  await expect(feed(page).locator(".chat-event").first()).toBeVisible();
   await sendBtn(page).click();
   // A meeting opening brings the "This round" sheet up over whatever sheet is open (it holds the vote window): open the chat again.
   await openChat(g1);
@@ -393,6 +392,8 @@ test("QA: chat survives phase changes (draft kept, event rows), and still works 
   await showResult(page, 280_000);
   await openChat(page);
   await expect(page.getByRole("region", { name: "Chat" })).toBeVisible();
+  // Owner, 19 Nov: the feed keeps players' actions and the end of the job, not bells or round lines.
+  await expect(feed(page).locator(".chat-event").last()).toBeVisible();
   await expect(feed(page)).toContainText(draft); // history kept
   await say(page, "gg crew");
   for (const p of [g1, g2]) await openChat(p);

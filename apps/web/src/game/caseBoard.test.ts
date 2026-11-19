@@ -1,6 +1,8 @@
 // The case board's web helpers: the leads' order, pins on players, the player chips. design §15.4
 import { describe, expect, it } from "vitest";
-import { newestFirst, pinnedGroups, pinOn, playerStat, setPin } from "./caseBoard";
+import { sampleEvents } from "../../../../packages/engine/src/types/samples";
+import { newestFirst, pinnedGroups, pinOn, playerStat, setPin, withSharedEvidence } from "./caseBoard";
+import type { ChatMessage } from "./chat";
 import { FIXTURE, FIXTURE_LEADS } from "./caseBoard.fixture";
 
 describe("leads list (design §15.4)", () => {
@@ -46,5 +48,27 @@ describe("player chips (design §15.4: ⚠ count and your ✓ / ✗ tally)", () 
     expect(playerStat(FIXTURE, "p2")).toEqual({ warnings: 2, trusted: 0, liar: 1 });
     expect(playerStat(FIXTURE, "p3")).toEqual({ warnings: 0, trusted: 1, liar: 0 });
     expect(playerStat(FIXTURE, "nobody")).toEqual({ warnings: 0, trusted: 0, liar: 0 });
+  });
+});
+
+describe("evidence shared to you in chat joins the board (owner, 19 Nov; design §15.4)", () => {
+  const ctx = { me: "p1", name: (p: string) => ({ ana: "Ana", ben: "Ben", p1: "You" })[p] ?? p };
+  const { type, visibility: _v, ...payload } = sampleEvents.roomWatched;
+  const card = (id: string, from: string, to: string | null = null): ChatMessage => ({ id, from, to, at: "2026-11-19T10:00:00Z", verified: true, card: { type, payload } });
+  const text = (id: string, from: string): ChatMessage => ({ id, from, to: null, at: "2026-11-19T10:00:00Z", text: "hi", verified: false });
+
+  it("one Shared evidence lead a round, each card a fact naming who shared it; crew and DM shares both count", () => {
+    const out = withSharedEvidence(FIXTURE, [card("m1", "ana"), text("m2", "ben"), card("m3", "ben", "p1")], "p1", ctx);
+    const lead = out.leads.find((l) => l.id === "r1.shared");
+    expect(lead).toMatchObject({ kind: "crew", round: 1, title: "Shared evidence", summary: "shared by Ana, Ben", names: ["ana", "ben"] });
+    expect(lead?.facts.map((f) => [f.trust, f.text])).toEqual([
+      ["seen", "Ana shared: Round 1, on the cameras: Ana in the Vault, 3 coins taken (seen by Ben)."],
+      ["seen", "Ben shared: Round 1, on the cameras: Ana in the Vault, 3 coins taken (seen by Ben)."],
+    ]);
+    expect(out.leads.length).toBe(FIXTURE.leads.length + 1);
+  });
+
+  it("your own shares and plain messages add nothing", () => {
+    expect(withSharedEvidence(FIXTURE, [card("m1", "p1"), text("m2", "ana")], "p1", ctx)).toBe(FIXTURE);
   });
 });

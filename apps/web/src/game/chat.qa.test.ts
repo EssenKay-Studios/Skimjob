@@ -265,10 +265,10 @@ describe("QA: hostile frames are dropped, never half-rendered", () => {
 
 describe("QA: game events in the crew feed while phases change", () => {
   const ev = (type: string, visibility: GameEvent["visibility"] = { kind: "public" }) => ({ type, visibility }) as unknown as GameEvent;
-  it("phase changes and the end of the game get a row; private and secret events never do", () => {
-    for (const type of ["meetingOpened", "meetingClosed", "gameEnded", "eventFlipped"]) expect(feedWorthy(ev(type)), type).toBe(true);
-    // design §15.2: no round summary lines in crew chat (the card and Coins by round show them).
-    for (const type of ["roundStarted", "roundResolved", "moveLocked"]) expect(feedWorthy(ev(type)), type).toBe(false);
+  it("only players' actions get a row (owner, 19 Nov): calls, claims, perk buys, shakedown results, the end; private and secret events never do", () => {
+    for (const type of ["emergencyMeetingCalled", "perkSold", "meetingClosed", "shakedownResolved", "shakedownCancelled", "gameEnded"]) expect(feedWorthy(ev(type)), type).toBe(true);
+    // design §15.2: bells, raids, power cuts, events, meetings opening and round summaries stay out.
+    for (const type of ["roundStarted", "roundResolved", "moveLocked", "meetingOpened", "eventFlipped", "bellsRung", "roomRaided", "powerCut", "duffelSplit", "roomReopened", "meetingScheduled"]) expect(feedWorthy(ev(type)), type).toBe(false);
     expect(feedWorthy(ev("roundResolved", { kind: "private", player: "p1" }))).toBe(false);
     expect(feedWorthy(ev("voteCast", { kind: "secret", player: "p1" }))).toBe(false);
     expect(feedWorthy(ev("gameEnded", { kind: "reveal" }))).toBe(false);

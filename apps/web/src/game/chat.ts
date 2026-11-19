@@ -299,11 +299,11 @@ export const chatTime = (iso: string): string => {
 };
 
 /**
- * Public events worth a line in the crew feed (ui-style "Chat": game events as
- * compact rows). Setup and per-player chatter (alibis, proposals)
- * stay in the ledger only, so the feed doesn't drown the talk; role claims show.
- * The round summary lines stay out too (design §15.2): the card and Coins by round show them.
+ * The game lines the crew feed keeps (owner, 19 Nov; design §15.2): only what players did, so the
+ * talk isn't buried. Emergency calls, role claims, anonymous perk buys, the crew's shakedown
+ * decisions and the end of the job. Bells, raids, splits, power cuts, events and the rest stay
+ * on the board, the round's card and the case board.
  */
-const QUIET_EVENTS: ReadonlySet<string> = new Set(["gameCreated", "roomsSet", "bankFilled", "roundStarted", "roundResolved", "meetingProposed", "meetingProposalAccepted", "moveLocked"]);
+const FEED_EVENTS: ReadonlySet<string> = new Set(["emergencyMeetingCalled", "perkSold", "meetingClosed", "shakedownResolved", "shakedownCancelled", "gameEnded", "gameAborted"]);
 export const feedWorthy = (event: GameEvent): boolean =>
-  event.visibility.kind === "public" && !QUIET_EVENTS.has(event.type) && !(event.type === "said" && event.statement.kind !== "role");
+  event.visibility.kind === "public" && (FEED_EVENTS.has(event.type) || (event.type === "said" && event.statement.kind === "role"));
