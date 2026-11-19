@@ -1,4 +1,4 @@
-import { RULESETS } from "@skimjob/content";
+import { LESSONS, RULESETS } from "@skimjob/content";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { showsAfterCards } from "./meetingCards";
 import { grabAll, pickRoom } from "./move";
@@ -62,7 +62,7 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   await page.locator(".move__lock").click();
 
   // Locked in: the guide explains the alibi pop-up before it comes.
-  await expect(stepDialog(page, "alibi")).toContainText("Miss it and the crew sees the room you were really in");
+  await expect(stepDialog(page, "alibi")).toContainText("miss them and the crew sees the room you were really in");
   await gotIt(page, "alibi");
   expect((await page.request.post(`/api/games/${id}/resume`)).ok()).toBe(true);
 
@@ -74,6 +74,11 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   // A raid in round 1 calls a briefing: its result card goes first, and the step waits for it.
   await showsAfterCards(page, stepDialog(page, "snapshot"), 90_000);
   await gotIt(page, "snapshot");
+  // Your Lobby coin rang its bell (owner, 19 Nov): the bell lesson follows the guide's step.
+  const bell = page.getByRole("dialog", { name: LESSONS.bell.title });
+  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await bell.getByRole("button", { name: "Got it" }).click();
+  await expect(bell).toBeHidden();
 
   // Round 2: the first bot's scripted line is in the crew chat, and a reload keeps it.
   const line = RULESETS.learn!.botLines[0]!.text;

@@ -327,6 +327,28 @@ describe("planDeadlines", () => {
       { key: "scheduleMeeting:meeting-1", command: { type: "scheduleMeeting", meetingId: "meeting-1", slot: new Date(TIMINGS["1d"].meetingLeadMs).toISOString() }, dueAt: 0 },
     ]);
   });
+  it("Learn the game is untimed: no round or vote deadline until the person has acted, then the 10 s early end (owner, 19 Nov; design §14, §17.3)", async () => {
+    const { id } = await startGame(2, { sessionLength: "15m" });
+    const real = await load(id);
+    const s: GameState = { ...real, config: { ...real.config, ruleset: "learn" }, phase: { kind: "planning", round: 1 }, moves: {} };
+    const person = s.config.players.find((p) => !p.isBot)!.id;
+    const bots = s.config.players.filter((p) => p.isBot).map((p) => p.id);
+    const move = { room: "rooftop", duffel: 0, pocket: 0 };
+    const roundKeys = (st: GameState) => planDeadlines(st, QUICK, 1000).filter((d) => d.key.startsWith("round")).map((d) => [d.key, d.dueAt]);
+    expect(roundKeys(s)).toEqual([]);
+    // The bots locking in starts nothing; the person locking in starts the early end, bots or not.
+    expect(roundKeys({ ...s, moves: Object.fromEntries(bots.map((b) => [b, move])) } as GameState)).toEqual([]);
+    expect(roundKeys({ ...s, moves: { [person]: move } } as GameState)).toEqual([["roundEarly:1", 1000 + QUICK.earlyEndMs]]);
+    // A vote window waits for the person's vote the same way.
+    const meeting = { id: "emergency-1", kind: "emergency" as const, calledBy: person, votes: {}, ballotGrants: {} };
+    const open: GameState = { ...s, phase: { kind: "meeting", meetingId: "emergency-1" }, meeting };
+    const voteKeys = (st: GameState) => planDeadlines(st, QUICK, 1000).filter((d) => d.key.startsWith("closeMeeting")).map((d) => d.key);
+    expect(voteKeys(open)).toEqual([]);
+    expect(voteKeys({ ...open, meeting: { ...meeting, votes: { [person]: { kind: "skip" as const } } } })).toEqual(["closeMeetingEarly:emergency-1"]);
+    // An ordinary game keeps its clock.
+    expect(roundKeys({ ...s, config: real.config })).toEqual([["round:1", 1000 + QUICK.roundMs]]);
+  });
+
   it("a meeting that opens with every seat's vote already in (sealed votes count) ends 10 s after it opens (owner, 18 Nov; design §9.5, §17.3)", async () => {
     const { id } = await startGame(2, { sessionLength: "1h" });
     const s = await load(id);
