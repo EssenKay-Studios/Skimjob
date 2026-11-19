@@ -694,8 +694,8 @@ Bust (every role): "On a bust, only the Rooftop gets away."
 | Term | Text |
 |---|---|
 | Duffel | The crew bag. Split equally every round. |
-| Share | Your equal cut of every split so far, the same for everyone. Share + pocket is your stash, and the biggest stash wins. |
-| Pocket | Only the coins you skimmed and still hold, not your share. Yours alone. Perks are paid from it first. |
+| Share | Your equal cut of every round so far, the same for everyone. |
+| Pocket | What you stole from the crew. |
 | Stash | Your private total: share + pocket. The biggest wins. |
 | Kitty | Leftover change, carried into the next split. |
 | Shakedown | A vote that opens one stash; what's above the share goes into the next split. |
