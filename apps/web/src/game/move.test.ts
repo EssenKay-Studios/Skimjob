@@ -89,9 +89,9 @@ describe("the bell preview (design §5.2, §5.3)", () => {
     expect(bellPreview({ ...v, bells, hiddenBells: ["vault"] }, option(v, "vault"), 3).raid).toBe(false);
   });
 
-  it("is silent for the Locksmith (design §5.2) and with Soft shoes (design §12)", () => {
+  it("rings one fewer for the Locksmith (design §5.2) and is silent with Soft shoes (design §12)", () => {
     const smith = viewAs("locksmith");
-    expect(bellPreview(smith, option(smith, "vault"), 3).adds).toBe(0);
+    expect([1, 3].map((n) => bellPreview(smith, option(smith, "vault"), n).adds)).toEqual([0, 2]);
     const v = viewAs("detective");
     const shoes = {
       ...v,

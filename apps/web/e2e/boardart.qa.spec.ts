@@ -18,7 +18,7 @@ test("a 12-seat game with a 24-character name: bells fit at every width, the pre
   await page.goto(`/game/${game.id}`);
   await page.locator(".bank-room").first().waitFor();
   const rooms = await page.locator(".bank-room").count();
-  // Pick the Office (a ring unless you're the Locksmith), then the Lobby (its 1 coin rings too,
+  // Pick the Office (a Locksmith's grab rings one fewer), then the Lobby (its 1 coin rings too,
   // owner 19 Nov): only the room you picked may preview, never another.
   const previewed = () =>
     page

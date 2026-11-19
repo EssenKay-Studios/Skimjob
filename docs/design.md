@@ -139,7 +139,7 @@ The Rooftop and Security have no coins and never ring, so they show **no bulbs**
 ### 5.2 Rings
 
 - Each ring lights one bulb in that room; rings from everyone in the room add up.
-- Ring counts per coin come from the room's noise (§3.1). The Locksmith's coins each ring one time fewer, never below 0, so a Locksmith's grab is silent in every room, as every coin rings exactly once *(owner, 4 Nov; 11 Nov)*. Soft shoes ring nothing. The Mole adds one ring to any room except the Rooftop, Security (no bell, §5.1) or a taped-off room (§11.1).
+- Ring counts per coin come from the room's noise (§3.1). The Locksmith's grab rings one time fewer in all, never below 0: the first coin is silent and the rest ring as usual, so only a 1-coin grab is silent *(owner, 20 Nov; was one fewer per coin, every grab silent)*. Soft shoes ring nothing. The Mole adds one ring to any room except the Rooftop, Security (no bell, §5.1) or a taped-off room (§11.1).
 - **Preview:** while planning, the bell shows the bulbs your own grab would add. Other players' rings are unknown until the round resolves.
 
 ### 5.3 Raids
@@ -367,7 +367,7 @@ Every role has a one-sentence power, a "How you win" line and a "How to spot it"
 | Role | Kind | Power | Frequency |
 |---|---|---|---|
 | **Lookout** | Eyes | You also see who was in one extra room. | Every round |
-| **Locksmith** | Shadows | Each of your coins rings one time fewer (every grab is silent). | Every round (passive) |
+| **Locksmith** | Shadows | Your grab rings one time fewer (the first coin is silent). | Every round (passive) |
 | **Detective** | Eyes | Learn how many coins one player grabbed last round (not how many they kept). | Every round |
 | **Auditor** | Eyes | Learn how many coins reached the duffel from one room last round. | Once between meetings |
 | **Smooth Talker** | Eyes | Your vote counts twice. | Every meeting (passive) |
@@ -494,7 +494,7 @@ Each player has private pins: a lead pinned **on a player**, or on nobody yet (�
 - **⚠ "doesn't add up" warnings, never verdicts.** A contradiction is two facts in your view that can't both be true, judged only from what you can see. Each kind names the players it points at:
   - **Seen elsewhere:** you or your power saw a player in one room, but their alibi for that round says another → names that player.
   - **Not seen:** a player claims a room you or your power watched that round, and you didn't see them there → names that player. Skipped for a blacked-out room (its power cut is public, and nobody is seen there).
-  - **Too quiet:** a room rang fewer times than the players counted in it (seen there, its alibis and its "no alibi" facts) must ring at the least. The least assumes the best case for each of them: the room's quietest grab, one ring less per coin for anyone who could be a Locksmith (per the role list), and no rings for anyone who could be wearing Soft shoes (any bought the round before). → names every player counted in that room.
+  - **Too quiet:** a room rang fewer times than the players counted in it (seen there, its alibis and its "no alibi" facts) must ring at the least. The least assumes the best case for each of them: the room's quietest grab, one ring less for anyone who could be a Locksmith (per the role list), and no rings for anyone who could be wearing Soft shoes (any bought the round before). → names every player counted in that room.
   - **Too loud:** a room rang more than the players counted in it could ring at the most (their biggest grabs, with that round's event) → names nobody (an unseen visitor or a Mole's ring); the lead still carries its ⚠.
   - **Over-claimed role:** more players claim a role than were dealt it (with the Exact list; otherwise more than the deal allows) → names every claimant of that role.
 
@@ -655,7 +655,7 @@ One-line texts the UI, the rulebook and the tips read from content, so they neve
 | Role | Power | How you win | How to spot it |
 |---|---|---|---|
 | Lookout | Each round, also see who was in one more room. | Like everyone: the biggest stash (or a tie for it) on a good heist. | Knows who was where, sometimes a little too well. |
-| Locksmith | Each of your coins rings one time less. | Like everyone: the biggest stash (or a tie for it) on a good heist. | A room rang less than its visitors' alibis add up to. |
+| Locksmith | Your grab rings one time less. | Like everyone: the biggest stash (or a tie for it) on a good heist. | A room rang less than its visitors' alibis add up to. |
 | Detective | Each round, learn how many coins one player grabbed last round. | Like everyone: the biggest stash (or a tie for it) on a good heist. | Knows exact grab counts nobody announced. |
 | Auditor | Once between meetings, learn how many coins reached the duffel from one room last round. | Like everyone: the biggest stash (or a tie for it) on a good heist. | Talks about one room's hand-ins with odd certainty. |
 | Smooth Talker | Your vote counts twice. | Like everyone: the biggest stash (or a tie for it) on a good heist. | A vote passed with fewer hands than it should have. |

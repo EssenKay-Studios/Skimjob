@@ -182,16 +182,16 @@ describe("Lookout: each round, also see who was in one more room — design §11
   });
 });
 
-describe("Locksmith: each coin rings one time fewer — design §5.2, §11.1", () => {
-  it("a Locksmith's grab is silent in every room; everyone else rings as usual", () => {
+describe("Locksmith: its grab rings one time fewer — design §5.2, §11.1", () => {
+  it("a Locksmith's first coin is silent and the rest ring (owner, 20 Nov); everyone else rings as usual", () => {
     const office = roomDef(BANK_JOB, "office");
     const vault = roomDef(BANK_JOB, "vault");
-    expect([ringsOf(office, 2), ringsOf(office, 2, 1), ringsOf(vault, 3), ringsOf(vault, 3, 1), ringsOf(vault, 3, 0)]).toEqual([2, 0, 3, 0, 3]);
+    expect([ringsOf(office, 2), ringsOf(office, 2, 1), ringsOf(vault, 3), ringsOf(vault, 3, 1), ringsOf(vault, 3, 0), ringsOf(vault, 1, 1)]).toEqual([2, 1, 3, 2, 3, 0]);
     const s = game(3, ["locksmith"]);
     const vaultOnly = ofType(since(s, resolve(run(s, mv("p0", "vault"), mv("p1", "office"), mv("p2", "lobby")))), "bellsRung")[0];
-    expect(vaultOnly?.bells).toMatchObject({ vault: 0, office: 2 });
+    expect(vaultOnly?.bells).toMatchObject({ vault: 2, office: 2 });
     const officeToo = ofType(since(s, resolve(run(s, mv("p0", "office"), mv("p1", "vault"), mv("p2", "lobby")))), "bellsRung")[0];
-    expect(officeToo?.bells).toMatchObject({ vault: 3, office: 0 });
+    expect(officeToo?.bells).toMatchObject({ vault: 3, office: 1 });
   });
 
   it("passive: it can't be used in a move", () => {

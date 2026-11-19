@@ -103,10 +103,10 @@ describe("QA: the bell preview matches the engine's rings (design §5.2)", () =>
     }
   });
 
-  it("the Locksmith's Vault grab is silent, as previewed", () => {
+  it("the Locksmith's Vault grab rings one fewer, as previewed", () => {
     const { preview, lit } = previewThenRun(game("locksmith"), "vault", 3);
-    expect(preview.adds).toBe(0);
-    expect(lit).toBe(0);
+    expect(preview.adds).toBe(2);
+    expect(lit).toBe(2);
   });
 
   it("Soft shoes bought last round: the preview and the engine both ring nothing", () => {

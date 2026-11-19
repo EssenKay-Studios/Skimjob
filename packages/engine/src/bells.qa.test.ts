@@ -509,11 +509,13 @@ describe("QA #259: every coin rings once; only the Locksmith rings less — desi
     expect(s.wanted).toBe(0);
   });
 
-  it("a Locksmith's 3-coin Vault grab on a bell at 4 lights no 5th bulb; anyone else's 1 coin does", () => {
+  it("a Locksmith's 1-coin Vault grab on a bell at 4 lights no 5th bulb, and its 3 coins ring twice; anyone else's 1 coin does", () => {
     const g = game(3, ["locksmith"]);
     const hot = { ...g, bells: { ...g.bells, vault: 4 } };
-    const smith = run(hot, mv("p0", "vault", 3), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
+    const smith = run(hot, mv("p0", "vault", 1), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
     expect([ofType(smith.log, "roomRaided"), smith.wanted, smith.bells.vault]).toEqual([[], 0, 3]);
+    // design §5.2 (owner, 20 Nov): only the first coin is silent.
+    expect(ofType(run(g, mv("p0", "vault", 3), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND).log, "bellsRung")[0]?.bells.vault).toBe(2);
     const other = run(hot, mv("p0", "lobby", 1), mv("p1", "vault", 1), mv("p2", "lobby", 1), ROUND);
     expect(ofType(other.log, "roomRaided")).toMatchObject([{ room: "vault", seized: 1, wanted: 1 }]);
   });

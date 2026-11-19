@@ -314,8 +314,8 @@ test("a real game: bells on every room, the bank count and the Wanted stars @boa
   await expect(page.locator('[data-bell="rooftop"] .bulb, [data-bell="security"] .bulb')).toHaveCount(0);
   await expect(page.getByRole("img", { name: /^Wanted 0 of \d+$/ })).toBeVisible();
   await expect(page.locator(".hud__bank .money-bag__coin")).toHaveCount(20);
-  // Picking a room previews its rings on that room's bell only. A Locksmith's coins ring nothing (design §11.1),
-  // so with that random role the vault stays silent: the preview may only be missing, never on another room.
+  // Picking a room previews its rings on that room's bell only. A Locksmith's grab rings one fewer (design §11.1):
+  // the preview is on the vault, never on another room.
   await page.locator('.bank-room[data-room="vault"]').click();
   await expect(page.locator('.bank-room[data-room="vault"]')).toHaveAttribute("aria-label", /selected/);
   const previewed = await page.locator("[data-bell]").filter({ has: page.locator(".bulb--pv") }).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.bell));
