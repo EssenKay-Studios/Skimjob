@@ -5,7 +5,7 @@
 import type { RoomId } from "@skimjob/content";
 import { caseData, caseText, jobFor, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
 import { createdOf, ofType } from "./read";
-import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
+import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
 
 /** One open room this round. design §3.2, §5.2, §5.3 */
 export interface RoomFacts {
@@ -15,6 +15,11 @@ export interface RoomFacts {
   readonly raidRisk: number;
   /** The most coins whose rings keep its bell below a raid (all of them if even 1 would raid). */
   readonly quietGrab: number;
+  /**
+   * The rings its bell can still take this round before a raid, from everyone in the room together
+   * (each coin rings once, a quiet room's coins none): anyone else heading there shares this with you.
+   */
+  readonly ringsLeft: number;
 }
 
 export interface Facts {
@@ -59,7 +64,7 @@ export function factsFor(view: PlayerView): Facts {
   const rooms: Record<RoomId, RoomFacts> = {};
   for (const room of openRooms(view)) {
     const coins = roomDef(job, room).coins;
-    rooms[room] = { coins, raidRisk: raidRisk(view, job, room, coins), quietGrab: quietGrab(view, job, room, coins) };
+    rooms[room] = { coins, raidRisk: raidRisk(view, job, room, coins), quietGrab: quietGrab(view, job, room, coins), ringsLeft: ringsLeft(view, job, room) };
   }
   const phase = view.phase;
   const board = caseData(view);

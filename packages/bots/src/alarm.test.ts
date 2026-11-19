@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { BANK_JOB } from "@skimjob/content";
 import { replay, setupEvents, viewFor, type GameConfig, type PlayerView } from "@skimjob/engine";
-import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
+import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
 import { seats } from "./testkit";
 
 const config: GameConfig = { seed: "alarm", players: seats(3), job: "bank", eventsEnabled: false, voteVisibility: "hiddenThenRevealed" };
@@ -29,6 +29,15 @@ describe("bot bell reading — design §5", () => {
     expect(quietGrab(v, BANK_JOB, "vault", 3)).toBe(2);
     expect(quietGrab(v, BANK_JOB, "office", 2)).toBe(1);
     expect(quietGrab({ ...v, bells: { ...v.bells, vault: 4 } }, BANK_JOB, "vault", 3)).toBe(3);
+  });
+
+  it("rings left is the whole room's share before a raid: the unlit bulbs less one, whoever grabs (owner, 19 Nov; design §5.2)", () => {
+    const v = view({ bells: { ...view().bells, vault: 0, office: 3, lobby: 4 } });
+    // A fresh 5-bulb Vault takes 4 rings: two crooks grabbing 3 each (6) raid it; 2 each (4) don't.
+    expect(ringsLeft(v, BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs - 1);
+    expect(raidRisk(v, BANK_JOB, "vault", 3) * 2).toBeGreaterThanOrEqual(1);
+    expect(ringsLeft(v, BANK_JOB, "office")).toBe(BANK_JOB.alarm.bulbs - 4);
+    expect(ringsLeft(v, BANK_JOB, "lobby")).toBe(0);
   });
 
   it("the Locksmith's coins ring one time fewer, so its grab adds no rings and needs no holding back (design §5.2, §11.1)", () => {

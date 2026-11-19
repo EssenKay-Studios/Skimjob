@@ -92,6 +92,10 @@ describe("the brain's prompt (design §19.3)", () => {
     expect(text).not.toContain("SECRET-DM");
     // Talk can change its room (raid risk from the facts), and a chat claim against an alibi is a lie.
     expect(req.system).toContain("raidRisk");
+    // Owner, 19 Nov: a shared room's grab stays within its ringsLeft, and an agreed split is kept.
+    expect(req.system).toContain("keep everyone's grab together within its ringsLeft");
+    expect(req.system).toContain('A split agreed in the chat ("2 each") is a promise');
+    expect(text).toContain('"ringsLeft":');
     expect(req.system).toContain("chat claim about their room differs from their alibi");
     expect(req.system).toContain('you may send "" to hold off locking in');
     const last = promptFor({ ...input(game()), chat, notes: NOTES, lastCall: true });
