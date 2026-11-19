@@ -73,7 +73,7 @@ describe("plain facts for a decision — design §19.3", () => {
     const bulbs = BANK_JOB.alarm.bulbs;
     const vault = BANK_JOB.rooms.vault as NonNullable<(typeof BANK_JOB.rooms)["vault"]>;
     // design §5.2: no bulb lit yet, so the risk is the grab's own rings over the bell's bulbs.
-    expect(facts.rooms.vault).toEqual({ coins: vault.coins, raidRisk: ringsOf(vault, vault.coins) / bulbs, quietGrab: vault.coins });
+    expect(facts.rooms.vault).toEqual({ coins: vault.coins, raidRisk: ringsOf(vault, vault.coins) / bulbs, quietGrab: vault.coins, ringsLeft: bulbs - 1 });
     expect(Object.keys(facts.rooms)).toEqual(state.rooms);
     expect(facts.bustDanger).toBe(0);
     expect(Object.keys(facts.suspicion)).toEqual(["p1", "p2", "p3"]);

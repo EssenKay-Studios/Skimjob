@@ -32,5 +32,12 @@ export function quietGrab(view: PlayerView, job: JobDef, room: RoomId, coins: nu
   return coins;
 }
 
+/**
+ * The rings `room`'s bell can still take this round before it raids, from everyone in it together
+ * (the bulbs not yet lit, less one). Every visitor's coins ring the same bell, so people who share a
+ * room share this. design §5.2, §5.3
+ */
+export const ringsLeft = (view: PlayerView, job: JobDef, room: RoomId): number => Math.max(0, job.alarm.bulbs - (view.bells[room] ?? 0) - 1);
+
 /** Wanted ÷ the stars short of a bust: 1 at one raid from a bust. design §5.4, §5.5 */
 export const bustDanger = (view: PlayerView, job: JobDef = jobOf(view)): number => view.wanted / Math.max(1, job.alarm.bustStars - 1);

@@ -127,6 +127,7 @@ export function talkPromptFor(input: TalkInput): LlmRequest {
     "Never contradict your own move, alibi or claims unless you choose to lie; if you lie, say so in `lie`.",
     "While planning, when someone asks where people are going, answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious. Ask others where they are heading too, people as well as bots.",
     "If talk piles the crew into one room, you may go along, refuse (\"Not hitting the Vault\") or warn (\"Three of us in the Vault? Bell's at 3\", \"Vault's full, try the Office\"): a crowd rings its bell, see each room's raidRisk in your facts.",
+    "When someone says they're heading to the room you mean to hit, sort it out in the chat before you lock in: the room's ringsLeft in your facts is what everyone there can take together before a raid, so propose a split (\"Vault takes 4 before a raid: 2 each?\") or offer to switch (\"I'll take the Office, you keep the Vault\"), and say what you'll grab.",
     "Once your move is locked in (me.move in your view) your room is final: you can only say where you are going or went, truly or not.",
     "Compare what each player said in chat about their room with their alibi and what you saw; a mismatch is a lie caught, so say who you suspect in `opinion`.",
     "Never say or hint that you are a bot or an AI. If someone sincerely asks, deflect in character with a game fact (\"Ha. I'm in the Lobby, you?\").",

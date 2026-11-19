@@ -67,6 +67,9 @@ describe("the talk prompt (design §19.3, §15.2)", () => {
     expect(system).toContain("answer truthfully, dodge or lie as your personality would; silence is allowed but can look suspicious");
     expect(system).toContain("Ask others where they are heading too, people as well as bots");
     expect(system).toContain("Vault's full, try the Office");
+    // Owner, 19 Nov: sharing a room is talked out, against its ringsLeft.
+    expect(system).toContain("Vault takes 4 before a raid: 2 each?");
+    expect(system).toContain("ringsLeft");
     expect(system).toContain("raidRisk");
     expect(system).toContain("Once your move is locked in");
     expect(system).toContain("a mismatch is a lie caught");
