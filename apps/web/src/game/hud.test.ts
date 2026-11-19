@@ -1,5 +1,5 @@
 // Game screen helpers, from real engine views. docs/m2-plan.md M2-6
-import { BANK_JOB } from "@skimjob/content";
+import { BANK_JOB, TERMS } from "@skimjob/content";
 import { handleCommand, viewFor, type GameConfig, type GameState, type PlayerCommand, type SystemCommand } from "@skimjob/engine";
 import { createGame } from "./deal.testkit";
 import { describe, expect, it } from "vitest";
@@ -95,6 +95,11 @@ describe("the top bar's pocket (design §7, §15.6; owner, 19 Nov)", () => {
     expect(at(6, 6)).toBe(0);
     // Perks paid from the share leave the stash below it: the pocket shows 0, not a debt.
     expect(at(4, 6)).toBe(0);
+  });
+
+  it("its i says it's only what you skimmed, perks come out of it first; Share's i says what the stash is (owner, 19 Nov)", () => {
+    expect(TERMS.pocket.text).toBe("Only the coins you skimmed and still hold, not your share. Yours alone. Perks are paid from it first.");
+    expect(TERMS.share.text).toContain("Share + pocket is your stash");
   });
 
   it("matches the coins pocketed in a real round, not share + pocket", () => {
