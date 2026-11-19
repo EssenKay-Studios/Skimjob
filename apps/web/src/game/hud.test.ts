@@ -97,9 +97,9 @@ describe("the top bar's pocket (design §7, §15.6; owner, 19 Nov)", () => {
     expect(at(4, 6)).toBe(0);
   });
 
-  it("its i says it's only what you skimmed, perks come out of it first; Share's i says what the stash is (owner, 19 Nov)", () => {
-    expect(TERMS.pocket.text).toBe("Only the coins you skimmed and still hold, not your share. Yours alone. Perks are paid from it first.");
-    expect(TERMS.share.text).toContain("Share + pocket is your stash");
+  it("the i icons say what each holds (owner, 19 Nov)", () => {
+    expect(TERMS.pocket.text).toBe("What you stole from the crew.");
+    expect(TERMS.share.text).toBe("Your equal cut of every round so far, the same for everyone.");
   });
 
   it("matches the coins pocketed in a real round, not share + pocket", () => {

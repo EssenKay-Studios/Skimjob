@@ -143,8 +143,8 @@ export const EVENT_TEXT: Readonly<Record<string, string>> = {
 /** The glossary for a job's numbers (a game may override them); each line is also the InfoTip wherever its word appears. design §20.5 */
 export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" | "honestyLine" | "roundCap">) => ({
   duffel: { name: "Duffel", text: "The crew bag. Split equally every round." },
-  share: { name: "Share", text: "Your equal cut of every split so far, the same for everyone. Share + pocket is your stash, and the biggest stash wins." },
-  pocket: { name: "Pocket", text: "Only the coins you skimmed and still hold, not your share. Yours alone. Perks are paid from it first." },
+  share: { name: "Share", text: "Your equal cut of every round so far, the same for everyone." },
+  pocket: { name: "Pocket", text: "What you stole from the crew." },
   stash: { name: "Stash", text: "Your private total: share + pocket. The biggest wins." },
   kitty: { name: "Kitty", text: "Leftover change, carried into the next split." },
   shakedown: { name: "Shakedown", text: "A vote that opens one stash; what's above the share goes into the next split." },
