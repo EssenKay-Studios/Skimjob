@@ -19,7 +19,7 @@
 // - The engine refuses a deadline that isn't pending (rounds are named), so
 //   even a stale row can't resolve anything twice. A refused row is dropped
 //   and the game re-planned; any other failure keeps the row for a retry.
-import { alibisIn, isOver, lockedIn, voted, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
+import { alibisIn, isOver, lockedIn, rulesetOf, voted, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
 import type { FastifyBaseLogger } from "fastify";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
@@ -59,8 +59,14 @@ export function extendKeys(s: GameState): readonly string[] {
 
 /** Every seat is in `done` (has locked in its move, posted its alibi or voted). */
 const everyone = (s: GameState, done: readonly string[]): boolean => s.playerOrder.length > 0 && done.length === s.playerOrder.length;
-/** Every seat has locked in a move for the round being planned (public: `moveLocked`, design §5.1). */
-export const allLockedIn = (s: GameState): boolean => everyone(s, lockedIn(s));
+/**
+ * An untimed ruleset (Learn the game, owner 19 Nov) puts no clock on its people: a window has no deadline
+ * of its own, and its early end starts once every person (bots aside) has acted. design §14, §17.3
+ */
+const untimed = (s: GameState): boolean => rulesetOf(s.config).untimed === true;
+/** The window's early end is due: everyone has acted, or in an untimed game every person has. */
+const actedAll = (s: GameState, done: readonly string[]): boolean =>
+  untimed(s) ? s.config.players.filter((p) => !p.isBot).every((p) => done.includes(p.id)) : everyone(s, done);
 
 /** Strict ISO 8601 with a zone (Date.parse alone reads labels like "meeting-1" loosely). */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -82,8 +88,8 @@ export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeetin
     if (s.phase.kind !== "planning") return [];
     const { round } = s.phase;
     const command = advance({ kind: "round", round });
-    const out: PlannedDeadline[] = [{ key: `round:${round}`, command, dueAt: now + t.roundMs }];
-    if (allLockedIn(s)) out.push({ key: `roundEarly:${round}`, command, dueAt: now + t.earlyEndMs });
+    const out: PlannedDeadline[] = untimed(s) ? [] : [{ key: `round:${round}`, command, dueAt: now + t.roundMs }];
+    if (actedAll(s, lockedIn(s))) out.push({ key: `roundEarly:${round}`, command, dueAt: now + t.earlyEndMs });
     return out;
   },
   // The alibi window after every round's result: planning waits for it; it ends early, as a round does,
@@ -92,8 +98,8 @@ export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeetin
     if (s.phase.kind !== "alibi") return [];
     const { round } = s.phase;
     const command = advance({ kind: "alibi", round });
-    const out: PlannedDeadline[] = [{ key: `alibi:${round}`, command, dueAt: now + t.alibiMs }];
-    if (everyone(s, alibisIn(s))) out.push({ key: `alibiEarly:${round}`, command, dueAt: now + t.earlyEndMs });
+    const out: PlannedDeadline[] = untimed(s) ? [] : [{ key: `alibi:${round}`, command, dueAt: now + t.alibiMs }];
+    if (actedAll(s, alibisIn(s))) out.push({ key: `alibiEarly:${round}`, command, dueAt: now + t.earlyEndMs });
     return out;
   },
   // The result window, when an emergency can be called; once one is, the next round waits for its meeting. design §9.3
@@ -135,8 +141,8 @@ export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeetin
     if (s.phase.kind !== "meeting") return [];
     const { meetingId } = s.phase;
     const command = advance({ kind: "closeMeeting", meetingId });
-    const out: PlannedDeadline[] = [{ key: `closeMeeting:${meetingId}`, command, dueAt: now + t.meetingMs }];
-    if (everyone(s, voted(s))) out.push({ key: `closeMeetingEarly:${meetingId}`, command, dueAt: now + t.earlyEndMs });
+    const out: PlannedDeadline[] = untimed(s) ? [] : [{ key: `closeMeeting:${meetingId}`, command, dueAt: now + t.meetingMs }];
+    if (actedAll(s, voted(s))) out.push({ key: `closeMeetingEarly:${meetingId}`, command, dueAt: now + t.earlyEndMs });
     return out;
   },
   // Always the full window: it is set once, here, and a Bail choice doesn't touch it. design §9.6

@@ -53,6 +53,11 @@ export interface RulesetDef {
   readonly guide: readonly GuideStep[];
   /** Scripted bot chat lines, in order; none in an ordinary game. design §14 */
   readonly botLines: readonly BotLine[];
+  /**
+   * No clock on the people at the table: a round's planning, the alibi window and a vote have no
+   * deadline until every person has acted; then the usual early end counts down (owner, 19 Nov). design §14, §17.3
+   */
+  readonly untimed?: boolean;
 }
 
 /** The ruleset of a game that names none. design §19.2 seam 3 */
@@ -91,7 +96,8 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     title: "Your move",
     lines: [
       "Pick a room and how many coins to grab. Every coin rings that room's bell; ring past its last bulb and it's raided.",
-      "A full bell brings a police raid. Drag each coin to the duffel or your pocket, then lock in: your move is final.",
+      "Drag each coin to the duffel or your pocket, then lock in: your move is final.",
+      "No clock here: take your time. Once you lock in, a short countdown ends the round.",
     ],
   },
   {
@@ -100,8 +106,8 @@ const LEARN_GUIDE: readonly GuideStep[] = [
     lockedIn: true,
     title: "Your alibi",
     lines: [
-      `When the round ends, a pop-up asks where you were. You have ${alibiSeconds} seconds to pick a room: the truth or a lie.`,
-      "Everyone sees your answer, and you can't change it. Miss it and the crew sees the room you were really in.",
+      "When the round ends, a pop-up asks where you were. Pick a room: the truth or a lie. Here it waits for you.",
+      `Everyone sees your answer, and you can't change it. In a real game you get ${alibiSeconds} seconds; miss them and the crew sees the room you were really in.`,
     ],
   },
   {
@@ -154,7 +160,7 @@ export const RULESETS: Readonly<Record<RulesetId, RulesetDef>> = {
   simplified: { id: "simplified", roles: Object.keys(ROLES), perks: PERK_IDS, events: EVENT_DECK, guide: [], botLines: [] },
   // Learn the game: you plus 3 bots, one each of four roles, a small bank,
   // about 6 short rounds [tunable], no shop and no events. design §14
-  learn: { id: "learn", roles: LEARN_ROLES, perks: [], events: [], bank: LEARN_BANK, roundCap: LEARN_ROUNDS, guide: LEARN_GUIDE, botLines: LEARN_BOT_LINES },
+  learn: { id: "learn", roles: LEARN_ROLES, perks: [], events: [], bank: LEARN_BANK, roundCap: LEARN_ROUNDS, guide: LEARN_GUIDE, botLines: LEARN_BOT_LINES, untimed: true },
 };
 
 /** Seats in a Learn the game crew: one per role, you plus bots. design §14 */

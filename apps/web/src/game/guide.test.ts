@@ -81,7 +81,7 @@ describe("guide text — design §14, §10", () => {
 
   it("teaches the alibi pop-up: its 20 seconds from content, and that a missed alibi shows your real room", () => {
     expect(text("alibi")).toContain(`${ALIBI_WINDOW_MS / 1000} seconds`);
-    expect(text("alibi")).toMatch(/Miss it and the crew sees the room you were really in/);
+    expect(text("alibi")).toMatch(/Here it waits for you\..*miss them and the crew sees the room you were really in/);
   });
 
   it("teaches the snapshot card and marking a crook Trusted or Liar", () => {
