@@ -320,8 +320,9 @@ function wantsEmergency(view: PlayerView, p: Personality, random: Random, opinio
 
 /**
  * The crew's shared hunch about each player at a meeting, in [−1, 1]: the same
- * for every bot, so it can carry a majority to a wrong target, as a crew
- * talking itself into a theory does. Scaled by each bot's `hunch` (personalities.ts).
+ * for every bot, so between near-equal suspects the crew turns on the same one,
+ * as a crew talking itself into a theory does. Scaled by each bot's `hunch`
+ * (personalities.ts), well below one case-board point: it breaks near-ties, the evidence decides.
  *
  * Seeded by the meeting, the player and the harness's hidden `crewSeed`
  * (BotOptions), so every bot in the crew shares it but it changes from game

@@ -292,7 +292,7 @@ describe("votes — design §11.2, §17.3", () => {
     expect(decide(viewFor(s, "ana"), exact(PERSONALITIES.honest), rolls(0.5), "test-crew").filter((c) => c.type === "castVote")).toEqual([]);
   });
 
-  it("misjudges at votes: a crew-wide hunch (the same for every bot at a meeting) plus its own misreading (v2 §5)", () => {
+  it("misjudges at votes: a crew-wide hunch (the same for every bot at a meeting) plus its own misreading — design §19.3", () => {
     const s = emergencyMeeting(liar(), "carl");
     const [a, c] = [viewFor(s, "ana"), viewFor(s, "carl")];
     expect(crewHunch(a, "ben", "test-crew")).toBe(crewHunch(c, "ben", "test-crew"));
@@ -305,6 +305,23 @@ describe("votes — design §11.2, §17.3", () => {
     for (const [id, score] of evidence) expect(read.get(id)).toBeCloseTo(score + 7 * crewHunch(a, id, "test-crew"));
     // With no hunch or misreading, a bot reads the evidence as it is.
     expect(misjudged(a, evidence, exact(PERSONALITIES.honest), rolls(0.9), "test-crew")).toEqual(evidence);
+  });
+
+  it("with no evidence nobody is shaken down: hunch and misreading together stay under every bot's threshold — design §9.5, §15.4, §19.3", () => {
+    const lobby = { room: "lobby" };
+    const quiet = emergencyMeeting(round(game(4), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }), "carl");
+    for (const base of [PERSONALITIES.honest, PERSONALITIES.opportunist, PERSONALITIES.greedy, PERSONALITIES.cautious]) {
+      expect(base.hunch + base.misread, base.name).toBeLessThan(base.voteAt);
+      const p = { ...base, noise: 0 };
+      for (let i = 0; i < 30; i++) expect(chooseVote(viewFor(quiet, "ana"), p, seeded(`q${i}`), `crew-${i}`), base.name).toEqual({ kind: "skip" });
+    }
+  });
+
+  it("the evidence decides the target: the shared hunch never outweighs a ⚠ — design §15.4, §19.3", () => {
+    const s = emergencyMeeting(liar(), "carl");
+    const honest = { ...PERSONALITIES.honest, noise: 0 };
+    expect(honest.hunch).toBeLessThanOrEqual(0.25);
+    for (let i = 0; i < 30; i++) expect(chooseVote(viewFor(s, "ana"), honest, seeded(`e${i}`), `crew-${i}`)).toEqual({ kind: "shakedown", target: "ben" });
   });
 
   it("spends the crew's emergency in the result window when suspicion is high enough, never while planning — design §9.3", () => {

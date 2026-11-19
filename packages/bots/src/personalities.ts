@@ -37,15 +37,17 @@ export interface Personality {
   readonly noise: number;
   /**
    * How far off its own reading of the evidence can be at a vote: up to this
-   * many suspicion points either way, per player (people misjudge; v2 §5). design §17.3 "Suspicion"
+   * many suspicion points either way, per player (people misjudge). Kept under
+   * one case-board point (design §15.4), so alone it never carries a vote. design §19.3
    */
   readonly misread: number;
   /**
    * How far it goes along with the crew's shared hunch at a vote (`crewHunch`
    * in bot.ts, the same for every bot at a meeting), in suspicion points
-   * either way. Shared misreadings are what carry a majority to a clean
-   * target: bot shakedowns were ~92% accurate without it, vs the 50–70%
-   * design §17.4 target (v2 §5). design §17.3 "Suspicion"
+   * either way. Well below one case-board point (design §15.4): the evidence
+   * decides, and the hunch only settles which of two near-equal suspects the
+   * crew turns on. With no evidence, hunch and misreading together stay under
+   * every `voteAt`, so the bots skip. design §9.5, §19.3
    */
   readonly hunch: number;
 }
@@ -74,7 +76,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.6,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Pockets a fair share, and covers it with a false alibi when nobody saw it.
   opportunist: {
@@ -92,7 +94,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.5,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Pockets often and big, lies often, rarely votes: stress-tests the bells and the honesty line.
   greedy: {
@@ -110,7 +112,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.2,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Hands in nearly everything, lays low on the Rooftop and checks Security often; quick to suspect.
   cautious: {
@@ -128,7 +130,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.9,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Every decision uniformly at random: the baseline for comparison.
   random: {
