@@ -539,13 +539,6 @@
   opacity: 0.6;
   cursor: default;
 }
-/* Expanded: the round buttons wrap, so nothing scrolls sideways. */
-.cb__picker.is-wrapped .cb__rounds {
-  flex-wrap: wrap;
-  overflow-x: visible;
-  mask-image: none;
-  row-gap: 14px;
-}
 
 /* A 44 px pin toggle: hollow when off, filled with a tick when on. */
 .cb__pin {

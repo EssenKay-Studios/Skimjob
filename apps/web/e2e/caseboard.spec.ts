@@ -3,7 +3,7 @@ import { openPanel, startGame } from "./setupGame";
 
 // The case board (design §15.4, S3b.5, #378) on /dev/gallery at the five launch widths:
 // the most likely liar with its reasons, player chips (tap one for their alibis and
-// your case on them), Coins by round, Who says where, evidence rows that open, pins on
+// your case on them), Coins by round (Who says where is behind a feature flag, off), evidence rows that open, pins on
 // a player, and the phone sheet holding the same board. No overflow (the grid's own
 // sideways scroll aside), 44 px targets, no hover needed, reduced motion honoured.
 
@@ -110,20 +110,10 @@ test("the most likely liar: points, every reason line by line, the runner-up; or
 });
 
 for (const viewport of VIEWPORTS) {
-  test(`Who says where and Coins by round at ${viewport.width}px: latest in view, a cell picks its round, bars fit @caseboard`, async ({ browser }) => {
+  test(`Coins by round at ${viewport.width}px, and no Who says where while its flag is off, bars fit @caseboard`, async ({ browser }) => {
     const { ctx, page, board } = await open(browser, viewport);
-    const grid = board.getByRole("group", { name: "Who says where" }).locator(".ag");
-    await expect(grid.locator("tbody tr")).toHaveCount(6);
-    // design §15.4: your own row shows what you took; the latest round is in view.
-    await expect(grid.getByRole("button", { name: "You, round 3: say the Vault, took 3 · 2+1 pkt" })).toBeVisible();
-    const latest = grid.getByRole("button", { name: /^Ben, round 4: says Security, was with you, doesn't add up/ });
-    await expect.poll(() => latest.evaluate((b) => b.getBoundingClientRect().right <= b.closest(".ag")!.getBoundingClientRect().right + 1)).toBe(true);
-    // The grid scrolls inside itself; the page never does.
-    if (await grid.evaluate((el) => el.scrollWidth > el.clientWidth)) expect(await grid.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-    // Tapping a cell opens that round.
-    await grid.getByRole("button", { name: /^Ben, round 3:/ }).click();
-    await expect(board.getByRole("group", { name: "Round", exact: true }).getByRole("button", { name: "3", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(board.getByRole("group", { name: "Leads" }).locator(".cb__title")).toHaveText(["Security", "Black market", "Vault"]);
+    // Owner, 19 Nov: the Who says where grid is behind a feature flag, off for now.
+    await expect(board.getByRole("group", { name: "Who says where" })).toHaveCount(0);
     // Coins by round: a bar per round, the honesty so far and the bank, inside the board.
     const coins = board.getByRole("group", { name: "Coins by round" });
     await expect(coins.locator(".cbr__bar")).toHaveCount(4);
@@ -137,14 +127,19 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test("expanded (the laptop panel): two columns, the grid fits and the round buttons wrap, nothing scrolls sideways @caseboard", async ({ browser }) => {
+test("expanded (the laptop panel): players and leads left, rounds and coins right, the round row scrolls, nothing scrolls the page @caseboard", async ({ browser }) => {
   const { ctx, page, board } = await open(browser, VIEWPORTS[4]!, "no-preference", "g-caseboard-wide");
   const cols = board.locator(".cb__cols > .cb__col");
   const [a, b] = await cols.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
   expect(b!.left).toBeGreaterThanOrEqual(a!.right);
   expect(Math.abs(b!.top - a!.top)).toBeLessThan(2);
-  expect(await board.locator(".ag.is-fit").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect(await board.locator(".cb__rounds").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Owner, 19 Nov: Players and Leads on the left; the round picker, its card and Coins by round on the right.
+  await expect(cols.nth(0).getByRole("group", { name: "Leads" })).toBeVisible();
+  await expect(cols.nth(1).getByRole("group", { name: "Round", exact: true })).toBeVisible();
+  await expect(cols.nth(1).getByRole("group", { name: "Coins by round" })).toBeVisible();
+  // The round buttons stay on one row (scrolling sideways if they must), as on phones.
+  const tops = await board.locator(".cb__rounds .cb__rbtn").evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  expect(tops).toBe(1);
   expect(await board.locator(".cb__players").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const o = await overflow(page);
   expect(o.scroll).toBeLessThanOrEqual(o.client);
