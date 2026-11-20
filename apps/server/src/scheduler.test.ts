@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "./auth";
 import { fakeClock, type FakeClock } from "./clock";
 import type { Db } from "./db";
 import type { LobbyView } from "./lobby";
-import { createScheduler, extendKeys, planDeadlines } from "./scheduler";
+import { createScheduler, extendKeys, planDeadlines, skipCommand } from "./scheduler";
 import { buildServer } from "./server";
 import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
@@ -374,5 +374,54 @@ describe("extendKeys (M2-13, design §15, §17.3)", () => {
     expect(at({ kind: "alibi", round: 2 })).toEqual(["alibi:2", "alibiEarly:2"]);
     expect(at({ kind: "meeting", meetingId: "m1" })).toEqual(["closeMeeting:m1", "closeMeetingEarly:m1"]);
     expect(at({ kind: "result", round: 2 })).toEqual(["result:2"]);
+  });
+});
+
+describe("skipCommand (design §17.3, owner 20 Nov)", () => {
+  it("closes the window with the very command its deadline sends, once nobody owes an act; never the emergency notice or the Bail choice", async () => {
+    const { id } = await startGame(2, { sessionLength: "1h" });
+    const real = await load(id);
+    const all = real.playerOrder;
+    const move = { room: "rooftop", duffel: 0, pocket: 0 };
+    /** The command of the window's own deadline (`key`), as the scheduler plans it. */
+    const due = (st: GameState, key: string) => planDeadlines(st, TIMINGS["1h"], 0).find((d) => d.key === key)!.command;
+    // Planning: hidden until every seat has locked in (bots included: they lock in right after the people).
+    const planning: GameState = { ...real, phase: { kind: "planning", round: 1 }, moves: {} };
+    expect(skipCommand(planning)).toBeNull();
+    expect(skipCommand({ ...planning, moves: { [all[0]!]: move } } as GameState)).toBeNull();
+    const locked = { ...planning, moves: Object.fromEntries(all.map((p) => [p, move])) } as GameState;
+    expect(skipCommand(locked)).toEqual(due(locked, "round:1"));
+    // The alibi window: once everyone has posted. design §10.1
+    const alibi: GameState = { ...real, phase: { kind: "alibi", round: 1 } };
+    expect(skipCommand(alibi)).toBeNull();
+    const said = all.map((p) => ({ type: "said", visibility: "public", statement: { kind: "alibi", player: p, round: 1, room: "rooftop" } }));
+    const posted = { ...alibi, log: [...real.log, ...said] } as GameState;
+    expect(skipCommand(posted)).toEqual(due(posted, "alibi:1"));
+    // A vote window: once everyone has voted. design §9.5
+    const meeting = { id: "emergency-1", kind: "emergency" as const, calledBy: all[0]!, votes: {}, ballotGrants: {} };
+    const open: GameState = { ...real, phase: { kind: "meeting", meetingId: "emergency-1" }, meeting };
+    expect(skipCommand(open)).toBeNull();
+    const votedAll = { ...open, meeting: { ...meeting, votes: Object.fromEntries(all.map((p) => [p, { kind: "skip" as const }])) } };
+    expect(skipCommand(votedAll)).toEqual(due(votedAll, "closeMeeting:emergency-1"));
+    // The result window owes no act: skippable at once; not once an emergency is called (its notice shows no countdown). design §9.3
+    const result: GameState = { ...real, phase: { kind: "result", round: 1 }, pendingEmergency: null };
+    expect(skipCommand(result)).toEqual(due(result, "result:1"));
+    expect(skipCommand({ ...result, pendingEmergency: { meetingId: "emergency-1", by: all[0]! } })).toBeNull();
+    // A meeting waiting for its locked slot opens now; one with no slot yet has nothing to skip. design §9.4
+    const waiting: GameState = { ...real, phase: { kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" }, pendingEmergency: null, scheduledMeeting: { meetingId: "meeting-1", slot: "2030-01-01T00:00:00Z" } };
+    expect(skipCommand(waiting)).toEqual(due(waiting, "openMeeting:meeting-1"));
+    expect(skipCommand({ ...waiting, scheduledMeeting: null })).toBeNull();
+    // design §9.6: the Bail choice always runs its full length, so ending it early can't show a Bail.
+    expect(skipCommand({ ...real, phase: { kind: "shakedownPending", meetingId: "meeting-1", target: all[1]! } } as GameState)).toBeNull();
+    expect(skipCommand({ ...real, phase: { kind: "aborted" } })).toBeNull();
+  });
+
+  it("in Learn the game the person's act is enough: bots aside (owner, 19 Nov; design §14)", async () => {
+    const { id } = await startGame(2, { sessionLength: "15m" });
+    const real = await load(id);
+    const s: GameState = { ...real, config: { ...real.config, ruleset: "learn" }, phase: { kind: "planning", round: 1 }, moves: {} };
+    const person = s.config.players.find((p) => !p.isBot)!.id;
+    expect(skipCommand(s)).toBeNull();
+    expect(skipCommand({ ...s, moves: { [person]: { room: "rooftop", duffel: 0, pocket: 0 } } } as GameState)).toEqual({ type: "advance", deadline: { kind: "round", round: 1 } });
   });
 });

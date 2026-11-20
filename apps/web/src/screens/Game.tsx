@@ -47,9 +47,11 @@ import {
   presenceInfo,
   roomOptions,
   seatsOf,
+  skipInfo,
   type Presence,
   type Timer,
 } from "../game/hud";
+import type { Control } from "../game/host";
 import { endingText } from "../game/reveal";
 import { shareableEntries } from "../game/chat";
 import { withSharedEvidence } from "../game/caseBoard";
@@ -306,7 +308,7 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
         <Away gameId={gameId} view={view} ctx={ctx} notes={notes} />
       </div>
       <GameShell
-        status={<Hud view={view} timers={timers} offset={offset} hostPaused={channel.control.pausedAt !== null} />}
+        status={<Hud view={view} timers={timers} offset={offset} control={channel.control} onSkip={channel.sendSkip} />}
         board={<BankBoard view={view} pick={planning !== null && !view.me.move ? pick : null} />}
         dock={
           outcome ? undefined : (
@@ -362,7 +364,10 @@ function Away({ gameId, view, ctx, notes }: { gameId: string; view: PlayerView; 
   return <AwayRecap lines={away.lines} onDismiss={away.dismiss} />;
 }
 
-function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: readonly Timer[]; offset: number; hostPaused: boolean }) {
+function Hud({ view, timers, offset, control, onSkip }: { view: PlayerView; timers: readonly Timer[]; offset: number; control: Control; onSkip: (tap: boolean) => Promise<Reply> }) {
+  const hostPaused = control.pausedAt !== null;
+  const toast = useToast();
+  const skip = skipInfo(control, view.me.id);
   const phase = phaseInfo(view);
   const countdown = useCountdown(timers, phase.timerKey, offset);
   const emergency = view.pendingEmergency;
@@ -385,6 +390,20 @@ function Hud({ view, timers, offset, hostPaused }: { view: PlayerView; timers: r
               {phase.timerLabel} <b className="num">{countdown.text}</b>
               {countdown.paused && (hostPaused ? " (the host paused the game)" : " (paused for the meeting)")}
             </span>
+            {/* design §17.3: every person taps to skip the rest of this window. */}
+            {skip && (
+              <Button
+                variant="small"
+                seed="hud-skip"
+                className={`hud__skip${skip.mine ? " is-mine" : ""}`}
+                aria-pressed={skip.mine}
+                aria-label={skip.name}
+                disabled={skip.disabled}
+                onClick={() => void onSkip(!skip.mine).then((r) => r.ok || toast(sentence(r.reason), "bad"))}
+              >
+                <span className="num">{skip.label}</span>
+              </Button>
+            )}
           </p>
         )}
         {emergency && emergencyIn && (

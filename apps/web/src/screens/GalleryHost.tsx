@@ -28,7 +28,7 @@ function Section({ id, title, note, children }: { id: string; title: string; not
 
 export function HostSection() {
   const toast = useToast();
-  const [control, setControl] = useState<Control>({ pausedAt: null, standIns: ["p3"], idle: ["p2"] });
+  const [control, setControl] = useState<Control>({ pausedAt: null, standIns: ["p3"], idle: ["p2"], skip: null });
   const [mine, setMine] = useState(true);
   const seat = (id: number) => SEATS.find((s) => s.seat === id)!.playerId;
   return (

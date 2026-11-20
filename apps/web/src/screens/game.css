@@ -44,6 +44,7 @@
 }
 .hud__timer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 8px;
@@ -59,6 +60,22 @@
   width: 22px;
   height: 22px;
   color: var(--ink);
+}
+/* design §17.3: the Skip, in the clock's faded gold; red once you have tapped (owner, 20 Nov). */
+.btn.hud__skip {
+  --fr-fill: var(--gold-fade);
+}
+.btn.hud__skip.is-mine {
+  --fr-fill: var(--bad);
+  color: var(--cream);
+}
+@media (hover: hover) {
+  .btn.hud__skip:hover:not(:disabled, [aria-disabled="true"]) {
+    --fr-fill: var(--gold);
+  }
+  .btn.hud__skip.is-mine:hover:not(:disabled, [aria-disabled="true"]) {
+    --fr-fill: var(--bad);
+  }
 }
 .hud__clock svg {
   width: 100%;
