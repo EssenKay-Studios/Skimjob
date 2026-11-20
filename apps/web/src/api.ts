@@ -12,7 +12,6 @@ export interface LobbySettings {
   readonly roleList: RoleListSetting;
   readonly eventsEnabled: boolean;
   readonly dmNotices: boolean;
-  readonly talkingBots: boolean;
 }
 
 export interface Seat {
