@@ -1,5 +1,5 @@
 import { expect as baseExpect, test, type Browser, type Page } from "@playwright/test";
-import { chatTab, closeChat, openChat, openPanel, startGame, settle } from "./setupGame";
+import { botsPlanned, chatTab, closeChat, openChat, openPanel, startGame, settle } from "./setupGame";
 import { grabAll, pickRoom } from "./move";
 import "./noRoleIntro";
 
@@ -37,6 +37,8 @@ test("crew chat reaches everyone; a DM reaches only its two players @chat", asyn
   for (const p of [page, guest1, guest2]) {
     await p.goto(`/game/${game.id}`);
     await expect(p.locator(".hud__kicker")).toContainText(/Round 1 of/);
+    // The bot says its plan in crew chat a few seconds in (design §19.3): each reads it first, so only this spec's messages are new.
+    await botsPlanned(p, 1);
   }
 
   // A move gives the host a shareable case-file entry (role cards can't be shared).
@@ -239,7 +241,9 @@ test("a dropped connection says so and catches up on reconnect @chat", async ({ 
     } as typeof WebSocket;
   });
   const guest = await player(browser, page);
-  const game = await startGame(page.request, { bots: 1, guests: [guest.request], sessionLength: "1w" });
+  const third = await player(browser, page);
+  // No bot: it would say its plan in crew chat (design §19.3), and this crew chat starts empty.
+  const game = await startGame(page.request, { bots: 0, guests: [guest.request, third.request], sessionLength: "1w" });
   await page.goto(`/game/${game.id}`);
   await guest.goto(`/game/${game.id}`);
   await openChat(page);

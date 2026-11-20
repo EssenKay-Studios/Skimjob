@@ -4,7 +4,7 @@ import { clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 import "./noRoleIntro";
 
-// QA (PR #226, the lost vote): seed meeting-242's round 1 ends in a raid whose police briefing shakes a bot down, so that
+// QA (PR #226, the lost vote): seed meeting-157's round 1 ends in a raid (re-picked when the bots started planning together, design §19.3) whose police briefing shakes a bot down, so that
 // bot is protected (design §9.2, §9.7). The sealed picker in the result window still lists them (a sealed vote may name
 // a protected player, §9.5); the live emergency vote that follows leaves them off, and the vote cast is the one shown.
 // Both widths. QA_SHOTS=… saves the pickers as qa226-<what>-<width>.png.
@@ -20,7 +20,7 @@ test("a briefing's protected bot: on the sealed picker, off the live one, and th
     await settle(page);
     await page.screenshot({ path: `${DIR}/qa226-${what}-${page.viewportSize()!.width}.png` });
   };
-  const game = await startGame(page.request, { bots: 3, sessionLength: "1h", voteVisibility: "hiddenThenRevealed", seed: "meeting-242" });
+  const game = await startGame(page.request, { bots: 3, sessionLength: "1h", voteVisibility: "hiddenThenRevealed", seed: "meeting-157" });
   const hold = async (what: "pause" | "resume") => expect((await page.request.post(`/api/games/${game.id}/${what}`)).ok(), what).toBe(true);
   const held = async (steps: () => Promise<void>) => {
     await hold("pause");

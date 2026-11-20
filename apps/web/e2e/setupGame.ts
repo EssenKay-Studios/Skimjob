@@ -2,6 +2,7 @@
 // the context's cookie is the host's session. The lobby screens (M2-5b) do the
 // same with clicks; the game screen tests only need a started game.
 import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { PHRASES, VOICES } from "@skimjob/content";
 import { clearMeeting } from "./meetingCards";
 
 /** Every game is seeded, so a spec replays one course of play; a spec that needs a particular course passes its own `seed`. */
@@ -156,6 +157,19 @@ export async function openChat(page: Page): Promise<void> {
 export async function closeChat(page: Page): Promise<void> {
   if (isWide(page)) await openPanel(page, "Crew");
   else await closePanel(page);
+}
+
+/** A bot's plan line (design §15.2): the catalog's plan lines, and a room with no coins as a going line, in every voice. */
+const PLAN_LINES = VOICES.flatMap((v) => [...PHRASES[v.id].plan, ...PHRASES[v.id].going]).map((l) => new RegExp(`^${l.replace(/[.*+?^$()|[\]\\!]/g, "\\$&").replace(/\{room\}|\{n\}/g, ".+")}$`));
+
+/**
+ * Waits, with the chat open on `page` (so they are read there), until each of the game's `bots` has said its plan for the
+ * round (design §15.2, §19.3: one after another, a few seconds apart), so a spec's own messages count alone after it.
+ */
+export async function botsPlanned(page: Page, bots: number): Promise<void> {
+  await openChat(page);
+  await expect.poll(async () => (await page.locator(".chat-msg__text").allTextContents()).filter((t) => PLAN_LINES.some((r) => r.test(t.trim()))).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(bots);
+  await closeChat(page);
 }
 
 /** What shows that the game is over: from 1024 px the final ranking, below it the "The result" tab (the ranking is in its sheet). */

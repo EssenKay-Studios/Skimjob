@@ -198,8 +198,8 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await expect(page.getByRole("group", { name: "The bank: pick a room" })).toHaveCount(0);
   await openPanel(page, "Crew");
   await expect(page.locator(".crew-seat.is-you .crook-avatar--ready")).toBeVisible(); // your own "locked in" mark (everyone's is public)
-  // Lock-ins are public (owner decision, 2 Nov): the bots have locked in, the idle guest hasn't; never a room or split.
-  await expect(page.locator(".crew-seat:not(.is-you) .crook-avatar--ready")).toHaveCount(3);
+  // Lock-ins are public (owner decision, 2 Nov), never a room or split. The bots lock in only after every person (design §17.3): the idle guest hasn't, so none has yet.
+  await expect(page.locator(".crew-seat:not(.is-you) .crook-avatar--ready")).toHaveCount(0);
   await expect(page.locator(".crew-seat:not(.is-you)").filter({ hasText: "Guest 1" })).toContainText("not here yet");
   await expect(page.locator(".crew-seat:not(.is-you)").filter({ hasText: /[a-z]B\b/ }).first()).toContainText("bot");
   await shot(page, "mid-round");

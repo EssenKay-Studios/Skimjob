@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { isWide, openPanel, startGame, settle } from "./setupGame";
+import { botsPlanned, isWide, openPanel, startGame, settle } from "./setupGame";
 import "./noRoleIntro";
 
 // The chat (M2-8b) at every launch viewport (decisions.md 2026-11-01 "Web-first
@@ -57,6 +57,8 @@ for (const viewport of VIEWPORTS) {
       const game = await startGame(page.request, { bots: 3, guests: [guest.request], sessionLength: "1w" });
       await page.goto(`/game/${game.id}`);
       await expect(page.locator(".hud__kicker")).toBeVisible();
+      // The bots say their plans in crew chat a few seconds apart (design §19.3); this spec's message comes after them.
+      await botsPlanned(page, 3);
 
       // From 1024 px the chat is a side tab; below that a tab in the bar opens it as a bottom sheet.
       const wide = isWide(page);
@@ -103,7 +105,7 @@ for (const viewport of VIEWPORTS) {
       const long = `${"Supercalifragilistic".repeat(8)} and a normal sentence that has to wrap onto a few lines in a narrow panel.`;
       await page.locator(".chat__input").fill(long);
       await page.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(page.locator(".chat-msg__text").first()).toContainText("Supercalifragilistic");
+      await expect(page.locator(".chat-msg__text").last()).toContainText("Supercalifragilistic");
       await page.getByRole("button", { name: "DM", exact: true }).click();
       await expect(page.getByRole("group", { name: "Message a player privately" })).toBeVisible();
       await noOverflow(page, viewport.width);
