@@ -341,6 +341,40 @@ describe("reading people's plans and split offers (design §19.3)", () => {
     expect(bots).toContain(bot);
   }, 30_000);
 
+  it("a person's plan after the bots' lines changes the split: at lock-in the bot tells and says its new plan, and an honest one locks in that", async () => {
+    const { id, humans, bots } = await startGame(reading, 0, 3);
+    await planAll(reading, id);
+    const before = await told(id);
+    const [bot, was] = [...before].sort((a, b) => b[1].coins - a[1].coins)[0]!;
+    expect(was.coins).toBeGreaterThan(0);
+    // The person takes all the room's bell can still take (up to the most a plan can name): at most 1 ring is left for the bots there.
+    const coins = Math.min(4, 5 - ((await load(id)).bells[was.room] ?? 0));
+    const raw: string[] = [];
+    const ws: WebSocket = await reading.injectWS(`/games/${id}/ws`, { headers: { cookie: `${SESSION_COOKIE}=${humans[0]!.who}` } }, { onInit: (s) => s.on("message", (d) => raw.push(String(d))) });
+    await vi.waitFor(() => expect(raw.some((t) => t.includes('"presence"'))).toBe(true), quick);
+    answer = () => note({ kind: "plan", room: was.room, coins: String(coins) });
+    clock.advance(2_000);
+    ws.send(JSON.stringify({ chat: { text: "that room is mine" }, id: "c1" }));
+    await vi.waitFor(() => expect(raw.some((t) => (JSON.parse(t) as { id?: string }).id === "c1")).toBe(true), quick);
+    await reading.live.botsIdle();
+    const lines = async () => (await messages(id)).filter((m) => m.from_player === bot && m.to_player === null && [...linesOf("plan"), ...linesOf("going")].some((r) => r.test(m.text ?? ""))).length;
+    const said = await lines();
+    ws.send(JSON.stringify({ cmd: move, id: "m" }));
+    await vi.waitFor(() => expect(raw.some((t) => (JSON.parse(t) as { id?: string }).id === "m")).toBe(true), quick);
+    await reading.live.botsIdle();
+    const now = (await told(id)).get(bot)!;
+    expect({ room: now.room, coins: now.coins }).not.toEqual({ room: was.room, coins: was.coins });
+    expect(now.said).toBe(true);
+    expect(await lines()).toBe(said + 1);
+    const whispers = (await planWhispers(id)).filter((w) => w.from_player === bot);
+    expect(whispers.at(-1)!.whisper).toMatchObject({ room: now.room, coins: now.coins });
+    const s = await load(id);
+    expect(lockedIn(s).sort()).toEqual([humans[0]!.player, ...bots].sort());
+    const p = (await db.query<{ p: string }>("select bot_personality as p from seats where game_id = $1 and player_id = $2", [id, bot]))[0]!.p;
+    if (p === "honest" || p === "cautious") expect({ room: s.moves[bot]!.room, coins: s.moves[bot]!.duffel + s.moves[bot]!.pocket }).toEqual({ room: now.room, coins: now.coins });
+    ws.close();
+  }, 30_000);
+
   it("with the LLM call failing, nothing a person says is filed (the bots still plan among themselves)", async () => {
     const { id, humans, bots } = await startGame(reading, 0, 3);
     answer = () => {
