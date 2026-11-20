@@ -177,6 +177,8 @@ describe("a person's split offer — design §19.3", () => {
     expect(offerFits(viewFor(s, "ana"), { from: "ben", room: "office", coins: 2 }, heard)).toEqual({ fits: true, each: 2 });
     expect(offerAnswer(viewFor(s, "ana"), { from: "ben", room: "office", coins: 2 }, heard)).toEqual({ kind: "deal", room: "office", n: 2 });
     for (const p of plans(s, exact(PERSONALITIES.honest), [split("ben", "office", 1)])) if (p.move.room === "office") expect(p.move.coins).toBe(1);
+    // Once it took the deal (it told the Office, 1), it keeps to it.
+    for (const p of plans(s, exact(PERSONALITIES.honest), [split("ben", "office", 1), plan("ana", "office", 1)])) expect(p.move).toEqual({ room: "office", coins: 1 });
   });
 
   it("one that doesn't fit is declined with what fits; a bot planning another room says nothing", () => {

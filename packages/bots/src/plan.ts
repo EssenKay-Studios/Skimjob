@@ -172,7 +172,7 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, share: (ro
 /**
  * The bot's plan for the round being planned (design §19.3): `move` is what it will lock in, `told`
  * what it tells the others. It plans its room and grab around everyone it expects there (`shareIn`)
- * and keeps to a split offer that fits its room. Its personality decides when it lies: by default
+ * and keeps to a split offer that fits its room (a deal it took keeps it there). Its personality decides when it lies: by default
  * about its coins (it names its true room but grabs more than it says); about its room only when
  * nobody else has a plan for either room, and then it claims a room with no coins. An Honest bot always tells its move. Null outside planning.
  */
@@ -183,12 +183,14 @@ export function planFor(view: PlayerView, p: Personality, random: Random, heard:
   const share = (r: RoomId) => shareIn(view, job, r, others);
   // design §3.2, §5.3: never more than the bank holds, and never a grab whose own rings raid the room when a smaller one doesn't.
   const alone = (r: RoomId) => Math.min(quietGrab(view, job, r, roomDef(job, r).coins), view.bank);
-  // A random slip (`noise`) can pick any open room; it still says where it went.
+  const offer = offerOf(view, heard);
+  // A deal it took (it told the offer's room and number) keeps its room; a random slip (`noise`) can pick any open room, and it still says where it went.
+  const mine = toldPlan(view, heard);
+  const kept = offer && mine?.room === offer.room && mine.coins === offer.coins ? offer.room : null;
   const slip = random() < p.noise;
-  const room = slip ? openRooms(view)[Math.floor(random() * openRooms(view).length)]! : chooseRoom(view, p, random, share);
+  const room = slip ? openRooms(view)[Math.floor(random() * openRooms(view).length)]! : (kept ?? chooseRoom(view, p, random, share));
   const max = roomDef(job, room).coins === 0 ? 0 : alone(room);
   let coins = roomDef(job, room).coins === 0 ? 0 : share(room) || max;
-  const offer = offerOf(view, heard);
   if (offer && offer.room === room && offer.coins <= max && offerFits(view, offer, heard).fits) coins = offer.coins;
   const move = { room, coins };
   const planned = new Set(others.filter((v) => v.told).map((v) => v.room));
