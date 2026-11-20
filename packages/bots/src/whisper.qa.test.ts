@@ -33,6 +33,7 @@ describe("whisperFor at the player-count boundaries (design §19.3)", () => {
         expect(said.some((w) => w.kind === "seen")).toBe(true);
         for (const w of said) {
           expect(w.round).toBe(3);
+          if (w.kind === "plan" || w.kind === "split") throw new Error("a whisper about players named no player");
           expect(ids.filter((id) => id !== me && id !== to)).toContain(w.player);
           if (w.kind === "seen") expect(view.rooms).toContain(w.room);
           expect(whisperText(view, w)).not.toMatch(/undefined|null/);

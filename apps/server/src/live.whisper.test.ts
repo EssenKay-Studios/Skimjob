@@ -55,7 +55,7 @@ const whispersOf = (gameId: string) =>
 async function toWhispers(server: FastifyInstance, gameId: string, after = 0): Promise<number> {
   for (let round = after + 1; round <= 10; round++) {
     await toRound(server, gameId, round);
-    if ((await whispersOf(gameId)).some((r) => r.whisper.round === round)) return round;
+    if ((await whispersOf(gameId)).some((r) => r.whisper.round === round && r.whisper.kind !== "plan")) return round;
   }
   throw new Error("no bot ever whispered");
 }
@@ -87,7 +87,8 @@ describe("bot-to-bot whispers (design §15.2, §19.3)", () => {
   it("a bot whispers at most once a round, to another bot, with no LLM configured", async () => {
     const { id, bots } = await startGame(app);
     const round = await toWhispers(app, id);
-    const sent = await whispersOf(id);
+    // Plans go to every bot (live.plan.test.ts); a sighting or a warning to one.
+    const sent = (await whispersOf(id)).filter((r) => r.whisper.kind !== "plan");
     for (const r of sent) {
       expect(bots).toContain(r.from_player);
       expect(bots).toContain(r.to_player);
@@ -99,7 +100,7 @@ describe("bot-to-bot whispers (design §15.2, §19.3)", () => {
     expect(new Set(perRound).size).toBe(perRound.length);
     // A settle (a restart, say) doesn't whisper again in the same round.
     await app.live.settle(id);
-    expect((await whispersOf(id)).filter((r) => r.whisper.round === round)).toHaveLength(sent.filter((r) => r.whisper.round === round).length);
+    expect((await whispersOf(id)).filter((r) => r.whisper.round === round && r.whisper.kind !== "plan")).toHaveLength(sent.filter((r) => r.whisper.round === round).length);
   });
 
   it("leak test: the host gets only DM notices, never a whisper's text or structure", async () => {

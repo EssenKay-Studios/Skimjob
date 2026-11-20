@@ -204,7 +204,8 @@ test("QA: hostile text arrives inert and wraps at 360 and 1280 px @chat", async 
   test.setTimeout(120_000);
   const narrow = await player(browser, page, 360);
   const wide = await player(browser, page, 1280);
-  const game = await startGame(page.request, { bots: 1, guests: [narrow.request, wide.request], sessionLength: "1w" });
+  // No bot: it would say its plan in crew chat (design §19.3) among the bodies counted here.
+  const game = await startGame(page.request, { bots: 0, guests: [narrow.request, wide.request], sessionLength: "1w" });
   for (const p of [page, narrow, wide]) {
     await p.addInitScript(() => ((window as unknown as { __pwned: number }).__pwned = 0));
     await loaded(p, game.id);
@@ -297,7 +298,8 @@ test("QA: limits: exactly 500 sends, 501 can't even by Enter; a second tab of th
 test("QA: unread badges per thread: a DM's badge and the crew's are separate, and opening one clears only it @chat", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const [g1, g2] = [await player(browser, page), await player(browser, page)];
-  const game = await startGame(page.request, { bots: 1, guests: [g1.request, g2.request], sessionLength: "1w" });
+  // No bot: its plan line in crew chat (design §19.3) would count among the unread.
+  const game = await startGame(page.request, { bots: 0, guests: [g1.request, g2.request], sessionLength: "1w" });
   for (const p of [page, g1, g2]) await loaded(p, game.id);
   for (const p of [g1, g2]) await openChat(p);
 
@@ -335,7 +337,8 @@ test("QA: two tabs of one player share read marks: a DM read in tab A stays read
   test.skip(!test.info().project.name.startsWith("mobile"), "the sheet decides what's on screen; the docked panel reads the crew at once");
   test.setTimeout(90_000);
   const [g1, g2] = [await player(browser, page), await player(browser, page)];
-  const game = await startGame(page.request, { bots: 1, guests: [g1.request, g2.request], sessionLength: "1w" });
+  // No bot: its plan line in crew chat (design §19.3) would count among the unread.
+  const game = await startGame(page.request, { bots: 0, guests: [g1.request, g2.request], sessionLength: "1w" });
   const tabB = await page.context().newPage();
   for (const p of [page, tabB, g1, g2]) await loaded(p, game.id);
   for (const g of [g1, g2]) await openChat(g);

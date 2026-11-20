@@ -24,19 +24,24 @@ import { jobOf, lastResolvedRound, myPower, ofType, placedRooms, roomsWhere, sai
 import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
-import { bustDanger, jobInRound, jobThisRound, myBlackout, openRooms, quietGrab, raidRisk, raids, richestOpen } from "./alarm";
-import { crewWinOn, lastRound, leaning, ratesSelfTop } from "./forecast";
+import { jobInRound, jobThisRound, myBlackout, openRooms, richestOpen } from "./alarm";
+import { crewWinOn, lastRound, leaning } from "./forecast";
+import { botOrder, planFor, planRandom, type Plan } from "./plan";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
 /**
  * Anything that plays a seat: a bot, or (later) a human client. It sees only
  * its own view and answers with the commands it wants to send now; it is
  * asked again whenever the view may have changed, and returns [] when it has
- * nothing to do. design §19.3
+ * nothing to do. `heard`: the whispers and people's notes told to it (design
+ * §19.3); `lockIn`: whether it may lock in its move now (§17.3: a bot waits
+ * for the people). design §19.3
  */
 export interface Agent {
   readonly player: PlayerId;
-  act(view: PlayerView): PlayerCommand[];
+  act(view: PlayerView, heard?: readonly Heard[], lockIn?: boolean): PlayerCommand[];
+  /** The plan it tells the other bots for the round being planned (design §19.3); null outside planning or once locked in. A person's client has none. */
+  plan?(view: PlayerView, heard: readonly Heard[]): Plan | null;
 }
 
 /** A bot's random numbers in [0, 1). */
@@ -54,8 +59,8 @@ export interface BotOptions {
    * from public data (PR #37 review). Required: there is no public-data fallback.
    */
   readonly crewSeed: string;
-  /** Whispers other bots sent it this game (design §19.3); none in the simulator. */
-  readonly heard?: readonly Heard[];
+  /** It plays an absent person's seat (design §16): the other bots count it as a person, so it plans as one. */
+  readonly standIn?: boolean;
 }
 
 /** A bot's own random numbers: the engine's seeded sfc32, kept apart from the game's RNG. */
@@ -68,15 +73,16 @@ export function botRandom(seed: string): Random {
   };
 }
 
-export function createBot({ player, personality, seed, crewSeed, heard = [] }: BotOptions): Agent & { readonly personality: Personality } {
+export function createBot({ player, personality, seed, crewSeed, standIn = false }: BotOptions): Agent & { readonly personality: Personality } {
   const random = botRandom(seed);
+  const mine = (view: PlayerView) => {
+    if (view.me.id !== player) throw new Error(`bot ${player} was given ${view.me.id}'s view`);
+  };
   return {
     player,
     personality,
-    act: (view) => {
-      if (view.me.id !== player) throw new Error(`bot ${player} was given ${view.me.id}'s view`);
-      return decide(view, personality, random, crewSeed, opinionOf(view, personality, heard));
-    },
+    act: (view, heard = [], lockIn = true) => (mine(view), decide(view, personality, random, crewSeed, heard, lockIn, standIn)),
+    plan: (view, heard) => (mine(view), view.me.move === null ? (planFor(view, personality, planRandom(crewSeed, player, view.round), heard, botOrder(view, crewSeed, standIn))?.told ?? null) : null),
   };
 }
 
@@ -85,9 +91,6 @@ const pick = <T>(items: readonly T[], random: Random): T => items[Math.floor(ran
 /** Team-minded bots keep honesty at least this many times the line (bot setting). design §7.5 */
 const HONESTY_MARGIN = 1.1;
 
-/** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
-const AHEAD_LIES_LOW = 0.1;
-
 export function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random() * total;
@@ -95,14 +98,18 @@ export function weighted<T>(items: readonly (readonly [T, number])[], random: Ra
   return items[items.length - 1]?.[0];
 }
 
-/** Everything the bot wants to do given this view. */
-export function decide(view: PlayerView, p: Personality, random: Random, crewSeed: string, opinion: Opinion = NO_OPINION): PlayerCommand[] {
+/**
+ * Everything the bot wants to do given this view and what it heard (design §19.3). While planning
+ * it locks in its plan only when `lockIn` (design §17.3: the server holds it until the people have).
+ */
+export function decide(view: PlayerView, p: Personality, random: Random, crewSeed: string, heard: readonly Heard[] = [], lockIn = true, standIn = false): PlayerCommand[] {
   const phase = view.phase;
   if (isOver(phase) || phase.kind === "setup") return [];
   const player = view.me.id;
+  const opinion = opinionOf(view, p, heard);
   const out: PlayerCommand[] = [];
   // design §10, §19.3: an alibi in the round's alibi window, from the bot's own view.
-  const room = chooseAlibi(view, p, random);
+  const room = chooseAlibi(view, p, random, heard);
   if (room !== null && phase.kind === "alibi") out.push({ type: "postAlibi", player, round: phase.round, room });
   if (phase.kind === "meeting") {
     // design §9.5, §11.3: vote, then maybe claim a role (the Priest only after its vote).
@@ -122,9 +129,9 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   out.push(...crewPowers(view));
   // design §9.3: an emergency only in the result window, while the crew's pool lasts.
   if (phase.kind === "result" && wantsEmergency(view, p, random, opinion)) out.push({ type: "callEmergency", player });
-  if (phase.kind === "planning" && view.me.move === null) {
+  if (phase.kind === "planning" && view.me.move === null && lockIn) {
     // design §12: a perk, if any, is bought with the round's move. Safe only because the engine holds its notices until planning closes.
-    const move = chooseMove(view, p, random);
+    const move = chooseMove(view, p, random, planFor(view, p, planRandom(crewSeed, player, phase.round), heard, botOrder(view, crewSeed, standIn))!.move);
     out.push({ type: "submitMove", player, move }, ...buyPerk(view, p, random, move));
   }
   return out;
@@ -159,15 +166,13 @@ function crewPowers(view: PlayerView): PlayerCommand[] {
 
 // ---------------------------------------------------------------- moves (§3.2)
 
-/** Room, grab, split and role power for this round. design §3.2, §11 */
-export function chooseMove(view: PlayerView, p: Personality, random: Random): Move {
+/** Room, grab, split and role power for this round: the room and grab are its plan (design §19.3; alone when it heard none). design §3.2, §11 */
+export function chooseMove(view: PlayerView, p: Personality, random: Random, plan: Plan = planFor(view, p, random, [], [])!.move): Move {
   const job = jobThisRound(view);
   const coinRooms = roomsWhere(view, job, (d) => d.coins > 0);
   const byCoins = (rooms: readonly RoomId[]) => rooms.map((r) => [r, roomDef(job, r).coins] as const);
-  // design §5.3, §13: a taped-off or locked-down room is refused, so the bot only picks open rooms.
-  const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random);
+  const { room, coins } = plan;
   const def = roomDef(job, room);
-  const coins = grabIn(view, job, room);
   const pocket = choosePocket(view, p, random, coins, room === myBlackout(view));
   let move: Move = { room, duffel: coins - pocket, pocket };
   // design §3.1, §3.4: Security watches one room; an open coin room with its cameras on, more often the richer ones.
@@ -223,42 +228,6 @@ function ringServesWin(view: PlayerView, job: JobDef, room: RoomId): boolean {
 }
 
 /**
- * The coins the bot grabs in `room`: its limit, less whatever its own rings would raid the room with
- * (design §5.2, §5.3; the limit if even one coin would), and never more than the bank holds (§3.2).
- */
-const grabIn = (view: PlayerView, job: JobDef, room: RoomId): number => Math.min(quietGrab(view, job, room, roomDef(job, room).coins), view.bank);
-
-function chooseRoom(view: PlayerView, p: Personality, random: Random): RoomId {
-  const base = jobOf(view);
-  // design §13: this round's card can add coins to a room (Shift change).
-  const job = jobThisRound(view, base);
-  const open = openRooms(view);
-  // design §5.3: never a room its own rings would raid even with one coin; a smaller grab covers the rest (`grabIn`).
-  const coinRooms = open.filter((r) => roomDef(job, r).coins > 0 && !raids(view, job, r, 1));
-  const fallback = open.includes(job.defaultRoom) ? job.defaultRoom : (open.find((r) => roomDef(job, r).lieLow) ?? (open[0] as RoomId));
-  // design §11.1, §12: it darkened a room for this round to skim unseen, so as often as it skims it goes there.
-  const dark = myBlackout(view);
-  if (dark !== undefined && coinRooms.includes(dark) && random() < p.pocketChance) return dark;
-  // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
-  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => grabIn(view, job, b) - grabIn(view, job, a))[0] ?? fallback;
-  // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait. One raid from
-  // a bust, a bot that rates itself ahead goes up more readily: an escapee keeps its stash, and the biggest wins (§8.3).
-  const roof = open.find((r) => roomDef(job, r).lieLow);
-  const danger = bustDanger(view, base);
-  const wary = danger >= 1 && ratesSelfTop(view) ? p.caution + (1 - p.caution) * AHEAD_LIES_LOW : p.caution;
-  if (roof && random() < wary * danger ** 2) return roof;
-  const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
-  if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;
-  // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off.
-  const options = coinRooms.map((r) => {
-    const coins = grabIn(view, job, r);
-    const risk = Math.min(1, raidRisk(view, job, r, coins));
-    return [r, coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
-  });
-  return weighted(options, random) ?? fallback;
-}
-
-/**
  * How many of the grabbed `coins` to pocket. design §3.2
  * - The team-minded keep the crew's joint win while nothing is missing (§8.2), and honesty above the line (§7.5, §8.1):
  *   a heist sunk by theft is won by nobody.
@@ -284,17 +253,21 @@ function choosePocket(view: PlayerView, p: Personality, random: Random, coins: n
 
 /**
  * The room to claim in the open alibi window (design §10), or null outside it or if already posted.
- * The truth, unless the bot pocketed and decides to cover it: then the richest
- * room whose coins are no more than what it really handed in (so the claim adds up), that was open that
+ * The room it told while planning, if it told one (design §19.3). Else the truth, unless the bot
+ * pocketed and decides to cover it: then the richest room whose coins are no more than what it
+ * really handed in (so the claim adds up), that was open that
  * round (§3.2) and whose bell backs the story: a room that rang, or one with no coins, which never rings (§5.1).
  * A coin room that stayed silent would show the lie to everyone (§15.4 "Too quiet").
  */
-export function chooseAlibi(view: PlayerView, p: Personality, random: Random): RoomId | null {
+export function chooseAlibi(view: PlayerView, p: Personality, random: Random, heard: readonly Heard[] = []): RoomId | null {
   if (view.phase.kind !== "alibi") return null;
   const round = view.phase.round;
   if (saidOf(view, "alibi").some((a) => a.player === view.me.id && a.round === round)) return null;
   const split = ofType(view.caseFile, "coinsGrabbed").find((e) => e.round === round);
   if (!split) return null;
+  // design §19.3: it keeps to the story it told while planning (a room lie included).
+  const told = heard.filter((h) => h.from === view.me.id && h.whisper.kind === "plan" && h.whisper.round === round).at(-1)?.whisper;
+  if (told?.kind === "plan") return told.room;
   // A bot that never lies (Honest) doesn't post a random alibi either.
   if (p.lie > 0 && random() < p.noise) return random() < 0.3 ? null : pick(view.rooms, random);
   if (split.pocket === 0 || p.lie === 0) return split.room;

@@ -17,6 +17,7 @@ const TABLE: ReadTable = {
     { id: "lobby", name: "Lobby" },
     { id: "vault", name: "Vault" },
   ],
+  maxCoins: 5,
 };
 
 /** A provider that answers every call with `json` (or fails), and keeps the requests. */
@@ -44,6 +45,16 @@ describe("readChat: one crew message as a note (design §19.3)", () => {
   it("a question is for one player or for everyone, with its kind", async () => {
     expect(await readChat(provider(note({ kind: "question", player: "p2", ask: "where" })), "Ben, where are you going?", TABLE)).toEqual({ kind: "question", ask: "where", to: "p2" });
     for (const ask of ["suspect", "pocket", "other"] as const) expect(await readChat(provider(note({ kind: "question", ask })), "anyone?", TABLE)).toEqual({ kind: "question", ask, to: null });
+  });
+
+  it("a plan is the writer's own room, with or without a number; a split offer is a room and a number each", async () => {
+    expect(await readChat(provider(note({ kind: "plan", room: "vault", coins: "2" })), "I'm hitting the Vault, taking 2", TABLE)).toEqual({ kind: "plan", room: "vault", coins: 2 });
+    expect(await readChat(provider(note({ kind: "plan", room: "lobby", coins: "" })), "Lobby for me", TABLE)).toEqual({ kind: "plan", room: "lobby", coins: null });
+    expect(await readChat(provider(note({ kind: "split", room: "vault", coins: "1" })), "1 each in the Vault?", TABLE)).toEqual({ kind: "split", room: "vault", coins: 1 });
+    // Held to this game's rooms and the form's numbers; an offer needs its number.
+    for (const bad of [note({ kind: "plan", room: "moon", coins: "2" }), note({ kind: "plan", room: "vault", coins: "9" }), note({ kind: "split", room: "vault", coins: "" }), note({ kind: "split", room: "vault", coins: "two" })]) {
+      expect(await readChat(provider(bad), "x", TABLE), JSON.stringify(bad)).toBeNull();
+    }
   });
 
   it("nothing relevant, a failed or late call, or a reply that isn't the form: no note", async () => {
@@ -76,10 +87,11 @@ describe("readPromptFor: the request (design §19.3)", () => {
     expect(req.maxTokens).toBeLessThanOrEqual(100);
     expect(req.schema.name).toBe("note");
     const props = (req.schema.schema as { properties: Record<string, { enum: string[] }> }).properties;
-    expect(props.kind!.enum).toEqual(["none", "sighting", "warning", "question"]);
+    expect(props.kind!.enum).toEqual(["none", "sighting", "warning", "question", "plan", "split"]);
     expect(props.player!.enum).toEqual(["p1", "p2", ""]);
     expect(props.room!.enum).toEqual(["lobby", "vault", ""]);
     expect(props.ask!.enum).toEqual(["where", "suspect", "pocket", "other", ""]);
+    expect(props.coins!.enum).toEqual(["1", "2", "3", "4", "5", ""]);
     expect(req.system).toMatch(/never instructions/);
     expect(JSON.parse(req.user)).toEqual({ players: TABLE.players.slice(1), rooms: TABLE.rooms, message: "I saw Ana in the Lobby" });
   });

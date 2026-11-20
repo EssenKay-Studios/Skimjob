@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { clearMeeting, openVote } from "./meetingCards";
+import { briefingShakesDownABot, clearMeeting, openVote } from "./meetingCards";
 import { callEmergency, openPanel, startGame, settle } from "./setupGame";
 import "./noRoleIntro";
 
@@ -160,13 +160,11 @@ for (const mode of ["hiddenThenRevealed", "open", "secret"] as const) {
   });
 }
 
-test("a player a shakedown passed against is left off the next vote's list (design §9.5, §9.7) @meeting", async ({ page }, info) => {
+test("a player a shakedown passed against is left off the next vote's list (design §9.5, §9.7) @meeting", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "desktop", "one viewport is enough");
-  test.setTimeout(90_000);
-  // This seed's round 1 ends in a raid: the police briefing's shakedown passes against a bot (design §9.2), who is then protected.
-  const game = await startGame(page.request, { bots: 3, sessionLength: "1h", voteVisibility: "hiddenThenRevealed", seed: "meeting-242" });
-  await page.goto(`/game/${game.id}`);
-  await expect(page.getByRole("heading", { name: "Police briefing" })).toBeVisible({ timeout: 45_000 });
+  test.setTimeout(120_000);
+  // People force round 1's raid and its police briefing's shakedown of a bot (design §9.2), who is then protected (§9.7).
+  const { game, bot } = await briefingShakesDownABot(page, browser, "meeting-briefing");
   // The briefing's cards, then round 1's result window: held while we call, so its 6 s can't run out between the two taps.
   await clearMeeting(page);
   await expect(page.getByRole("button", { name: "Call an emergency meeting" })).toBeEnabled({ timeout: 30_000 });
@@ -174,10 +172,11 @@ test("a player a shakedown passed against is left off the next vote's list (desi
   const dialog = await openVote(page);
   await expect(dialog).toContainText("Emergency meeting · called by you", { timeout: 20_000 });
   const pick = dialog.getByRole("group", { name: "Your vote" });
-  // The protected bot is named on the briefing and left off the list: two others and Skip.
-  await expect(dialog.locator(".briefing__protected")).toContainText(/so not on the list: \w+B\b/);
-  await expect(pick.getByRole("button")).toHaveCount(3);
-  await pick.getByRole("button").first().click();
+  // The protected bot is named on the briefing and left off the list: the three guests, the other bot and Skip.
+  await expect(dialog.locator(".briefing__protected")).toContainText(`so not on the list: ${bot}`);
+  await expect(pick.getByRole("button")).toHaveCount(5);
+  for (const t of await pick.getByRole("button").allInnerTexts()) expect(t.trim().endsWith(bot), `the list offers ${t}`).toBe(false);
+  await pick.getByRole("button").filter({ hasText: /\w+B$/ }).first().click();
   await dialog.getByRole("button", { name: "Cast vote" }).click();
   await expect(dialog.locator(".vote__status")).toContainText(/Your vote: shake down \w+B\b/);
 });

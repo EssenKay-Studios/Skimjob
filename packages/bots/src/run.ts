@@ -18,6 +18,8 @@ import {
 } from "@skimjob/engine";
 import { createBot, type Agent } from "./bot";
 import type { Personality } from "./personalities";
+import { planOrder, settlePlans, toldHeard } from "./plan";
+import type { Heard } from "./whisper";
 
 export interface Rejection {
   readonly player: PlayerId;
@@ -49,11 +51,18 @@ export function createBots(
   personalityFor: (seat: PlayerSeat, index: number) => Personality,
   seed: string,
 ): Agent[] {
-  return seats.map((seat, i) => createBot({ player: seat.id, personality: personalityFor(seat, i), seed: `${seed}/${seat.id}`, crewSeed: `${seed}/crew` }));
+  return seats.map((seat, i) => createBot({ player: seat.id, personality: personalityFor(seat, i), seed: `${seed}/${seat.id}`, crewSeed: crewSeedOf(seed) }));
 }
 
+/** The crew's hidden seed in an all-bot game: from the game's secret seed. */
+const crewSeedOf = (seed: string) => `${seed}/crew`;
+
 /**
- * Run a game to the end. Each step, every agent (in seat order) sees its view
+ * Run a game to the end. A round's planning starts with the plan step (design
+ * §19.3): the agents that plan settle their rooms and even shares in the
+ * round's order (`settlePlans`) and tell each other (whispers, kept in memory
+ * here); with no people to wait for they lock in at once. Each
+ * step, every agent (in seat order) sees its view and what was told to it,
  * and sends its commands; then one deadline passes: an open meeting closes, a
  * pending shakedown's window ends, a called emergency opens, the round resolves,
  * the meeting it called opens (the server picks a slot if
@@ -67,6 +76,8 @@ export function runBotGame(config: GameConfig, agents: readonly Agent[], options
     if (!state.playerOrder.includes(agent.player)) throw new Error(`agent for unknown seat ${agent.player}`);
   }
   const rejections: Rejection[] = [];
+  const heard = new Map<PlayerId, Heard[]>(agents.map((a) => [a.player, []]));
+  let planned = 0;
   const system = (command: Command): void => {
     const r = handleCommand(state, command);
     if (!r.ok) throw new Error(`scheduler command refused: ${JSON.stringify(command)}: ${r.reason}`);
@@ -76,8 +87,17 @@ export function runBotGame(config: GameConfig, agents: readonly Agent[], options
   for (let steps = 0; ; steps++) {
     if (isOver(state.phase)) return { state, rejections, steps };
     if (steps >= maxSteps) throw new Error(`game not over after ${maxSteps} steps`);
+    if (state.phase.kind === "planning" && planned < state.phase.round) {
+      const round = (planned = state.phase.round);
+      const order = planOrder(crewSeedOf(config.seed), round, agents.filter((a) => a.plan).map((a) => a.player));
+      const plan = (id: PlayerId) => agents.find((a) => a.player === id)!.plan!;
+      // Older rounds' plans are done with (the last one's alibi is in).
+      for (const [id, h] of heard) heard.set(id, h.filter((x) => x.whisper.kind !== "plan" || x.whisper.round >= round));
+      const told = settlePlans(order, (id, so) => plan(id)(viewFor(state, id), [...heard.get(id)!, ...toldHeard(round, so)]));
+      for (const a of agents) heard.get(a.player)!.push(...toldHeard(round, told));
+    }
     for (const agent of agents) {
-      for (const command of agent.act(viewFor(state, agent.player))) {
+      for (const command of agent.act(viewFor(state, agent.player), heard.get(agent.player)!)) {
         if (isOver(state.phase)) break;
         const r = handleCommand(state, command);
         if (r.ok) state = r.state;

@@ -15,6 +15,7 @@ import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 import { BANK_JOB } from "@skimjob/content";
+import { TIMINGS } from "./timing";
 
 // Socket messages arrive within a tick or two: poll fast.
 const quick = { interval: 1, timeout: 5000 };
@@ -351,10 +352,11 @@ describe("pushing views", () => {
     b.ws.close();
   }, 15_000); // heavy: slow under a full parallel run (QA, PR #31)
 
-  it("a person's public lock-in makes no bot act (bots don't use lock-in marks; owner decision 2 Nov)", async () => {
+  it("a person's public lock-in makes no bot act while another person has yet to lock in (bots don't use lock-in marks: an owner decision)", async () => {
     // Random bots call an emergency on 5% of the views they act on, so acting on every lock-in would show.
+    // design §17.3: the last person's lock-in is the one that locks the bots in.
     for (let g = 0; g < 5; g++) {
-      const { id, humans } = await startGame(1, 3, {}, true, "random");
+      const { id, humans } = await startGame(2, 3, {}, true, "random");
       const a = await Client.open(id, humans[0]!);
       const before = await load(id);
       const seen = await db.query<{ bot_seen: string }>("select bot_seen from seats where game_id = $1 and bot_seen is not null order by seat_no", [id]);
@@ -380,20 +382,24 @@ describe("pushing views", () => {
     });
     const bots = config.players.filter((p) => p.isBot).map((p) => p.id);
     expect(Object.keys((await other.load(game.id))!.moves)).toEqual([]);
-    const booted = buildServer({ db, clock: fakeClock(Date.UTC(2026, 10, 1)), store: other });
+    const bootClock = fakeClock(Date.UTC(2026, 10, 1));
+    const booted = buildServer({ db, clock: bootClock, store: other });
     await booted.ready();
+    // design §17.3, §19.3: the boot planned the bots' turns and their hard stop; at it, every bot has planned and locked in.
+    bootClock.advance(TIMINGS["1h"].roundMs - TIMINGS["1h"].botsLockInMarginMs);
+    await booted.scheduler.tick();
     const state = (await other.load(game.id))!;
     for (const p of bots) expect(state.moves[p]).toBeDefined();
+    expect(state.phase).toMatchObject({ kind: "planning", round: 1 });
     await booted.close();
   });
 
-  it("bot seats act after the start, before anyone connects (design §17.3)", async () => {
+  it("bot seats wait for the person: none locks in at the start, before anyone connects (design §17.3)", async () => {
     const { id, humans } = await startGame(1, 3);
     const state = await load(id);
     const bots = state.playerOrder.filter((p) => p !== humans[0]!.player);
     expect(bots).toHaveLength(3);
-    for (const p of bots) expect(state.moves[p]).toBeDefined();
-    expect(state.moves[humans[0]!.player]).toBeUndefined();
+    expect(state.moves).toEqual({});
     expect(app.live.botRefusals).toEqual([]);
   });
 
@@ -407,7 +413,8 @@ describe("pushing views", () => {
     expect(after.phase).toEqual({ kind: "alibi", round: 1 });
     while (after.phase.kind !== "planning") for (const cmd of nextDeadline(after)) after = await app.live.system(id, cmd as Parameters<typeof app.live.system>[1]);
     expect(after.phase).toMatchObject({ kind: "planning", round: 2 });
-    for (const p of after.playerOrder.filter((x) => x !== humans[0]!.player)) expect(after.moves[p]).toBeDefined();
+    // design §17.3: the bots wait for the person.
+    expect(after.moves).toEqual({});
     await c.barrier();
     expect(c.lastView()).toEqual(viewFor(await load(id), humans[0]!.player));
     c.ws.close();

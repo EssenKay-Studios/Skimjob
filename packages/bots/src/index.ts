@@ -8,4 +8,5 @@ export * from "./claims";
 export * from "./perks";
 export * from "./identity";
 export * from "./whisper";
+export * from "./plan";
 export * from "./talk";

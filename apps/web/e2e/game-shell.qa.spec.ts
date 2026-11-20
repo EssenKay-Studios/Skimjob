@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { grabAll, pickRoom } from "./move";
-import { callEmergency, chatTab, expectRankingReadable, openPanel, showResult, startGame, type PanelName, settle, DEFAULT_SEED } from "./setupGame";
+import { botsPlanned, callEmergency, chatTab, expectRankingReadable, openPanel, showResult, startGame, type PanelName, settle, DEFAULT_SEED } from "./setupGame";
 import "./noRoleIntro";
 
 const SHOTS = process.env.SHOTS_DIR;
@@ -63,7 +63,11 @@ test("chat: a message sent from the phone sheet and one from the laptop panel re
   const phone = await newPage(browser, 390, 844);
   const laptop = await newPage(browser, 1280, 800);
   const game = await startGame(phone.page.request, { bots: 1, guests: [laptop.page.request], sessionLength: "1w" });
-  for (const p of [phone.page, laptop.page]) await p.goto(`/game/${game.id}`);
+  // The bot says its plan in crew chat a few seconds in (design §19.3): both read it first, so only this spec's messages are new.
+  for (const p of [phone.page, laptop.page]) {
+    await p.goto(`/game/${game.id}`);
+    await botsPlanned(p, 1);
+  }
   await openPanel(phone.page, "Chat");
   await expect(phone.page.getByRole("dialog", { name: "Chat" })).toBeVisible();
   await composer(phone.page).fill("from the sheet");

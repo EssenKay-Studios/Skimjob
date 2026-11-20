@@ -282,8 +282,10 @@ describe("evidence cards (design §12.1)", () => {
     expect(await a!.chat({ evidence: theirs.event })).toMatchObject({ rejected: true });
     // A seq names an entry of the sender's own case file: never someone else's.
     expect(await a!.chat({ evidence: mine.seq })).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(b!.chats()).toHaveLength(1), quick);
-    expect(b!.chats()[0]).toMatchObject({ card: { payload: { player: humans[0]!.player } } });
+    // The bot also says its plan once both people have locked in (design §19.3).
+    const cards = () => b!.chats().filter((m) => m.verified);
+    await vi.waitFor(() => expect(cards()).toHaveLength(1), quick);
+    expect(cards()[0]).toMatchObject({ card: { payload: { player: humans[0]!.player } } });
     closeAll(a!, b!);
   });
 

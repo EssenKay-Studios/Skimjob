@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { grabAll, pickRoom } from "./move";
+import { openPanel, skipRoleIntro, startGame } from "./setupGame";
 
 /**
  * A meeting can fall due in a game that is not about meetings (a third of the bank gone, a raid): its vote window, then
@@ -46,4 +48,46 @@ export async function openVote(page: Page, timeout = 20_000): Promise<Locator> {
   await scope.getByRole("button", { name: "Vote now" }).first().click({ timeout });
   await expect(dialog).toBeVisible({ timeout });
   return dialog;
+}
+
+/**
+ * People force a round-1 police briefing that shakes a bot down (design §9.2, §9.5, §9.7), whatever the bots do: the host
+ * and two guests each grab the Vault's 3 coins (at least 8 rings on an empty 5-bulb bell, a Locksmith's one fewer
+ * counted, is a raid) and a third guest lies low; then the four people's ballots name the same bot, more than the two
+ * bots' ballots can carry (a Smooth Talker's counts twice). The game is paused while the people vote, so the window
+ * can't close under them. Returns the game, the guests' pages and the shaken-down bot's name.
+ */
+export async function briefingShakesDownABot(page: Page, browser: Browser, seed: string) {
+  const guests: Page[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ctx = await browser.newContext({ viewport: page.viewportSize()! });
+    await skipRoleIntro(ctx);
+    guests.push(await ctx.newPage());
+  }
+  const game = await startGame(page.request, { bots: 2, guests: guests.map((g) => g.request), sessionLength: "1h", voteVisibility: "hiddenThenRevealed", seed });
+  const people = [page, ...guests];
+  for (const [i, p] of people.entries()) {
+    await p.goto(`/game/${game.id}`);
+    await openPanel(p, "This round");
+    await pickRoom(p, i < 3 ? "Vault" : "Rooftop");
+    await grabAll(p);
+    await p.locator(".move__lock").click();
+  }
+  await expect(page.getByRole("heading", { name: "Police briefing" })).toBeVisible({ timeout: 45_000 });
+  const hold = async (what: "pause" | "resume") => expect((await page.request.post(`/api/games/${game.id}/${what}`)).ok(), what).toBe(true);
+  await hold("pause");
+  let bot = "";
+  try {
+    for (const p of people) {
+      const dialog = await openVote(p);
+      const pick = dialog.getByRole("group", { name: "Your vote" }).getByRole("button");
+      if (!bot) bot = (await pick.filter({ hasText: /\w+B$/ }).first().innerText()).trim().replace(/^\S\s*/, "");
+      await pick.filter({ hasText: new RegExp(`${bot}$`) }).click();
+      await dialog.getByRole("button", { name: "Cast vote" }).click();
+      await expect(dialog.locator(".vote__status")).toContainText(`Your vote: shake down ${bot}.`);
+    }
+  } finally {
+    await hold("resume");
+  }
+  return { game, guests, bot };
 }

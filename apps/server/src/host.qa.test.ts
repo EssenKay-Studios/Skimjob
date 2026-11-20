@@ -5,14 +5,14 @@
 import { createHash } from "node:crypto";
 import { createBot, drawBotIdentity, PERSONALITIES } from "@skimjob/bots";
 import { REPLACE_AFTER_MISSED_ROUNDS } from "@skimjob/content";
-import { handleCommand, viewFor, type GameState } from "@skimjob/engine";
+import { handleCommand, replay, viewFor, type GameState } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { SESSION_COOKIE } from "./auth";
 import { fakeClock, type FakeClock } from "./clock";
 import type { Db } from "./db";
-import { botTrigger, CLOSE_SIGNED_OUT, SystemRefused, type Control, type ServerMessage } from "./live";
+import { CLOSE_SIGNED_OUT, SystemRefused, type Control, type ServerMessage } from "./live";
 import type { LobbyView } from "./lobby";
 import { createScheduler } from "./scheduler";
 import { buildServer } from "./server";
@@ -316,17 +316,23 @@ describe("replace with a bot, then hand back (design §15)", () => {
     const fromThird = tc.raw.length;
 
     expect((await req("POST", `/games/${id}/seats/${guest.seat}/stand-in`, host.who)).status).toBe(200);
-    // Deterministic: the move is what the personality drawn from the seed, seat and round picks from the seat's own view (seeded from the hidden game seed and the view).
-    const view = viewFor(before, guest.player);
+    // design §17.3: the stand-in locks in with the bots, once both people have.
+    expect((await load(id)).moves[guest.player]).toBeUndefined();
+    await hc.send({ cmd: lobbyMove });
+    expect((await load(id)).moves[guest.player]).toBeUndefined();
+    await tc.send({ cmd: lobbyMove });
+    const after = await load(id);
+    // Deterministic: the move is what the personality drawn from the seed, seat and round picks from the seat's own view as it locks in (seeded from the hidden game seed and the round).
+    const at = after.log.findIndex((e) => e.type === "moveLocked" && e.player === guest.player && e.round === before.round);
+    expect(at).toBeGreaterThan(0);
+    const view = viewFor(replay(after.config, after.log.slice(0, at)), guest.player);
     const sha = (t: string) => createHash("sha256").update(t).digest("hex");
-    const hash = sha(JSON.stringify(botTrigger(view)));
-    const agent = createBot({ player: guest.player, personality: PERSONALITIES[drawBotIdentity(before.config.seed, guest.seat, before.round).personality], seed: sha(`bot\0${before.config.seed}\0${guest.player}\0${hash}`), crewSeed: sha(`crew\0${before.config.seed}`) });
+    const agent = createBot({ player: guest.player, personality: PERSONALITIES[drawBotIdentity(before.config.seed, guest.seat, before.round).personality], seed: sha(`bot\0${before.config.seed}\0${guest.player}\0lock\0${before.round}`), crewSeed: sha(`crew\0${before.config.seed}`), standIn: true });
     let expected = before;
-    for (const command of agent.act(view)) {
+    for (const command of agent.act(view, [], true).filter((c) => c.type === "submitMove")) {
       const r = handleCommand(expected, { ...command, player: guest.player });
       if (r.ok) expected = r.state;
     }
-    const after = await load(id);
     expect(after.moves[guest.player]).toBeDefined();
     expect(after.moves[guest.player]).toEqual(expected.moves[guest.player]);
 

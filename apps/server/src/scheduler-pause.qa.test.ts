@@ -87,8 +87,8 @@ const load = async (id: string): Promise<GameState> => (await store.load(id))!;
 const count = (s: GameState, type: string) => s.log.filter((e) => e.type === type).length;
 const label = (s: GameState) => (s.pendingEmergency ? "notice" : s.phase.kind);
 
-/** How long after it is planned each kind of row should fall due (auto-scheduled presets). */
-function lengthOf(key: string, t: Timing): number {
+/** How long after it is planned each kind of row should fall due (auto-scheduled presets); a bot's plan turn, a seeded gap in `botPlanGapMs`. */
+function lengthOf(key: string, t: Timing): number | readonly [number, number] {
   const kind = key.split(":")[0]!;
   const id = key.slice(kind.length + 1);
   switch (kind) {
@@ -110,6 +110,10 @@ function lengthOf(key: string, t: Timing): number {
       return id.startsWith("emergency-") ? t.emergencyNoticeMs : 0;
     case "scheduleMeeting":
       return 0;
+    case "botPlan":
+      return t.botPlanGapMs; // design §19.3
+    case "botsLockIn":
+      return t.roundMs - t.botsLockInMarginMs; // design §17.3
     default:
       throw new Error(`unknown deadline ${key}`);
   }
@@ -117,6 +121,8 @@ function lengthOf(key: string, t: Timing): number {
 
 interface Life {
   created: number;
+  /** Its length, as planned. */
+  length: number;
   /** Host-pause time this row lived through. */
   paused: number;
 }
@@ -140,10 +146,13 @@ async function play(sessionLength: SessionLength, call: boolean, pauseMs?: (i: n
       expect(r.paused, `${r.key} paused while the game runs`).toBe(false);
       const life = lives.get(r.key);
       if (!life) {
-        lives.set(r.key, { created: clock.now(), paused: 0 });
-        expect(r.due - clock.now(), r.key).toBe(lengthOf(r.key, t));
+        const want = lengthOf(r.key, t);
+        const length = r.due - clock.now();
+        lives.set(r.key, { created: clock.now(), length, paused: 0 });
+        if (typeof want === "number") expect(length, r.key).toBe(want);
+        else expect(length >= want[0] && length <= want[1], `${r.key}: ${length}`).toBe(true);
       } else {
-        expect(r.due, `${r.key} moved`).toBe(life.created + lengthOf(r.key, t) + life.paused);
+        expect(r.due, `${r.key} moved`).toBe(life.created + life.length + life.paused);
       }
     }
     return rows;
@@ -182,7 +191,7 @@ async function play(sessionLength: SessionLength, call: boolean, pauseMs?: (i: n
     expect(sent).toBeGreaterThan(0);
     for (const k of due.slice(0, sent)) {
       const life = lives.get(k)!;
-      expect(clock.now(), `${k} fired off time`).toBe(life.created + lengthOf(k, t) + life.paused);
+      expect(clock.now(), `${k} fired off time`).toBe(life.created + life.length + life.paused);
       fired.push(k);
     }
   }
@@ -199,7 +208,8 @@ describe("no meeting pause any more: only the host stops deadlines (ca2d538; des
     it(`${sessionLength}, bots: every deadline fires exactly its length after it is planned; a host pause at every step shifts each by the pauses it lived through, with the same log`, { timeout: 300_000 }, async () => {
       const phases = new Set<string>();
       let kinds = new Set<string>();
-      for (const [seed, call] of [["a", false], ["b", true]] as const) {
+      // Seeds re-picked when the bots started planning together (design §19.3), so a result window still runs out.
+      for (const [seed, call] of [["c", false], ["b", true]] as const) {
         forcedSeed = `qa172-${sessionLength}-${seed}`;
         const plain = await play(sessionLength, call);
         // Pauses of uneven lengths, some longer than any phase.
