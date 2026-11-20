@@ -27,11 +27,18 @@ async function gotIt(page: Page, id: string): Promise<void> {
 }
 
 /**
- * Clears one thing in the way, if any, and says whether it did: a briefing's vote waiting for you (this game is untimed:
- * you skip), its result card, or a teaching or guide pop-up other than the ones titled in `keep`. Whether the bots' grabs ring
- * up a raid in round 1, and so a briefing, depends on the game's seed.
+ * The pop-ups a round 1 raid and its briefing add, which can come before the steps this test checks: the raid,
+ * shakedown, missing-coins and one-star lessons (design §20.6) and the guide's step after a meeting. Any other pop-up
+ * (a guide step out of order) is left open, so the step the test waits for never shows and the test fails.
  */
-async function clearOne(page: Page, keep: readonly string[] = []): Promise<boolean> {
+const RAID_POPUPS = [LESSONS.raid.title, LESSONS.shakedown.title, LESSONS.missing.title, LESSONS.oneStar.title, title("meeting")];
+
+/**
+ * Clears one thing a round 1 raid put in the way, if any, and says whether it did: the briefing's vote waiting for you
+ * (this game is untimed: you skip), its result card, or one of `RAID_POPUPS`. Whether the bots' grabs ring up a raid
+ * in round 1 depends on the game's seed.
+ */
+async function clearOne(page: Page): Promise<boolean> {
   const seen = (l: Locator) => l.isVisible().catch(() => false);
   const tap = (l: Locator) => l.click({ timeout: 1000 }).then(() => true, () => false);
   const vote = page.getByRole("dialog", { name: "Who's skimming?" });
@@ -45,9 +52,9 @@ async function clearOne(page: Page, keep: readonly string[] = []): Promise<boole
   const sheet = page.locator("dialog.bsheet[open]");
   const now = ((await sheet.count()) ? sheet : page).getByRole("button", { name: "Vote now" }).first();
   const card = page.getByRole("button", { name: "Back to the bank" });
-  const tip = keep.reduce((l, t) => l.filter({ hasNotText: t }), page.locator("dialog[open]").filter({ has: page.getByRole("button", { name: "Got it" }) })).first();
+  const tips = RAID_POPUPS.map((name) => page.getByRole("dialog", { name }).getByRole("button", { name: "Got it" }));
   // The result card and the pop-ups sit over the page: they go before a Vote now button behind them.
-  for (const l of [card, tip.getByRole("button", { name: "Got it" }), now]) if ((await seen(l)) && (await tap(l))) return true;
+  for (const l of [card, ...tips, now]) if ((await seen(l)) && (await tap(l))) return true;
   return false;
 }
 
@@ -104,12 +111,12 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   await popup.getByRole("button", { name: "I was in the Office" }).click();
   // A raid in round 1 calls a briefing: its vote and result card go first, and the step waits for them.
   const snapshot = stepDialog(page, "snapshot");
-  await expect.poll(async () => (await snapshot.isVisible()) || ((await clearOne(page, [title("snapshot"), LESSONS.bell.title])) && false), { message: "the snapshot step shows", timeout: 90_000 }).toBe(true);
+  await expect.poll(async () => (await snapshot.isVisible()) || ((await clearOne(page)) && false), { message: "the snapshot step shows", timeout: 90_000 }).toBe(true);
   await gotIt(page, "snapshot");
   // Your Lobby coin rang its bell (owner, 19 Nov): the bell lesson follows the guide's step.
   const bell = page.getByRole("dialog", { name: LESSONS.bell.title });
   // After a raid and its briefing, their pop-ups (the raid lesson, the guide's meeting step, a late result card) may come first.
-  await expect.poll(async () => (await bell.isVisible()) || ((await clearOne(page, [LESSONS.bell.title])) && false), { message: "the bell lesson shows", timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => (await bell.isVisible()) || ((await clearOne(page)) && false), { message: "the bell lesson shows", timeout: 30_000 }).toBe(true);
   await bell.getByRole("button", { name: "Got it" }).click();
   await expect(bell).toBeHidden();
 
