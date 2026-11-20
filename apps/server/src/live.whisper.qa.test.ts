@@ -3,6 +3,7 @@
 // to whisper to, a person's DM is never a whisper (chat.post refuses a DM to a
 // bot), what a bot heard comes back oldest first, and a stored whisper of the
 // removed "room" kind is ignored.
+import { isOver } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./auth";
@@ -45,10 +46,11 @@ async function startGame(bots: number, people = 1) {
   return { id: game.id, host, seats: started.seats, bots: started.seats.filter((s) => s.bot).map((s) => s.playerId!) };
 }
 
+/** Runs the deadlines until round `round` is being planned, or the game ends first (a random seed can end it early). */
 async function toRound(gameId: string, round: number) {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 40; i++) {
     const { phase } = (await store.load(gameId))!;
-    if (phase.kind === "planning" && phase.round === round) return;
+    if ((phase.kind === "planning" && phase.round === round) || isOver(phase)) return;
     const [next] = await app.scheduler.timers(gameId);
     clock.advance(next!.dueAt - clock.now());
     await app.scheduler.tick();
