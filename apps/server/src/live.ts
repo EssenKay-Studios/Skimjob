@@ -553,17 +553,19 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     }
   };
   /**
-   * A person's crew message, read for the bots (design §19.3): one LLM call outside the lock gives a
+   * A person's crew message, read for the bots (design §19.3) against `read`, the state it was posted in: one LLM call outside the lock gives a
    * note or nothing (no layer, the kill switch, a failed or late call: the message just isn't read).
    * A sighting (about the last resolved round) or a warning is kept on the message, for every bot to
    * weigh like a whisper; a bot a warning names may stand by its alibi; a question is answered from
    * the catalog by the bot it names, or by up to `BOT_ANSWERS_TO_ALL` bots when it is for everyone.
    * Nothing typed reaches a bot any other way. Not in Learn the game (§14).
    */
-  const hearChat = async (gameId: string, message: ChatMessage): Promise<void> => {
+  const hearChat = async (gameId: string, message: ChatMessage, read: GameState): Promise<void> => {
     if (!options.read || message.to !== null || !("text" in message)) return;
-    const read = await store.load(gameId);
-    if (!read || isOver(read.phase) || read.config.ruleset === "learn") return;
+    if (isOver(read.phase) || read.config.ruleset === "learn") return;
+    // What the message is about is fixed when it was posted: a round that resolves while the call is out changes nothing.
+    // A whisper sent while planning round N is about round N − 1 (bots' `Whisper`): the last resolved round then.
+    const round = viewFor(read, message.from).ledger.reduce((r, { event: e }) => (e.type === "roundResolved" ? Math.max(r, e.round) : r), 0) + 1;
     const rooms = viewFor(read, message.from).rooms.map((id) => ({ id, name: jobFor(read.config).rooms[id]?.name ?? id }));
     const note = await readChat(options.read(gameId), message.text, { from: message.from, players: read.config.players.map((p) => ({ id: p.id, name: p.name })), rooms });
     if (!note) return;
@@ -581,8 +583,6 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         }
         return;
       }
-      // A whisper sent while planning round N is about round N − 1 (bots' `Whisper`): the last resolved round.
-      const round = viewFor(state, message.from).ledger.reduce((r, { event: e }) => (e.type === "roundResolved" ? Math.max(r, e.round) : r), 0) + 1;
       const whisper: Whisper | null = note.kind === "warning" ? { kind: "distrust", round, player: note.player } : round > 1 ? { kind: "seen", round, player: note.player, room: note.room } : null;
       if (!whisper) return;
       await chat.note(message.id, whisper);
@@ -804,7 +804,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 reply({ ok: true, ...id });
                 deliver(gameId, r.value.message, r.value.notice);
                 // After the lock: it is read for the bots, which may answer (never awaited here: the answer is posted in the lock).
-                return track(hearChat(gameId, r.value.message).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
+                return track(hearChat(gameId, r.value.message, state).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
               }
               if (!parsed.ok) return reply({ rejected: true, reason: parsed.reason, ...id });
               const state = await store.load(gameId);
