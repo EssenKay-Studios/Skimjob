@@ -4,9 +4,9 @@
 // "Only you" lines from your own case file (your cameras, your power, your perks). Where your own line
 // and a public line are about the same thing, only yours shows (design §11.1 "Seeing powers used").
 // Room, role and perk names come from the engine's text helpers; longer detail stays on the case board.
-import type { PerkId, RoleId, RoomId } from "@skimjob/content";
+import type { InfoRef, PerkId, RecapTipId, RoleId, RoomId } from "@skimjob/content";
 import { perkName, powerOf, roleName, roomName, the, type CaseFileEvent, type PerkUse, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
-import { namesOf, setupOf } from "./hud";
+import { jobOf, namesOf, setupOf } from "./hud";
 
 /** The little scene a line carries (art/RecapArt.tsx): a room's own interior for the room kinds, else the perk's, role's or event's drawing. */
 export type RecapArt = "raid" | "wanted" | "cool" | "cut" | "reopen" | "hidden" | "perk" | "camera" | "offline" | "tip" | "role";
@@ -33,6 +33,8 @@ export interface RecapLine {
   readonly taken?: number;
   /** Players the line names, drawn as small avatars (in the camera's frame for the camera kinds). */
   readonly players?: readonly PlayerId[];
+  /** Why it happened: the rule behind it, for the line's InfoTip (design §15.6 "Info on everything"). Never who. */
+  readonly info: InfoRef;
   /** Private to you (the "Only you" band); absent on a public line. */
   readonly only?: RecapOnly;
 }
@@ -66,12 +68,15 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
   const used = (kind: string, room: RoomId) => abilities.some((a) => a.kind === kind && "room" in a && a.room === room);
   const out: RecapLine[] = [];
   const mineOut: RecapLine[] = [];
+  const { alarm } = jobOf(view);
+  const why = (id: RecapTipId): InfoRef => ({ kind: "recap", id, alarm });
+  const role = view.me.role;
 
   // design §5.3, §5.4: raids, then Wanted after them.
   const raids = at("roomRaided");
-  for (const r of raids) out.push({ id: `raid.${r.room}`, art: "raid", room: r.room, text: `${roomName(r.room)} raided: ${coins(r.seized)} seized` });
+  for (const r of raids) out.push({ id: `raid.${r.room}`, art: "raid", room: r.room, info: why("raid"), text: `${roomName(r.room)} raided: ${coins(r.seized)} seized` });
   const [first, last] = [raids[0], raids.at(-1)];
-  if (first && last) out.push({ id: "wanted", art: "wanted", from: first.wanted - 1, to: last.wanted, text: `Wanted up to ${last.wanted}` });
+  if (first && last) out.push({ id: "wanted", art: "wanted", info: why("wanted"), from: first.wanted - 1, to: last.wanted, text: `Wanted up to ${last.wanted}` });
 
   // design §5.6: every open bell drops 1 bulb (never below 0); a room that dropped further was cooled from the
   // Rooftop. Only rooms whose bell is public both times: a raided room (its bell is off) and a hidden bell are
@@ -83,7 +88,7 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
       const before = rung.bells[room];
       if (before === undefined) continue;
       const by = Math.max(0, before - 1) - after;
-      if (by > 0) out.push({ id: `cool.${room}`, art: "cool", room, from: before, to: after, text: `Rooftop cooled ${the(room)}${times(by)}` });
+      if (by > 0) out.push({ id: `cool.${room}`, art: "cool", room, info: why("cool"), from: before, to: after, text: `Rooftop cooled ${the(room)}${times(by)}` });
     }
 
   // design §11.1 "Where a power shows": a power cut, a hidden bell and a reopened room are public, never who.
@@ -91,24 +96,25 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
   for (const { room } of at("powerCut")) {
     const byPower = own("abilityResolved", round - 1).some((e) => e.ability.kind === "blackout" && e.ability.room === room);
     const byPerk = boughtBefore.some((p) => p.kind === "blackout" && p.room === room);
-    if (byPower) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "power", text: `Your power cut in ${the(room)}` });
-    else if (byPerk) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "perk", text: `Your blackout in ${the(room)}` });
-    else out.push({ id: `cut.${room}`, art: "cut", room, text: `Power cut in ${the(room)}` });
+    if (byPower) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "power", info: { kind: "role", id: role }, text: `Your power cut in ${the(room)}` });
+    else if (byPerk) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "perk", info: { kind: "perk", id: "blackout" }, text: `Your blackout in ${the(room)}` });
+    else out.push({ id: `cut.${room}`, art: "cut", room, info: why("cut"), text: `Power cut in ${the(room)}` });
   }
-  for (const room of rung?.hidden ?? []) if (!used("hide", room)) out.push({ id: `hidden.${room}`, art: "hidden", room, text: `Bell hidden in ${the(room)}` });
-  for (const { room } of at("roomReopened")) if (!used("reopen", room)) out.push({ id: `reopen.${room}`, art: "reopen", room, text: `${roomName(room)} reopens next round` });
+  for (const room of rung?.hidden ?? []) if (!used("hide", room)) out.push({ id: `hidden.${room}`, art: "hidden", room, info: why("hidden"), text: `Bell hidden in ${the(room)}` });
+  for (const { room } of at("roomReopened")) if (!used("reopen", room)) out.push({ id: `reopen.${room}`, art: "reopen", room, info: why("reopen"), text: `${roomName(room)} reopens next round` });
 
   // design §12: purchases are logged without a name; your own purchase shows as your line instead.
   const yours = new Set(bought.map((p) => p.kind));
   at("perkSold").forEach((s, i) => {
     if (yours.delete(s.perk)) return;
-    out.push({ id: `sold.${i}`, art: "perk", perk: s.perk, text: `Someone bought ${perkName(s.perk)}` });
+    out.push({ id: `sold.${i}`, art: "perk", perk: s.perk, info: { kind: "perk", id: s.perk }, text: `Someone bought ${perkName(s.perk)}` });
   });
 
   // Only you. design §3.4: your cameras (who was there and the coins taken), or offline.
   for (const w of own("roomWatched")) {
     const only: RecapOnly = w.source === "security" ? "cameras" : w.source === "lookout" ? "power" : "perk";
-    const base = { id: `watch.${w.source}.${w.room}`, room: w.room, only, ...(w.source === "lookout" && { role: "lookout" as RoleId }) };
+    const info: InfoRef = w.source === "security" ? why("security") : w.source === "lookout" ? { kind: "role", id: "lookout" } : { kind: "perk", id: "tail" };
+    const base = { id: `watch.${w.source}.${w.room}`, room: w.room, only, info, ...(w.source === "lookout" && { role: "lookout" as RoleId }) };
     // design §11.1 Lookout, §12 Tail: one more room's feed; offline when it was dark.
     const who = w.source === "security" ? "Cameras" : w.source === "lookout" ? "Lookout" : "Tail";
     if (w.offline) mineOut.push({ ...base, art: "offline", text: w.source === "security" ? `Cameras offline in ${the(w.room)}` : `${who}: ${the(w.room)} was dark` });
@@ -123,8 +129,7 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
   }
 
   // design §11.1: your role's power, the round it acted or answered.
-  const role = view.me.role;
-  const power = (id: string, text: string, more: Partial<RecapLine> = {}): RecapLine => ({ id, art: "role", role, only: "power", text, ...more });
+  const power = (id: string, text: string, more: Partial<RecapLine> = {}): RecapLine => ({ id, art: "role", role, only: "power", info: { kind: "role", id: role }, text, ...more });
   for (const a of abilities) {
     if (a.kind === "lookout") continue; // its feeds are the lines above
     if (a.kind === "hide") mineOut.push(power(`hide.${a.room}`, a.bulbs === null ? `You hid ${the(a.room)}'s bell; it was raided` : `You hid ${the(a.room)}'s bell: really ${a.bulbs} lit`, { room: a.room }));
@@ -136,27 +141,27 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
     if (a.kind === "detect") mineOut.push(power(`detect.${a.target}`, `${name(a.target)} grabbed ${coins(a.grabbed)} in round ${a.round}`, { players: [a.target] }));
   }
   // design §11.4: another copy did it first; the use isn't spent.
-  own("abilityAlreadyDone").forEach((_, i) => mineOut.push(power(`done.${i}`, "Already done by another copy: not spent")));
+  own("abilityAlreadyDone").forEach((_, i) => mineOut.push(power(`done.${i}`, "Already done by another copy: not spent", { info: why("alreadyDone") })));
 
   // design §5.2, §12: what made your own grab quieter (Soft shoes, bought last round, ring nothing; else the Locksmith's muffle).
   const grab = own("coinsGrabbed")[0];
   const took = grab ? grab.duffel + grab.pocket + grab.seized : 0;
   const muffle = powerOf({ contentOverrides: setupOf(view)?.contentOverrides ?? null }, role);
-  if (took > 0 && boughtBefore.some((p) => p.kind === "softShoes")) mineOut.push({ id: "shoes", art: "perk", perk: "softShoes", only: "perk", text: "Soft shoes: your grab rang nothing" });
+  if (took > 0 && boughtBefore.some((p) => p.kind === "softShoes")) mineOut.push({ id: "shoes", art: "perk", perk: "softShoes", only: "perk", info: { kind: "perk", id: "softShoes" }, text: "Soft shoes: your grab rang nothing" });
   else if (took > 0 && muffle?.kind === "muffle") mineOut.push(power("muffle", `Your grab rang ${muffle.fewerRings} fewer`));
 
   // design §12: the perk you bought this round, and what it is set to do.
   for (const p of bought) mineOut.push(perkLine(p, name));
 
   // design §11.1 Priest, §13 Inside tip: told only to you.
-  for (const s of own("sinsAbsolved")) mineOut.push({ id: "absolved", art: "role", role: "priest", only: "you", text: `Your sins were absolved: ${coins(s.taken)} taken` });
-  for (const t of own("insideTip")) mineOut.push({ id: `tip.${t.subject}`, art: "tip", only: "you", players: [t.subject], text: `Inside tip: ${name(t.subject)} is the ${roleName(t.role)}` });
+  for (const s of own("sinsAbsolved")) mineOut.push({ id: "absolved", art: "role", role: "priest", only: "you", info: why("absolved"), text: `Your sins were absolved: ${coins(s.taken)} taken` });
+  for (const t of own("insideTip")) mineOut.push({ id: `tip.${t.subject}`, art: "tip", only: "you", players: [t.subject], info: why("insideTip"), text: `Inside tip: ${name(t.subject)} is the ${roleName(t.role)}` });
 
   return [...out, ...mineOut];
 }
 
 function perkLine(p: PerkUse, name: (p: PlayerId) => string): RecapLine {
-  const line = (text: string, extra: Partial<RecapLine> = {}): RecapLine => ({ id: `perk.${p.kind}`, art: "perk", perk: p.kind, only: "perk", text, ...extra });
+  const line = (text: string, extra: Partial<RecapLine> = {}): RecapLine => ({ id: `perk.${p.kind}`, art: "perk", perk: p.kind, only: "perk", info: { kind: "perk", id: p.kind }, text, ...extra });
   switch (p.kind) {
     case "tail":
       return line(`Tail on ${the(p.room)} next round`);

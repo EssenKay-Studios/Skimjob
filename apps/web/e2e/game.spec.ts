@@ -329,13 +329,21 @@ test("This round recaps the round just resolved: its public result, then your ca
   const wanted = Number(/Wanted (\d+)/.exec((await page.locator(".hud__wanted .wanted").getAttribute("aria-label")) ?? "")![1]);
   if (wanted > 0) await expect(shared.filter({ hasText: `Wanted up to ${wanted}` })).toHaveCount(1);
   else await expect(shared.filter({ hasText: /raided|Wanted/ })).toHaveCount(0);
-  for (const t of await shared.allTextContents()) expect(t).toMatch(/^(\w[\w' ]* raided: \d+ coins? seized|Wanted up to \d|Rooftop cooled (the \w[\w' ]*|Security)( twice| three times| \d+ times)?|Power cut in .+|Bell hidden in .+|.+ reopens next round|Someone bought .+)$/);
+  for (const t of await shared.locator(".recap__text").allTextContents()) expect(t).toMatch(/^(\w[\w' ]* raided: \d+ coins? seized|Wanted up to \d|Rooftop cooled (the \w[\w' ]*|Security)( twice| three times| \d+ times)?|Power cut in .+|Bell hidden in .+|.+ reopens next round|Someone bought .+)$/);
   // Only you: who your cameras saw in the Vault and how many coins were taken there, in the private band.
   const cams = items.filter({ hasText: /Cameras/ });
   await expect(cams).toHaveCount(1);
   await expect(cams).toContainText("Only you · your cameras");
   await expect(cams).toContainText(/Cameras: .+ in the Vault, \d+ taken|Cameras offline in the Vault/);
   await shot(page, "recap");
+  // design §15.6: each line's "i" says why it happened; the cameras' says what Security shows.
+  await cams.getByRole("button", { name: /^About: Cameras/ }).click();
+  const why = page.getByRole("note", { name: "Security cameras" });
+  await expect(why).toBeVisible();
+  await expect(why).toContainText("every coin taken there, seized ones too");
+  await shot(page, "recap-tip");
+  await page.keyboard.press("Escape");
+  await expect(why).toBeHidden();
 
   // design §15.6: while round 2 is planned, the recap folds into a closed "Last round" under the move.
   await expect(page.getByRole("heading", { name: "Round 2 · Pick your room", level: 2 })).toBeVisible({ timeout: 60_000 });

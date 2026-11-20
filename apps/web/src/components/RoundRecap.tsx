@@ -5,6 +5,7 @@ import type { PlayerId } from "@skimjob/engine";
 import { RecapScene } from "../art/RecapArt";
 import type { SeatLook } from "../game/board";
 import { QUIET_ROUND, type RecapLine, type RecapOnly } from "../game/recap";
+import { InfoTip } from "./InfoTip";
 import { PowerNote } from "./PowerNote";
 import "./round-recap.css";
 
@@ -34,7 +35,13 @@ export function RoundRecap({ round, lines, crew, bulbs, bustStars }: RoundRecapP
     <ul className="recap" aria-label={`What round ${round} did`}>
       {lines.map((l, i) => {
         // The players a line names stand in its scene.
-        const body = <span className="recap__text">{l.text}</span>;
+        // design §15.6 "Info on everything": the "i" at the end of the line says why it happened.
+        const body = (
+          <>
+            <span className="recap__text">{l.text}</span>
+            <InfoTip info={l.info} about={l.text} />
+          </>
+        );
         return (
           <li key={l.id} className={l.only ? "recap__line recap__line--mine" : "recap__line"} style={{ "--i": i } as React.CSSProperties}>
             {l.only ? (

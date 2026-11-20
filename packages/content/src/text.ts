@@ -192,6 +192,26 @@ export const TIPS = {
   marketStash: { name: "Paying from your stash", text: "You pay from your stash as it stood when the round began: your pocket first, then your share. This round's grab can't pay." },
 } as const satisfies Record<string, InfoText>;
 
+/**
+ * Why a line of "This round"'s recap happened, in one short sentence (at most 20 words): the cause, never who
+ * (design §15.6, §18). A role's power or a perk uses that role's or perk's own line; these are the rest, with
+ * the job's numbers (a game may override them).
+ */
+export const recapTipsFor = ({ alarm }: Pick<JobDef, "alarm">) => ({
+  raid: { name: "Raid", text: `The bell rang past its ${ordinal(alarm.bulbs)} bulb: grabs there were seized and it's taped off ${alarm.tapedRounds} rounds.` },
+  wanted: { name: "Wanted", text: `Every raid adds a Wanted star; ${word(alarm.bustStars).toLowerCase()} stars bust the crew.` },
+  cool: { name: "Rooftop cooling", text: "Each player on the Rooftop cools the hottest bell by one more bulb." },
+  cut: { name: "Power cut", text: "Someone cut this room's power: nobody there is seen and its cameras are offline." },
+  hidden: { name: "Hidden bell", text: "A Hacker hid this bell for the round, so everyone else sees \"?\"." },
+  reopen: { name: "Reopened", text: "A Fixer tore the police tape off, so the room opens again next round." },
+  security: { name: "Security cameras", text: "From Security you see who was in the room and every coin taken there, seized ones too." },
+  insideTip: { name: "Inside tip", text: "This round's Inside tip card showed you another player's role." },
+  absolved: { name: "Absolved", text: "A Priest set what you held above your share aside for the crew's next split." },
+  alreadyDone: { name: "Already done", text: "Another player with your role did it first, so yours did nothing and isn't spent." },
+}) as const satisfies Record<string, InfoText>;
+
+export type RecapTipId = keyof ReturnType<typeof recapTipsFor>;
+
 /** The teaching pop-ups, shown once per player the first time each thing happens (design §15.6, §20.6). */
 export interface Lesson {
   readonly title: string;
@@ -252,7 +272,9 @@ export type InfoRef =
   | { readonly kind: "room"; readonly id: RoomId }
   | { readonly kind: "role"; readonly id: RoleId }
   | { readonly kind: "perk"; readonly id: string }
-  | { readonly kind: "event"; readonly id: string };
+  | { readonly kind: "event"; readonly id: string }
+  /** Why a recap line happened, at the game's own numbers. */
+  | { readonly kind: "recap"; readonly id: RecapTipId; readonly alarm: JobDef["alarm"] };
 
 /** The name and line to show for `ref`; undefined when content has none for that id. */
 export function infoText(ref: InfoRef): InfoText | undefined {
@@ -277,5 +299,7 @@ export function infoText(ref: InfoRef): InfoText | undefined {
       const text = EVENT_TEXT[ref.id];
       return event && text ? { name: event.name, text } : undefined;
     }
+    case "recap":
+      return recapTipsFor({ alarm: ref.alarm })[ref.id];
   }
 }

@@ -2,6 +2,7 @@
 // view: public lines are the same for everyone and never name who; "Only you" lines never reach
 // another seat (design §11.1 "Where a power shows", §12, §18).
 import type { PerkId, RoleId } from "@skimjob/content";
+import { BANK_JOB, infoText, recapTipsFor } from "@skimjob/content";
 import { handleCommand, viewFor, type GameConfig, type GameState, type Move, type PlayerCommand, type PlayerId, type PlayerState, type SystemCommand } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { createGame } from "./deal.testkit";
@@ -59,9 +60,17 @@ function next(state: GameState): GameState {
   }
 }
 
+/** Every line any test reads; each must have a "why" its InfoTip can show (design §15.6 "Info on everything"). */
+const kinds = new Set<string>();
 const lines = (s: GameState, player: PlayerId, round?: number): RecapLine[] => {
   const v = viewFor(s, player);
-  return recapOf(v, round ?? recapRound(v)!);
+  const out = recapOf(v, round ?? recapRound(v)!);
+  for (const l of out) {
+    // Owner: one short sentence, the cause only.
+    expect(infoText(l.info)?.text.split(/\s+/).length ?? 99, `${l.text}: its "i"`).toBeLessThanOrEqual(20);
+    kinds.add(`${l.art}/${l.only ?? "public"}/${l.info.kind}`);
+  }
+  return out;
 };
 const texts = (ls: readonly RecapLine[]) => ls.map((l) => l.text);
 const mine = (ls: readonly RecapLine[]) => texts(ls.filter((l) => l.only));
@@ -320,8 +329,31 @@ describe("the round recap (design §15.6)", () => {
     othersLack(s, "p1", (l) => l.art === "tip" || l.only !== undefined);
   });
 
+  it("each line's \"i\" states the rule at this game's own numbers, never who (design §15.6, §18)", () => {
+    // A game with its own alarm: 4 bulbs, taped off 3 rounds, busted at 2 stars.
+    const s = play(createGame({ ...config(4), contentOverrides: { alarm: { bulbs: 4, tapedRounds: 3, bustStars: 2 } } }), { p1: grab("vault", 3), p2: grab("vault", 3) });
+    const [raid, wanted] = lines(s, "p3").map((l) => infoText(l.info)!.text);
+    expect(raid).toBe("The bell rang past its 4th bulb: grabs there were seized and it's taped off 3 rounds.");
+    expect(wanted).toBe("Every raid adds a Wanted star; two stars bust the crew.");
+    // The tips name no player.
+    for (const p of s.playerOrder) for (const l of lines(s, p)) for (const n of NAMES.slice(0, 4)) expect(infoText(l.info)!.text).not.toMatch(new RegExp(`\\b${n}\\b`));
+  });
+
   it("public lines come first, then yours", () => {
     const s = play(game(4), { p1: grab("security", 0, { watch: "vault" }), p2: grab("vault", 3), p3: grab("vault", 3) });
     expect(lines(s, "p1").map((l) => !!l.only)).toEqual([false, false, true]);
+  });
+});
+
+// design §15.6: no line kind without its "why". Runs after the tests above have read every kind.
+describe("the recap's InfoTips", () => {
+  it("are one short sentence each, at most 20 words (owner)", () => {
+    for (const t of Object.values(recapTipsFor(BANK_JOB))) expect(t.text.split(/\s+/).length, t.name).toBeLessThanOrEqual(20);
+  });
+
+  it("cover every line kind the tests produced", () => {
+    expect([...kinds].sort()).toEqual(
+      expect.arrayContaining(["camera/cameras/recap", "camera/perk/perk", "camera/power/role", "cool/public/recap", "cut/perk/perk", "cut/power/role", "cut/public/recap", "hidden/public/recap", "offline/cameras/recap", "perk/perk/perk", "perk/public/perk", "raid/public/recap", "reopen/public/recap", "role/power/recap", "role/power/role", "role/you/recap", "tip/you/recap", "wanted/public/recap"]),
+    );
   });
 });
