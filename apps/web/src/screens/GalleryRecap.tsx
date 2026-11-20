@@ -1,51 +1,54 @@
 // /dev/gallery: "This round"'s recap (design §15.6), filled with every line kind on a hand-made round
-// (no server), the quiet round, and each sticker on its own.
+// (no server), the quiet round, and each perk's picture.
 import type { ReactNode } from "react";
-import { RecapSticker } from "../art/RecapArt";
+import { BANK_JOB, PERK_IDS } from "@skimjob/content";
+import { perkName } from "@skimjob/engine";
+import { PerkArt } from "../art/RecapArt";
 import { RoundRecap } from "../components/RoundRecap";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
 import type { SeatLook } from "../game/board";
-import type { RecapArt, RecapLine } from "../game/recap";
+import type { RecapLine } from "../game/recap";
 
 const CREW: ReadonlyMap<string, SeatLook> = new Map(["Ana", "Ben", "Cy", "Dee", "Eve"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
 
 /** Public lines, then one of each "Only you" kind: every line the recap can draw. */
 const PUBLIC: readonly RecapLine[] = [
-  { id: "raid", art: "raid", text: "Vault raided: 5 coins seized" },
-  { id: "wanted", art: "wanted", stars: 2, text: "Wanted up to 2" },
-  { id: "cool", art: "cool", text: "Rooftop cooled the Office" },
-  { id: "cut", art: "cut", text: "Power cut in the Vault" },
-  { id: "hidden", art: "hidden", text: "Bell hidden in the Lobby" },
-  { id: "reopen", art: "reopen", text: "Office reopens next round" },
-  { id: "sold", art: "sold", text: "Someone bought Soft shoes" },
+  { id: "raid", art: "raid", room: "vault", text: "Vault raided: 5 coins seized" },
+  { id: "wanted", art: "wanted", from: 1, to: 2, text: "Wanted up to 2" },
+  { id: "cool", art: "cool", room: "office", from: 4, to: 2, text: "Rooftop cooled the Office" },
+  { id: "cut", art: "cut", room: "vault", text: "Power cut in the Vault" },
+  { id: "hidden", art: "hidden", room: "lobby", text: "Bell hidden in the Lobby" },
+  { id: "reopen", art: "reopen", room: "office", text: "Office reopens next round" },
+  ...(["tail", "ballot", "softShoes", "blackout", "bail", "plantEvidence"] as const).map((perk): RecapLine => ({ id: `sold.${perk}`, art: "perk", perk, text: `Someone bought ${perkName(perk)}` })),
 ];
 const YOURS: readonly RecapLine[] = [
-  { id: "cams", art: "camera", only: "cameras", players: ["p2", "p3"], text: "Cameras: Ben, Cy in the Vault, 5 taken" },
-  { id: "off", art: "offline", only: "cameras", text: "Cameras offline in the Vault" },
-  { id: "look", art: "role", role: "lookout", only: "power", players: ["p4"], text: "Lookout: Dee in the Office" },
+  { id: "cams", art: "camera", room: "vault", only: "cameras", players: ["p2", "p3"], taken: 5, text: "Cameras: Ben, Cy in the Vault, 5 taken" },
+  { id: "off", art: "offline", room: "vault", only: "cameras", text: "Cameras offline in the Vault" },
+  { id: "look", art: "camera", room: "office", role: "lookout", only: "power", players: ["p4"], text: "Lookout: Dee in the Office" },
   { id: "lock", art: "role", role: "locksmith", only: "power", text: "Your grab rang 1 fewer" },
   { id: "det", art: "role", role: "detective", only: "power", players: ["p2"], text: "Ben grabbed 3 coins in round 2" },
-  { id: "aud", art: "role", role: "auditor", only: "power", text: "Audit: 2 coins to the duffel from the Office, round 2" },
-  { id: "hack", art: "role", role: "hacker", only: "power", text: "You hid the Lobby's bell: really 3 lit" },
-  { id: "elec", art: "role", role: "electrician", only: "power", text: "Cutting the power in the Vault next round" },
-  { id: "myCut", art: "cut", only: "power", text: "Your power cut in the Vault" },
+  { id: "aud", art: "role", role: "auditor", room: "office", only: "power", text: "Audit: 2 coins to the duffel from the Office, round 2" },
+  { id: "hack", art: "role", role: "hacker", room: "lobby", only: "power", text: "You hid the Lobby's bell: really 3 lit" },
+  { id: "elec", art: "role", role: "electrician", room: "vault", only: "power", text: "Cutting the power in the Vault next round" },
+  { id: "myCut", art: "cut", room: "vault", only: "power", text: "Your power cut in the Vault" },
   { id: "pri", art: "role", role: "priest", only: "power", players: ["p5"], text: "You absolved Eve: 2 coins set aside" },
-  { id: "mole", art: "role", role: "mole", only: "power", text: "Your tip-off rang the Office" },
-  { id: "fix", art: "role", role: "fixer", only: "power", text: "You tore the tape off the Office" },
+  { id: "mole", art: "role", role: "mole", room: "office", only: "power", text: "Your tip-off rang the Office" },
+  { id: "fix", art: "role", role: "fixer", room: "office", only: "power", text: "You tore the tape off the Office" },
   { id: "done", art: "role", role: "hacker", only: "power", text: "Already done by another copy: not spent" },
-  { id: "tailFeed", art: "camera", only: "perk", players: ["p3"], text: "Tail: Cy in the Lobby" },
-  { id: "tail", art: "camera", only: "perk", text: "Tail on the Lobby next round" },
-  { id: "ballot", art: "sold", only: "perk", players: ["p2"], text: "You'll see Ben's next vote" },
-  { id: "shoes", art: "shoes", only: "perk", text: "Soft shoes on for next round" },
-  { id: "quiet", art: "shoes", only: "perk", text: "Soft shoes: your grab rang nothing" },
-  { id: "black", art: "cut", only: "perk", text: "Blackout: the Vault dark next round" },
-  { id: "bail", art: "sold", only: "perk", text: "Bail held for a shakedown" },
-  { id: "plant", art: "camera", only: "perk", players: ["p4"], text: "Planted Dee on the Vault's feeds" },
+  { id: "tailFeed", art: "camera", room: "lobby", only: "perk", players: ["p3"], text: "Tail: Cy in the Lobby" },
+  { id: "tail", art: "perk", perk: "tail", only: "perk", text: "Tail on the Lobby next round" },
+  { id: "ballot", art: "perk", perk: "ballot", only: "perk", players: ["p2"], text: "You'll see Ben's next vote" },
+  { id: "shoes", art: "perk", perk: "softShoes", only: "perk", text: "Soft shoes on for next round" },
+  { id: "quiet", art: "perk", perk: "softShoes", only: "perk", text: "Soft shoes: your grab rang nothing" },
+  { id: "black", art: "perk", perk: "blackout", only: "perk", text: "Blackout: the Vault dark next round" },
+  { id: "myBlack", art: "cut", room: "office", only: "perk", text: "Your blackout in the Office" },
+  { id: "bail", art: "perk", perk: "bail", only: "perk", text: "Bail held for a shakedown" },
+  { id: "plant", art: "camera", room: "vault", only: "perk", players: ["p4"], text: "Planted Dee on the Vault's feeds" },
   { id: "sins", art: "role", role: "priest", only: "you", text: "Your sins were absolved: 2 coins taken" },
   { id: "tip", art: "tip", only: "you", players: ["p3"], text: "Inside tip: Cy is the Mole" },
 ];
-const ARTS: readonly RecapArt[] = ["raid", "wanted", "cool", "cut", "reopen", "hidden", "sold", "camera", "offline", "shoes", "tip"];
+const { bulbs, bustStars } = BANK_JOB.alarm;
 
 function Section({ id, title, note, children }: { id: string; title: string; note: string; children: ReactNode }) {
   return (
@@ -65,27 +68,21 @@ export function RecapSection() {
   return (
     <>
       <Section id="recap" title="This round: the recap" note="design §15.6 · public lines, then yours in the Only you band; every line kind">
-        <RoundRecap round={4} lines={[...PUBLIC, ...YOURS]} crew={CREW} />
+        <RoundRecap round={4} lines={[...PUBLIC, ...YOURS]} crew={CREW} bulbs={bulbs} bustStars={bustStars} />
       </Section>
       <Section id="recap-quiet" title="A quiet round" note="nothing to list: one quiet line">
-        <RoundRecap round={2} lines={[]} crew={CREW} />
+        <RoundRecap round={2} lines={[]} crew={CREW} bulbs={bulbs} bustStars={bustStars} />
       </Section>
-      <Section id="recap-art" title="Recap stickers" note="the kit's drawings on a wobbly tile; new: the raid, the torn tape, Soft shoes, the hidden bell's ?, cameras offline">
+      <Section id="recap-perks" title="Perk pictures" note="each perk's own drawing: the recap's perk lines and the black market's &quot;Someone bought …&quot;">
         <div className="g-row g-row--center">
-          {ARTS.map((a) => (
-            <span key={a} className="meta g-recap-art">
-              <RecapSticker art={a} />
-              {a}
+          {PERK_IDS.map((p) => (
+            <span key={p} className="meta g-recap-art">
+              <span className="g-icon g-recap-perk">
+                <PerkArt perk={p} />
+              </span>
+              {perkName(p)}
             </span>
           ))}
-          <span className="meta g-recap-art">
-            <RecapSticker art="role" role="detective" />
-            role
-          </span>
-          <span className="meta g-recap-art">
-            <RecapSticker art="quiet" />
-            quiet
-          </span>
         </div>
       </Section>
     </>

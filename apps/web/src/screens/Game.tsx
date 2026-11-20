@@ -648,7 +648,8 @@ function RecapPanel({ view, folded = false }: { view: PlayerView; folded?: boole
   const lines = useMemo(() => (round === null ? [] : recapOf(view, round)), [view, round]);
   const crew = useMemo(() => seatLooks(view), [view]);
   if (round === null) return null;
-  const list = <RoundRecap round={round} lines={lines} crew={crew} />;
+  const { bulbs, bustStars } = jobOf(view).alarm;
+  const list = <RoundRecap round={round} lines={lines} crew={crew} bulbs={bulbs} bustStars={bustStars} />;
   if (folded)
     return (
       <SketchFrame seed="game-recap-last" radius={16} shadow={0.4} className="panel">

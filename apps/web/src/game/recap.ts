@@ -4,12 +4,12 @@
 // "Only you" lines from your own case file (your cameras, your power, your perks). Where your own line
 // and a public line are about the same thing, only yours shows (design §11.1 "Seeing powers used").
 // Room, role and perk names come from the engine's text helpers; longer detail stays on the case board.
-import type { RoleId, RoomId } from "@skimjob/content";
+import type { PerkId, RoleId, RoomId } from "@skimjob/content";
 import { perkName, powerOf, roleName, roomName, the, type CaseFileEvent, type PerkUse, type PlayerId, type PlayerView, type PublicEvent } from "@skimjob/engine";
 import { namesOf, setupOf } from "./hud";
 
-/** The drawing a line carries (art/RecapArt.tsx). "role" draws `role`'s icon. */
-export type RecapArt = "raid" | "wanted" | "cool" | "cut" | "reopen" | "hidden" | "sold" | "camera" | "offline" | "shoes" | "tip" | "role";
+/** The little scene a line carries (art/RecapArt.tsx): a room's own interior for the room kinds, else the perk's, role's or event's drawing. */
+export type RecapArt = "raid" | "wanted" | "cool" | "cut" | "reopen" | "hidden" | "perk" | "camera" | "offline" | "tip" | "role";
 
 /** Whose "Only you" line it is: your cameras, your role's power, your perk, or something said only to you. */
 export type RecapOnly = "cameras" | "power" | "perk" | "you";
@@ -20,11 +20,18 @@ export interface RecapLine {
   /** A few words. */
   readonly text: string;
   readonly art: RecapArt;
-  /** art "role": the role whose icon it is. */
+  /** art "role": the role whose icon it is; art "camera": a Lookout's feed shows its binoculars. */
   readonly role?: RoleId;
-  /** art "wanted": the stars now. */
-  readonly stars?: number;
-  /** Players the line names, drawn as small avatars. */
+  /** art "perk": the perk whose drawing it is. */
+  readonly perk?: PerkId;
+  /** The room the scene shows (raid, cut, reopen, hidden, cool, camera, offline; behind a power's card, the room it acted on). */
+  readonly room?: RoomId;
+  /** Before → after: Wanted's stars (art "wanted"), or a cooled bell's lit bulbs (art "cool"). */
+  readonly from?: number;
+  readonly to?: number;
+  /** art "camera" from Security: the coins taken in the watched room. */
+  readonly taken?: number;
+  /** Players the line names, drawn as small avatars (in the camera's frame for the camera kinds). */
   readonly players?: readonly PlayerId[];
   /** Private to you (the "Only you" band); absent on a public line. */
   readonly only?: RecapOnly;
@@ -42,7 +49,7 @@ export function recapRound(view: PlayerView): number | null {
 
 const coins = (n: number) => `${n} ${n === 1 ? "coin" : "coins"}`;
 const list = (xs: readonly string[]) => (xs.length === 0 ? "nobody" : xs.join(", "));
-const extra = (n: number) => (n === 1 ? "" : n === 2 ? " twice" : ` by ${n}`);
+const times = (n: number) => (n === 1 ? "" : n === 2 ? " twice" : n === 3 ? " three times" : ` ${n} times`);
 
 /** design §15.6: `round`'s recap lines for `view`'s seat; empty when nothing happened (show `QUIET_ROUND`). */
 export function recapOf(view: PlayerView, round: number): RecapLine[] {
@@ -62,9 +69,9 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
 
   // design §5.3, §5.4: raids, then Wanted after them.
   const raids = at("roomRaided");
-  for (const r of raids) out.push({ id: `raid.${r.room}`, art: "raid", text: `${roomName(r.room)} raided: ${coins(r.seized)} seized` });
-  const wanted = raids.at(-1)?.wanted;
-  if (wanted !== undefined) out.push({ id: "wanted", art: "wanted", stars: wanted, text: `Wanted up to ${wanted}` });
+  for (const r of raids) out.push({ id: `raid.${r.room}`, art: "raid", room: r.room, text: `${roomName(r.room)} raided: ${coins(r.seized)} seized` });
+  const [first, last] = [raids[0], raids.at(-1)];
+  if (first && last) out.push({ id: "wanted", art: "wanted", from: first.wanted - 1, to: last.wanted, text: `Wanted up to ${last.wanted}` });
 
   // design §5.6: every open bell drops 1 bulb (never below 0); a room that dropped further was cooled from the
   // Rooftop. Only rooms whose bell is public both times: a raided room (its bell is off) and a hidden bell are
@@ -76,7 +83,7 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
       const before = rung.bells[room];
       if (before === undefined) continue;
       const by = Math.max(0, before - 1) - after;
-      if (by > 0) out.push({ id: `cool.${room}`, art: "cool", text: `Rooftop cooled ${the(room)}${extra(by)}` });
+      if (by > 0) out.push({ id: `cool.${room}`, art: "cool", room, from: before, to: after, text: `Rooftop cooled ${the(room)}${times(by)}` });
     }
 
   // design §11.1 "Where a power shows": a power cut, a hidden bell and a reopened room are public, never who.
@@ -84,46 +91,49 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
   for (const { room } of at("powerCut")) {
     const byPower = own("abilityResolved", round - 1).some((e) => e.ability.kind === "blackout" && e.ability.room === room);
     const byPerk = boughtBefore.some((p) => p.kind === "blackout" && p.room === room);
-    if (byPower) mineOut.push({ id: `cut.${room}`, art: "cut", only: "power", text: `Your power cut in ${the(room)}` });
-    else if (byPerk) mineOut.push({ id: `cut.${room}`, art: "cut", only: "perk", text: `Your blackout in ${the(room)}` });
-    else out.push({ id: `cut.${room}`, art: "cut", text: `Power cut in ${the(room)}` });
+    if (byPower) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "power", text: `Your power cut in ${the(room)}` });
+    else if (byPerk) mineOut.push({ id: `cut.${room}`, art: "cut", room, only: "perk", text: `Your blackout in ${the(room)}` });
+    else out.push({ id: `cut.${room}`, art: "cut", room, text: `Power cut in ${the(room)}` });
   }
-  for (const room of rung?.hidden ?? []) if (!used("hide", room)) out.push({ id: `hidden.${room}`, art: "hidden", text: `Bell hidden in ${the(room)}` });
-  for (const { room } of at("roomReopened")) if (!used("reopen", room)) out.push({ id: `reopen.${room}`, art: "reopen", text: `${roomName(room)} reopens next round` });
+  for (const room of rung?.hidden ?? []) if (!used("hide", room)) out.push({ id: `hidden.${room}`, art: "hidden", room, text: `Bell hidden in ${the(room)}` });
+  for (const { room } of at("roomReopened")) if (!used("reopen", room)) out.push({ id: `reopen.${room}`, art: "reopen", room, text: `${roomName(room)} reopens next round` });
 
   // design §12: purchases are logged without a name; your own purchase shows as your line instead.
   const yours = new Set(bought.map((p) => p.kind));
   at("perkSold").forEach((s, i) => {
     if (yours.delete(s.perk)) return;
-    out.push({ id: `sold.${i}`, art: "sold", text: `Someone bought ${perkName(s.perk)}` });
+    out.push({ id: `sold.${i}`, art: "perk", perk: s.perk, text: `Someone bought ${perkName(s.perk)}` });
   });
 
   // Only you. design §3.4: your cameras (who was there and the coins taken), or offline.
   for (const w of own("roomWatched")) {
-    const seen = { players: w.seen, only: (w.source === "security" ? "cameras" : w.source === "lookout" ? "power" : "perk") as RecapOnly };
-    const id = `watch.${w.source}.${w.room}`;
-    if (w.source === "security")
-      mineOut.push(w.offline ? { id, art: "offline", only: "cameras", text: `Cameras offline in ${the(w.room)}` } : { id, art: "camera", ...seen, text: `Cameras: ${list(w.seen.map(name))} in ${the(w.room)}, ${w.taken ?? 0} taken` });
-    else {
-      // design §11.1 Lookout, §12 Tail: one more room's feed; offline when it was dark.
-      const who = w.source === "lookout" ? "Lookout" : "Tail";
-      const art = w.source === "lookout" ? ({ art: "role", role: "lookout" } as const) : ({ art: "camera" } as const);
-      mineOut.push(w.offline ? { id, ...art, only: seen.only, text: `${who}: ${the(w.room)} was dark` } : { id, ...art, ...seen, text: `${who}: ${list(w.seen.map(name))} in ${the(w.room)}` });
-    }
+    const only: RecapOnly = w.source === "security" ? "cameras" : w.source === "lookout" ? "power" : "perk";
+    const base = { id: `watch.${w.source}.${w.room}`, room: w.room, only, ...(w.source === "lookout" && { role: "lookout" as RoleId }) };
+    // design §11.1 Lookout, §12 Tail: one more room's feed; offline when it was dark.
+    const who = w.source === "security" ? "Cameras" : w.source === "lookout" ? "Lookout" : "Tail";
+    if (w.offline) mineOut.push({ ...base, art: "offline", text: w.source === "security" ? `Cameras offline in ${the(w.room)}` : `${who}: ${the(w.room)} was dark` });
+    else
+      mineOut.push({
+        ...base,
+        art: "camera",
+        players: w.seen,
+        ...(w.taken !== undefined && { taken: w.taken }),
+        text: `${who}: ${list(w.seen.map(name))} in ${the(w.room)}${w.taken === undefined ? "" : `, ${w.taken} taken`}`,
+      });
   }
 
   // design §11.1: your role's power, the round it acted or answered.
   const role = view.me.role;
-  const power = (id: string, text: string, players?: readonly PlayerId[]): RecapLine => ({ id, art: "role", role, only: "power", text, ...(players && { players }) });
+  const power = (id: string, text: string, more: Partial<RecapLine> = {}): RecapLine => ({ id, art: "role", role, only: "power", text, ...more });
   for (const a of abilities) {
     if (a.kind === "lookout") continue; // its feeds are the lines above
-    if (a.kind === "hide") mineOut.push(power(`hide.${a.room}`, a.bulbs === null ? `You hid ${the(a.room)}'s bell; it was raided` : `You hid ${the(a.room)}'s bell: really ${a.bulbs} lit`));
-    if (a.kind === "blackout") mineOut.push(power(`blackout.${a.room}`, `Cutting the power in ${the(a.room)} next round`));
-    if (a.kind === "absolve") mineOut.push(power(`absolve.${a.target}`, a.taken === null ? `You absolved ${name(a.target)}: the bust came first` : `You absolved ${name(a.target)}: ${coins(a.taken)} set aside`, [a.target]));
-    if (a.kind === "ring") mineOut.push(power(`ring.${a.room}`, `Your tip-off rang ${the(a.room)}`));
-    if (a.kind === "reopen") mineOut.push(power(`reopen.${a.room}`, `You tore the tape off ${the(a.room)}`));
-    if (a.kind === "audit") mineOut.push(power(`audit.${a.room}`, `Audit: ${coins(a.duffel)} to the duffel from ${the(a.room)}, round ${a.round}`));
-    if (a.kind === "detect") mineOut.push(power(`detect.${a.target}`, `${name(a.target)} grabbed ${coins(a.grabbed)} in round ${a.round}`, [a.target]));
+    if (a.kind === "hide") mineOut.push(power(`hide.${a.room}`, a.bulbs === null ? `You hid ${the(a.room)}'s bell; it was raided` : `You hid ${the(a.room)}'s bell: really ${a.bulbs} lit`, { room: a.room }));
+    if (a.kind === "blackout") mineOut.push(power(`blackout.${a.room}`, `Cutting the power in ${the(a.room)} next round`, { room: a.room }));
+    if (a.kind === "absolve") mineOut.push(power(`absolve.${a.target}`, a.taken === null ? `You absolved ${name(a.target)}: the bust came first` : `You absolved ${name(a.target)}: ${coins(a.taken)} set aside`, { players: [a.target] }));
+    if (a.kind === "ring") mineOut.push(power(`ring.${a.room}`, `Your tip-off rang ${the(a.room)}`, { room: a.room }));
+    if (a.kind === "reopen") mineOut.push(power(`reopen.${a.room}`, `You tore the tape off ${the(a.room)}`, { room: a.room }));
+    if (a.kind === "audit") mineOut.push(power(`audit.${a.room}`, `Audit: ${coins(a.duffel)} to the duffel from ${the(a.room)}, round ${a.round}`, { room: a.room }));
+    if (a.kind === "detect") mineOut.push(power(`detect.${a.target}`, `${name(a.target)} grabbed ${coins(a.grabbed)} in round ${a.round}`, { players: [a.target] }));
   }
   // design §11.4: another copy did it first; the use isn't spent.
   own("abilityAlreadyDone").forEach((_, i) => mineOut.push(power(`done.${i}`, "Already done by another copy: not spent")));
@@ -132,7 +142,7 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
   const grab = own("coinsGrabbed")[0];
   const took = grab ? grab.duffel + grab.pocket + grab.seized : 0;
   const muffle = powerOf({ contentOverrides: setupOf(view)?.contentOverrides ?? null }, role);
-  if (took > 0 && boughtBefore.some((p) => p.kind === "softShoes")) mineOut.push({ id: "shoes", art: "shoes", only: "perk", text: "Soft shoes: your grab rang nothing" });
+  if (took > 0 && boughtBefore.some((p) => p.kind === "softShoes")) mineOut.push({ id: "shoes", art: "perk", perk: "softShoes", only: "perk", text: "Soft shoes: your grab rang nothing" });
   else if (took > 0 && muffle?.kind === "muffle") mineOut.push(power("muffle", `Your grab rang ${muffle.fewerRings} fewer`));
 
   // design §12: the perk you bought this round, and what it is set to do.
@@ -146,20 +156,21 @@ export function recapOf(view: PlayerView, round: number): RecapLine[] {
 }
 
 function perkLine(p: PerkUse, name: (p: PlayerId) => string): RecapLine {
-  const line = (art: RecapArt, text: string, players?: readonly PlayerId[]): RecapLine => ({ id: `perk.${p.kind}`, art, only: "perk", text, ...(players && { players }) });
+  const line = (text: string, extra: Partial<RecapLine> = {}): RecapLine => ({ id: `perk.${p.kind}`, art: "perk", perk: p.kind, only: "perk", text, ...extra });
   switch (p.kind) {
     case "tail":
-      return line("camera", `Tail on ${the(p.room)} next round`);
+      return line(`Tail on ${the(p.room)} next round`);
     case "ballot":
-      return line("sold", `You'll see ${name(p.target)}'s next vote`, [p.target]);
+      return line(`You'll see ${name(p.target)}'s next vote`, { players: [p.target] });
     case "softShoes":
-      return line("shoes", "Soft shoes on for next round");
+      return line("Soft shoes on for next round");
     case "blackout":
-      return line("cut", `Blackout: ${the(p.room)} dark next round`);
+      return line(`Blackout: ${the(p.room)} dark next round`);
     case "bail":
-      return line("sold", "Bail held for a shakedown");
+      return line("Bail held for a shakedown");
     case "plantEvidence":
-      return line("camera", `Planted ${name(p.target)} on ${the(p.room)}'s feeds`, [p.target]);
+      // On the watched room's feeds: the scene is that room's camera, with the planted player in it.
+      return line(`Planted ${name(p.target)} on ${the(p.room)}'s feeds`, { art: "camera", room: p.room, players: [p.target] });
     default: {
       const never: never = p;
       return never;

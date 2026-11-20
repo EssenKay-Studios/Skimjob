@@ -21,11 +21,11 @@
   border-top: 1.5px dashed var(--rule);
 }
 /* Stickers sit a little crooked, alternating (ui-style §1: nothing is perfectly straight). */
-.recap__line:nth-child(odd) .recap-art {
-  rotate: -2deg;
+.recap__line:nth-child(odd) .recap-scene {
+  rotate: -1.2deg;
 }
-.recap__line:nth-child(even) .recap-art {
-  rotate: 1.5deg;
+.recap__line:nth-child(even) .recap-scene {
+  rotate: 1deg;
 }
 .recap__body,
 .recap__text {
@@ -43,16 +43,33 @@
 .recap__line--quiet .recap__text {
   color: var(--mute);
 }
-.recap__who {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 3px;
-}
+/* Yours: "Only you · …" across the top of the band, then the scene and its words. */
 .recap__line--mine .power-note {
   flex: 1;
-  margin-top: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
   align-items: center;
+  margin-top: 0;
+  min-width: 0;
+}
+.recap__line--mine .power-note__body {
+  display: contents;
+}
+.recap__line--mine .power-note__who {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+/* Phones: a smaller scene leaves the words room. */
+@media (max-width: 480px) {
+  .recap .recap-scene {
+    width: 92px;
+    height: 58px;
+  }
+  .recap .recap-scene__glyph > svg {
+    width: 32px;
+    height: 32px;
+  }
 }
 @keyframes recap-in {
   from {

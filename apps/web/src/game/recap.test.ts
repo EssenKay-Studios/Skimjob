@@ -93,7 +93,7 @@ describe("the round recap (design §15.6)", () => {
   it("a raid names its room and the coins seized, then Wanted's new level, for everyone (design §5.3, §5.4)", () => {
     const s = play(game(4), { p1: grab("vault", 3), p2: grab("vault", 3) });
     for (const p of s.playerOrder) expect(shared(lines(s, p))).toEqual(["Vault raided: 6 coins seized", "Wanted up to 1"]);
-    expect(lines(s, "p3").find((l) => l.art === "wanted")?.stars).toBe(1);
+    expect(lines(s, "p3").find((l) => l.art === "wanted")).toMatchObject({ from: 0, to: 1 });
   });
 
   it("several raids in a round: one line each, then one Wanted line at the level after them (design §5.3)", () => {
@@ -112,6 +112,13 @@ describe("the round recap (design §15.6)", () => {
       // The Vault rang 3 → 2; two Rooftop players cool it to 1, then 0.
       const s = play(game(4), { p1: grab("vault", 3), p2: grab("security", 0, { watch: "office" }) });
       expect(shared(lines(s, "p2"))).toEqual(["Rooftop cooled the Vault twice"]);
+    });
+
+    it("three Rooftop players on one room: three times", () => {
+      // The Vault rang 4 → 3, then three Rooftop players cool it to 0.
+      const s = play(game(5), { p1: grab("vault", 3), p2: grab("vault", 1) });
+      expect(shared(lines(s, "p1"))).toEqual(["Rooftop cooled the Vault three times"]);
+      expect(lines(s, "p1")[0]).toMatchObject({ art: "cool", room: "vault", from: 4, to: 0 });
     });
 
     it("names each room when Rooftop players cool different rooms", () => {
@@ -148,7 +155,7 @@ describe("the round recap (design §15.6)", () => {
       const s = play(game(4), { p1: grab("security", 0, { watch: "vault" }), p2: grab("vault", 3) });
       const own = privateTo(s, "p1");
       expect(mine(own)).toEqual(["Cameras: Ben in the Vault, 3 taken"]);
-      expect(own.find((l) => l.only)).toMatchObject({ only: "cameras", art: "camera", players: ["p2"] });
+      expect(own.find((l) => l.only)).toMatchObject({ only: "cameras", art: "camera", room: "vault", players: ["p2"], taken: 3 });
     });
 
     it("nobody there", () => {
@@ -173,7 +180,7 @@ describe("the round recap (design §15.6)", () => {
       const s = play(game(4, ["lookout"]), { p1: grab("lobby", 1, { ability: { kind: "lookout", rooms: ["office"] } }), p3: grab("office", 2) });
       const own = privateTo(s, "p1");
       expect(mine(own)).toEqual(["Lookout: Cy in the Office"]);
-      expect(own.find((l) => l.only)).toMatchObject({ art: "role", role: "lookout", players: ["p3"] });
+      expect(own.find((l) => l.only)).toMatchObject({ art: "camera", room: "office", role: "lookout", players: ["p3"] });
     });
 
     it("Locksmith: the grab rang fewer; nothing when it grabbed nothing", () => {
@@ -221,6 +228,7 @@ describe("the round recap (design §15.6)", () => {
     it("Mole: the tip-off's ring is only the Mole's line; it leaves no public mark", () => {
       const s = play(game(4, ["mole"]), { p1: grab("lobby", 1, { ability: { kind: "ring", room: "office" } }) });
       expect(mine(privateTo(s, "p1"))).toEqual(["Your tip-off rang the Office"]);
+      expect(lines(s, "p1")[0]).toMatchObject({ art: "role", role: "mole", room: "office" });
       for (const p of ["p2", "p3", "p4"]) expect(lines(s, p)).toEqual([]);
     });
 
@@ -290,10 +298,11 @@ describe("the round recap (design §15.6)", () => {
   });
 
   it("an Inside tip is yours alone (design §13)", () => {
-    const s = play(game(4), {});
-    const v = viewFor(s, "p1");
-    const tip = { seq: 9999, event: { type: "insideTip", visibility: { kind: "private", player: "p1" }, player: "p1", round: 1, subject: "p3", role: "mole" } } as unknown as (typeof v.caseFile)[number];
-    expect(recapOf({ ...v, caseFile: [...v.caseFile, tip] }, 1)).toEqual([{ id: "tip.p3", art: "tip", only: "you", players: ["p3"], text: "Inside tip: Cy is the Mole" }]);
+    // With this seed round 2's card is an Inside tip: Ana learns Ben's role.
+    let s = createGame({ ...config(4, "tip-0"), eventsEnabled: true });
+    s = play(next(play(s, {})), {});
+    expect(mine(privateTo(s, "p1"))).toEqual(["Inside tip: Ben is the Lookout"]);
+    expect(lines(s, "p1").find((l) => l.only)).toMatchObject({ art: "tip", only: "you", players: ["p2"] });
   });
 
   it("public lines come first, then yours", () => {
