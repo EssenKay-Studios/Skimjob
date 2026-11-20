@@ -196,7 +196,7 @@ describe("personalities behave as design §19.3 describes", () => {
     expect(all.shakedowns).toBeGreaterThan(0);
     // 0.15 (was 0.5): raids seize whole grabs, pockets included (S3a.2); a shakedown catches anything above the share (design §9.6).
     expect(all.dirty / all.shakedowns).toBeGreaterThan(0.15);
-  });
+  }, 20_000); // whole bot games, longer now that bots plan together (design §19.3): slow under a full parallel run
 });
 
 describe("role powers in bot games — design §11.1, §19.3", () => {
