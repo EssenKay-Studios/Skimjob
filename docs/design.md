@@ -169,6 +169,8 @@ At the end of every round, after the split:
 1. every room turns off 1 bulb (never below 0);
 2. then **each player on the Rooftop automatically cools the hottest room by 1 more bulb**, one after another, each time the room that is hottest at that moment. Ties are broken with the game's seeded randomness. Nobody chooses the room.
 
+Cooling still happens at the end of the round (§4.2 step 6), but the board shows it when the next round's planning starts: from the round's resolution until then (the alibi window, any meeting, the result window; at game over, for good) each bell shows the bulbs that round's rings left it with *(owner, 20 Nov)*.
+
 ### 5.7 Crew size
 
 Bigger crews get more rooms (§3.1). If big crews still get raided too often, the raid line rises behind the scenes [tunable, per crew size]; players only ever see a strip of bulbs.
@@ -525,6 +527,7 @@ When the game ends, every reveal event opens (§18): every role, every move and 
 - **Info on everything:** one shared `InfoTip` (tap, hover or focus; ≥ 44 px target) on every icon, room, bell, perk, role and meter, with its line from content (§20).
 - **"This game" rulebook:** opens with **The game** (what it is about and how you win or lose, §1, §6, §8; content `aboutFor`), then only this game's roles (per the role list), rooms (each with its bell icon, §5.1), events and 3 shop items, plus a **Terms** glossary (§20.5), one tap from anywhere.
 - **Role icons:** every role has its own drawn icon (Lookout binoculars, Locksmith key, Detective magnifier, Auditor adding machine, Smooth Talker two speech bubbles, Hacker laptop, Electrician plug, Priest praying hands, Mole a mole, Fixer scissors), used everywhere the role appears: role card, roles in play, rulebook, case board and power buttons.
+- **Bells between rounds** *(owner, 20 Nov)*: after a round resolves the board's bells show that round's rings, and drop to their cooled bulbs when the next planning starts (§5.6), with the bulbs' usual transition (none under `prefers-reduced-motion`).
 - **Board motion:** a raided, taped-off room shows a constant siren, and its bell is off until it reopens (§5.3); the Vault door swings slowly shut and open; the Office screen cycles and its desk lamp flicks off and on; a security camera pans across the Lobby. All of it stops under `prefers-reduced-motion` (doors open, lamp on, camera still).
 - **Crowded rooms:** avatars shrink to fit their room, so a room holds every visitor (6 of 12 in the Vault).
 - **Grab:** the control for choosing your coins is labelled "Grab".

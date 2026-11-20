@@ -107,10 +107,15 @@ export function bellKind(view: PlayerView, room: RoomId): BellKind {
  * While planning, the room you picked previews the rings your grab would add
  * (the Locksmith's grab rings one fewer, as this game's content has it) unless
  * you bought Soft shoes last round: then your coins ring nothing and nothing is
- * previewed. A hidden bell shows no preview, since every bulb reads "?". design §5.1, §5.2, §11.1, §12
+ * previewed. A hidden bell shows no preview, since every bulb reads "?".
+ * From a round's resolution until the next planning starts, each bell shows the
+ * bulbs the round's rings left it with (its public `bellsRung`); the cooling shows
+ * when planning starts (owner, 20 Nov). design §5.1, §5.2, §5.6, §11.1, §12
  */
 function bellsOf(view: PlayerView, selected: RoomId | null, taped: Readonly<Record<RoomId, number>>): Record<RoomId, RoomBell> {
   const hidden = new Set(view.hiddenBells);
+  const round = view.phase.kind === "planning" ? null : resolvedRound(view);
+  const rung = view.ledger.flatMap(({ event: e }) => (e.type === "bellsRung" && e.round === round ? [e.bells] : []))[0] ?? {};
   const coinsAt = new Map(roomOptions(view).map((o) => [o.id, o.coins]));
   const bells: Record<RoomId, RoomBell> = {};
   for (const room of view.rooms) {
@@ -120,7 +125,8 @@ function bellsOf(view: PlayerView, selected: RoomId | null, taped: Readonly<Reco
       bells[room] = { lit: 0, quiet: kind };
       continue;
     }
-    const lit = view.bells[room];
+    // A hidden bell is not in `bellsRung`: "?" to everyone else; its Hacker sees the real bulbs it learned. design §11.1
+    const lit = rung[room] ?? view.bells[room];
     if (lit === undefined) {
       bells[room] = { lit: 0, hidden: hidden.has(room) };
       continue;
