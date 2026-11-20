@@ -10,7 +10,10 @@ import { Underline } from "../components/Underline";
 import type { SeatLook } from "../game/board";
 import type { RecapLine } from "../game/recap";
 
-const CREW: ReadonlyMap<string, SeatLook> = new Map(["Ana", "Ben", "Cy", "Dee", "Eve"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
+const NAMES = ["Ana", "Ben", "Cy", "Dee", "Eve", "Fin", "Gus", "Hal", "Ivy", "Jo", "Kit", "Lou"];
+const CREW: ReadonlyMap<string, SeatLook> = new Map(NAMES.map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
+/** A 12-seat game's fullest frame: you in Security, the other 11 in the Vault. */
+const ELEVEN = NAMES.slice(1).map((_, i) => `p${i + 2}`);
 
 /** Public lines, then one of each "Only you" kind: every line the recap can draw. */
 const PUBLIC: readonly RecapLine[] = [
@@ -24,6 +27,8 @@ const PUBLIC: readonly RecapLine[] = [
 ];
 const YOURS: readonly RecapLine[] = [
   { id: "cams", art: "camera", room: "vault", only: "cameras", players: ["p2", "p3"], taken: 5, text: "Cameras: Ben, Cy in the Vault, 5 taken" },
+  { id: "crowd3", art: "camera", room: "office", only: "cameras", players: ["p2", "p3", "p4"], taken: 6, text: "Cameras: Ben, Cy, Dee in the Office, 6 taken" },
+  { id: "crowd", art: "camera", room: "vault", only: "cameras", players: ELEVEN, taken: 21, text: `Cameras: ${NAMES.slice(1).join(", ")} in the Vault, 21 taken` },
   { id: "off", art: "offline", room: "vault", only: "cameras", text: "Cameras offline in the Vault" },
   { id: "look", art: "camera", room: "office", role: "lookout", only: "power", players: ["p4"], text: "Lookout: Dee in the Office" },
   { id: "lock", art: "role", role: "locksmith", only: "power", text: "Your grab rang 1 fewer" },

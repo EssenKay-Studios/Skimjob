@@ -77,6 +77,11 @@ function privateTo(s: GameState, player: PlayerId, round?: number) {
   return own;
 }
 
+/** design §18: every seat but `player` has no line of this kind at all (not only not the same words). */
+function othersLack(s: GameState, player: PlayerId, kind: (l: RecapLine) => boolean) {
+  for (const other of s.playerOrder.filter((p) => p !== player)) expect(lines(s, other).filter(kind), `${other}'s recap`).toEqual([]);
+}
+
 describe("the round recap (design §15.6)", () => {
   it("is the latest resolved round, or nothing before the first", () => {
     const s = game(4);
@@ -156,6 +161,7 @@ describe("the round recap (design §15.6)", () => {
       const own = privateTo(s, "p1");
       expect(mine(own)).toEqual(["Cameras: Ben in the Vault, 3 taken"]);
       expect(own.find((l) => l.only)).toMatchObject({ only: "cameras", art: "camera", room: "vault", players: ["p2"], taken: 3 });
+      othersLack(s, "p1", (l) => l.only === "cameras" || l.art === "camera");
     });
 
     it("nobody there", () => {
@@ -193,6 +199,7 @@ describe("the round recap (design §15.6)", () => {
       let s = next(play(game(4, ["detective"]), { p2: grab("vault", 3) }));
       s = play(run(s, { type: "useAbility", player: "p1", ability: { kind: "detect", target: "p2" } }), {});
       expect(mine(privateTo(s, "p1"))).toEqual(["Ben grabbed 3 coins in round 1"]);
+      othersLack(s, "p1", (l) => l.only !== undefined);
     });
 
     it("Auditor: the coins that reached the duffel from a room", () => {
@@ -205,6 +212,7 @@ describe("the round recap (design §15.6)", () => {
       const s = play(game(4, ["hacker"]), { p1: grab("lobby", 1, { ability: { kind: "hide", room: "vault" } }), p2: grab("vault", 3) });
       // Rang 3, then the usual drop and two Rooftop players: the real count after cooling (design §5.6).
       expect(mine(privateTo(s, "p1"))).toEqual(["You hid the Vault's bell: really 0 lit"]);
+      othersLack(s, "p1", (l) => l.only !== undefined || l.role === "hacker");
       expect(shared(lines(s, "p1"))).toEqual([]);
       for (const p of ["p2", "p3", "p4"]) expect(shared(lines(s, p))).toEqual(["Bell hidden in the Vault"]);
     });
@@ -223,12 +231,17 @@ describe("the round recap (design §15.6)", () => {
       expect(mine(own)[0]).toMatch(/^You absolved Ben: \d+ coins? set aside$/);
       const target = privateTo(s, "p2");
       expect(mine(target)).toEqual([expect.stringMatching(/^Your sins were absolved: \d+ coins? taken$/)]);
+      // Only the Priest sees the absolve, only its target the sins line; p3 and p4 see neither.
+      for (const other of ["p3", "p4"]) expect(lines(s, other).filter((l) => l.only)).toEqual([]);
+      othersLack(s, "p2", (l) => l.id === "absolved");
+      othersLack(s, "p1", (l) => l.id.startsWith("absolve."));
     });
 
     it("Mole: the tip-off's ring is only the Mole's line; it leaves no public mark", () => {
       const s = play(game(4, ["mole"]), { p1: grab("lobby", 1, { ability: { kind: "ring", room: "office" } }) });
       expect(mine(privateTo(s, "p1"))).toEqual(["Your tip-off rang the Office"]);
       expect(lines(s, "p1")[0]).toMatchObject({ art: "role", role: "mole", room: "office" });
+      othersLack(s, "p1", (l) => l.only !== undefined);
       for (const p of ["p2", "p3", "p4"]) expect(lines(s, p)).toEqual([]);
     });
 
@@ -303,6 +316,8 @@ describe("the round recap (design §15.6)", () => {
     s = play(next(play(s, {})), {});
     expect(mine(privateTo(s, "p1"))).toEqual(["Inside tip: Ben is the Lookout"]);
     expect(lines(s, "p1").find((l) => l.only)).toMatchObject({ art: "tip", only: "you", players: ["p2"] });
+    // Ben (the subject) and everyone else get no tip line.
+    othersLack(s, "p1", (l) => l.art === "tip" || l.only !== undefined);
   });
 
   it("public lines come first, then yours", () => {

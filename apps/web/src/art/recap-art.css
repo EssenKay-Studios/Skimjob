@@ -78,10 +78,10 @@
 }
 .recap-scene__more {
   align-self: center;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: var(--radius-chip);
   background: var(--paper-hi);
-  font: 700 12px/1.2 var(--font-ui);
+  font: 700 11px/1.2 var(--font-ui);
 }
 /* The coins taken there, as a tag on the frame. */
 .recap-scene__coins {

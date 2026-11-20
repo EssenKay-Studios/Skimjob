@@ -34,6 +34,20 @@ describe("the round recap", () => {
     expect(out).not.toContain("recap__who");
   });
 
+  it("a camera frame holds at most three crooks, else two and \"+N\", so it fits a phone's 92 px scene", () => {
+    const crew = new Map(Array.from({ length: 12 }, (_, i) => [`p${i + 1}`, { name: `P${i + 1}`, look: i, bot: false, tag: `P${i + 1}` }] as const));
+    const frame = (n: number) => {
+      const players = Array.from({ length: n }, (_, i) => `p${i + 2}`);
+      const out = renderToStaticMarkup(createElement(RoundRecap, { round: 3, lines: [{ id: "c", art: "camera", room: "vault", only: "cameras", players, taken: 9, text: "Cameras" }], crew, bulbs: 5, bustStars: 3 }));
+      const crooks = /<span class="recap-scene__crooks">(.*?)<\/span>/.exec(out)![1]!;
+      return { avatars: (crooks.match(/class="crook-avatar"/g) ?? []).length, more: /recap-scene__more">\+(\d+)</.exec(crooks)?.[1] ?? null };
+    };
+    expect(frame(3)).toEqual({ avatars: 3, more: null });
+    expect(frame(4)).toEqual({ avatars: 2, more: "2" });
+    // The most a 12-seat game can see: 11.
+    expect(frame(11)).toEqual({ avatars: 2, more: "9" });
+  });
+
   it("shows one quiet line for a round with nothing to list", () => {
     const out = html([]);
     expect(out.match(/<li /g)).toHaveLength(1);

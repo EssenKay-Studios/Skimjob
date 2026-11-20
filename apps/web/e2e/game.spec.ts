@@ -329,7 +329,7 @@ test("This round recaps the round just resolved: its public result, then your ca
   const wanted = Number(/Wanted (\d+)/.exec((await page.locator(".hud__wanted .wanted").getAttribute("aria-label")) ?? "")![1]);
   if (wanted > 0) await expect(shared.filter({ hasText: `Wanted up to ${wanted}` })).toHaveCount(1);
   else await expect(shared.filter({ hasText: /raided|Wanted/ })).toHaveCount(0);
-  for (const t of await shared.allTextContents()) expect(t).toMatch(/^(\w[\w' ]* raided: \d+ coins? seized|Wanted up to \d|Rooftop cooled (the \w[\w' ]*|Security)( twice| by \d+)?|Power cut in .+|Bell hidden in .+|.+ reopens next round|Someone bought .+)$/);
+  for (const t of await shared.allTextContents()) expect(t).toMatch(/^(\w[\w' ]* raided: \d+ coins? seized|Wanted up to \d|Rooftop cooled (the \w[\w' ]*|Security)( twice| three times| \d+ times)?|Power cut in .+|Bell hidden in .+|.+ reopens next round|Someone bought .+)$/);
   // Only you: who your cameras saw in the Vault and how many coins were taken there, in the private band.
   const cams = items.filter({ hasText: /Cameras/ });
   await expect(cams).toHaveCount(1);

@@ -125,7 +125,7 @@ function Raid({ uid }: { uid: string }) {
       <rect width={W} height={H} fill="var(--art-siren-r)" opacity=".16" />
       <rect x={-20} y={42} width={W + 40} height="16" fill={`url(#${uid}-tape)`} stroke={INK} strokeWidth="1.6" transform="rotate(-10 80 50)" />
       <rect x={-20} y={58} width={W + 40} height="16" fill={`url(#${uid}-tape)`} stroke={INK} strokeWidth="1.6" transform="rotate(8 80 66)" />
-      <g transform="translate(132 26)">
+      <g transform="translate(130 22) scale(1.45)">
         <path d="M-26 6L0 0 -26 -6Z" fill="var(--art-siren-r)" opacity=".35" />
         <path d="M26 6L0 0 26 -6Z" fill="var(--art-siren-b)" opacity=".35" />
         <path d="M-9 5A9 9 0 0 1 0 -4V5Z" fill="var(--art-siren-r)" />
@@ -230,13 +230,16 @@ function Poster({ from, to, max }: { from: number; to: number; max: number }) {
   );
 }
 
-/** Crooks in the camera's frame, at most four (the rest as "+N"). */
+/** At most this many crooks fit a frame's foot at phone width (92 px); more show two and "+N". */
+const IN_FRAME = 3;
+
+/** Crooks in the camera's frame, at most three (else two and "+N": the line's text names everyone). */
 function InFrame({ players, crew, side = false }: { players: readonly PlayerId[]; crew: ReadonlyMap<PlayerId, SeatLook>; side?: boolean }) {
-  const shown = players.slice(0, players.length > 4 ? 3 : 4);
+  const shown = players.slice(0, players.length > IN_FRAME ? IN_FRAME - 1 : IN_FRAME);
   return (
     <span className={side ? "recap-scene__crooks recap-scene__crooks--side" : "recap-scene__crooks"}>
       {shown.map((p) => (
-        <CrookAvatar key={p} name={crew.get(p)?.name ?? p} look={crew.get(p)?.look ?? 0} tag={crew.get(p)?.tag} bot={crew.get(p)?.bot ?? false} size={26} />
+        <CrookAvatar key={p} name={crew.get(p)?.name ?? p} look={crew.get(p)?.look ?? 0} tag={crew.get(p)?.tag} bot={crew.get(p)?.bot ?? false} size={22} />
       ))}
       {players.length > shown.length && <b className="recap-scene__more">+{players.length - shown.length}</b>}
     </span>
@@ -306,11 +309,12 @@ export function RecapScene({ line, bulbs, bustStars, crew }: RecapSceneProps) {
       over = (
         <>
           <CameraWash dark={art === "offline"} />
-          {line?.role ? (
-            <g transform="translate(14 14) scale(1.25)" color="var(--paper-hi)">
-              <circle cx="12" cy="12" r="12.4" fill="var(--sky)" stroke={INK} strokeWidth="1.6" />
+          {line?.role || line?.perk ? (
+            // A Lookout's feed carries its binoculars, a planted sighting its pinned snapshot; Security and Tail the CCTV badge.
+            <g transform="translate(14 14) scale(1.25)">
+              <circle cx="12" cy="12" r="12.4" fill={line.role ? "var(--sky)" : "var(--lead-market-l)"} stroke={INK} strokeWidth="1.6" />
               <g transform="translate(3.6 3.6) scale(.7)" color={INK}>
-                <RoleIcon role={line.role} size={24} />
+                {line.role ? <RoleIcon role={line.role} size={24} /> : <PerkArt perk={line.perk!} />}
               </g>
             </g>
           ) : (
