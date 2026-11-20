@@ -1,0 +1,136 @@
+/* "This round"'s recap (components/RoundRecap.tsx): a list of drawn stickers, one short line each;
+   public lines on the paper with the ledger's dashed rules, yours in the "only you" band. Tokens only. */
+.recap {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.recap__line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  animation: recap-in 0.45s var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.recap__line:not(.recap__line--mine) + .recap__line:not(.recap__line--mine) {
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--rule);
+}
+/* Stickers sit a little crooked, alternating (ui-style §1: nothing is perfectly straight). */
+.recap__line:nth-child(odd) .recap-scene {
+  rotate: -1.2deg;
+}
+.recap__line:nth-child(even) .recap-scene {
+  rotate: 1deg;
+}
+.recap__body,
+.recap__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The words, then the "i" at the end of the line. */
+.recap__body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.recap__body .recap__text {
+  flex: 1;
+}
+.recap__line .infotip {
+  flex: none;
+  margin: -6px 0;
+}
+.recap__text {
+  font: 500 15px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.recap__line--quiet .recap__text {
+  color: var(--mute);
+}
+/* Yours: "Only you · …" across the top of the band, then the scene and its words. */
+.recap__line--mine .power-note {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  position: relative;
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 0;
+  min-width: 0;
+}
+.recap__line--mine .power-note__body,
+.recap__line--mine .power-note__body > span:last-child {
+  display: contents;
+}
+.recap__line--mine .power-note__who {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding-right: 34px;
+}
+/* Yours: the "i" sits in the band's top corner, at the end of the "Only you" row, so the words keep the band's width. */
+.recap__line--mine .infotip {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  margin: 0;
+}
+/* Phones: a smaller scene leaves the words room. */
+@media (max-width: 480px) {
+  .recap .recap-scene {
+    width: 92px;
+    height: 58px;
+  }
+  .recap .recap-scene__glyph > svg {
+    width: 32px;
+    height: 32px;
+  }
+}
+@keyframes recap-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap__line {
+    animation: none;
+  }
+}
+
+/* "Last round" while planning: closed by default, under the move. */
+.recap-last > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font: 700 17px/1.2 var(--font-hand);
+  color: var(--ink);
+}
+.recap-last > summary::-webkit-details-marker {
+  display: none;
+}
+/* The sealed vote's chevron (meetings.css). */
+.recap-last > summary::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  rotate: -45deg;
+  transition: rotate 0.25s var(--spring);
+}
+.recap-last[open] > summary::before {
+  rotate: 45deg;
+}
+.recap-last[open] > summary {
+  margin-bottom: 8px;
+}

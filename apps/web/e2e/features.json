@@ -94,5 +94,8 @@
   "apps/web/src/game/snapshot.ts": "@alibi",
   "apps/web/src/screens/GalleryAlibi.tsx": "@alibi",
   "apps/web/src/game/guide.ts": "@learn",
-  "apps/web/src/game/useGuide.ts": "@learn"
+  "apps/web/src/game/useGuide.ts": "@learn",
+  "apps/web/src/game/recap.ts": "@recap",
+  "apps/web/src/components/RoundRecap.tsx": "@recap",
+  "apps/web/src/screens/GalleryRecap.tsx": "@recap"
 }

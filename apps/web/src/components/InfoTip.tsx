@@ -5,7 +5,8 @@
 // screen closes it; a scroll or resize only moves it along. The tip is a native
 // popover, so it sits above sheets and is never clipped. With `children`, the
 // button shows them before the "i" and they name it, with "What it means" after
-// for screen readers (the top bar's event strip, §15.6).
+// for screen readers (the top bar's event strip, §15.6). With `about`, the "i" is named for what it sits
+// beside ("About: Vault raided") rather than for its tip's title (a recap line, §15.6).
 import { infoText, type InfoRef } from "@skimjob/content";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { Close } from "./icons";
@@ -25,7 +26,7 @@ let pinnedTip: string | undefined;
 /** Opens the "This game" rulebook; the tips under it end with a "More in This game" link. None: no link (outside a game, or inside the rulebook itself). */
 export const MoreInGame = createContext<(() => void) | null>(null);
 
-export function InfoTip({ info, children }: { readonly info: InfoRef; readonly children?: ReactNode }) {
+export function InfoTip({ info, children, about }: { readonly info: InfoRef; readonly children?: ReactNode; readonly about?: string }) {
   const entry = infoText(info);
   const more = useContext(MoreInGame);
   const id = useId();
@@ -147,7 +148,7 @@ export function InfoTip({ info, children }: { readonly info: InfoRef; readonly c
         ref={button}
         type="button"
         className={children ? "infotip__btn infotip__btn--label" : "infotip__btn"}
-        aria-label={children ? undefined : `About ${entry.name}`}
+        aria-label={children ? undefined : about ? `About: ${about}` : `About ${entry.name}`}
         aria-expanded={open}
         aria-controls={id}
         aria-describedby={`${id}-text`}

@@ -301,3 +301,59 @@ test("a game you're not in says so @move", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "No job here" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to the start" })).toBeVisible();
 });
+
+test("This round recaps the round just resolved: its public result, then your cameras, folded into Last round while planning @recap", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // The 1-hour preset; an absent guest keeps the round to its full length (it lies low on the Rooftop).
+  const idle = await browser.newContext();
+  const game = await startGame(page.request, { bots: 3, guests: [idle.request], sessionLength: "1h" });
+  await page.goto(`/game/${game.id}`);
+  await openPanel(page, "This round");
+  // design §3.4: watch the Vault from Security.
+  await pickRoom(page, "Security");
+  await page.getByRole("group", { name: "Room to watch" }).getByRole("button", { name: "Vault" }).click();
+  await page.locator(".move__lock").click();
+  await expect(page.locator(".move__done")).toHaveText(/^Grabbed from Security/);
+
+  // design §15.6: from the round's resolution, This round lists what it did.
+  await expect(page.getByRole("dialog", { name: "Psst. Where were you?" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("dialog", { name: "Psst. Where were you?" })).toBeHidden({ timeout: 30_000 });
+  await openPanel(page, "This round");
+  await expect(page.getByRole("heading", { name: "Round 1: what happened" })).toBeVisible();
+  const recap = page.getByRole("list", { name: "What round 1 did" });
+  // The public result, as the board and the top bar show it: every raided room, and Wanted after them.
+  const items = recap.getByRole("listitem");
+  const shared = items.filter({ hasNot: page.locator(".power-note") });
+  const wanted = Number(/Wanted (\d+)/.exec((await page.locator(".hud__wanted .wanted").getAttribute("aria-label")) ?? "")![1]);
+  if (wanted > 0) await expect(shared.filter({ hasText: `Wanted up to ${wanted}` })).toHaveCount(1);
+  else await expect(shared.filter({ hasText: /raided|Wanted/ })).toHaveCount(0);
+  for (const t of await shared.locator(".recap__text").allTextContents()) expect(t).toMatch(/^(\w[\w' ]* raided: \d+ coins? seized|Wanted up to \d|Rooftop cooled (the \w[\w' ]*|Security)( twice| three times| \d+ times)?|Power cut in .+|Bell hidden in .+|.+ reopens next round|Someone bought .+)$/);
+  // Only you: who your cameras saw in the Vault and how many coins were taken there, in the private band.
+  const cams = items.filter({ hasText: /Cameras/ });
+  await expect(cams).toHaveCount(1);
+  await expect(cams).toContainText("Only you · your cameras");
+  await expect(cams).toContainText(/Cameras: .+ in the Vault, \d+ taken|Cameras offline in the Vault/);
+  await shot(page, "recap");
+  // design §15.6: each line's "i" says why it happened; the cameras' says what Security shows.
+  await cams.getByRole("button", { name: /^About: Cameras/ }).click();
+  const why = page.getByRole("note", { name: "Security cameras" });
+  await expect(why).toBeVisible();
+  await expect(why).toContainText("every coin taken there, seized ones too");
+  await shot(page, "recap-tip");
+  await page.keyboard.press("Escape");
+  await expect(why).toBeHidden();
+
+  // design §15.6: while round 2 is planned, the recap folds into a closed "Last round" under the move.
+  await expect(page.getByRole("heading", { name: "Round 2 · Pick your room", level: 2 })).toBeVisible({ timeout: 60_000 });
+  const last = page.locator("details.recap-last");
+  await expect(last).not.toHaveAttribute("open", "");
+  await last.locator("summary").click();
+  await expect(last.getByRole("list", { name: "What round 1 did" }).getByRole("listitem").filter({ hasText: /Cameras/ })).toHaveCount(1);
+  await shot(page, "recap-last");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+  await idle.close();
+});

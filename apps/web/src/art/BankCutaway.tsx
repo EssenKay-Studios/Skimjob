@@ -253,7 +253,7 @@ function Siren({ x, y, reach, clip }: { x: number; y: number; reach: number; cli
  * The raid's sign (design §5.3), shared by every public mark on a room (owner, 19 Nov): CLOSED, POWER CUT
  * (with a crossed-out bulb) and REOPENED. It goes over the crooks, so a hat never hides it.
  */
-function RoomSign({ w, h, text, signW, icon = false }: { w: number; h: number; text: string; signW: number; icon?: boolean }) {
+export function RoomSign({ w, h, text, signW, icon = false }: { w: number; h: number; text: string; signW: number; icon?: boolean }) {
   return (
     <g className="bank-room__card">
       <g transform={`translate(${w / 2} ${h / 2 + 10}) rotate(-4)`} className="bank-room__closed-sign">
