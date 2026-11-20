@@ -1,0 +1,99 @@
+/* "This round"'s recap (components/RoundRecap.tsx): a list of drawn stickers, one short line each;
+   public lines on the paper with the ledger's dashed rules, yours in the "only you" band. Tokens only. */
+.recap {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.recap__line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  animation: recap-in 0.45s var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.recap__line:not(.recap__line--mine) + .recap__line:not(.recap__line--mine) {
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--rule);
+}
+/* Stickers sit a little crooked, alternating (ui-style §1: nothing is perfectly straight). */
+.recap__line:nth-child(odd) .recap-art {
+  rotate: -2deg;
+}
+.recap__line:nth-child(even) .recap-art {
+  rotate: 1.5deg;
+}
+.recap__body,
+.recap__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recap__body {
+  display: grid;
+  gap: 3px;
+}
+.recap__text {
+  font: 500 15px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.recap__line--quiet .recap__text {
+  color: var(--mute);
+}
+.recap__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.recap__line--mine .power-note {
+  flex: 1;
+  margin-top: 0;
+  align-items: center;
+}
+@keyframes recap-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap__line {
+    animation: none;
+  }
+}
+
+/* "Last round" while planning: closed by default, under the move. */
+.recap-last > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font: 700 17px/1.2 var(--font-hand);
+  color: var(--ink);
+}
+.recap-last > summary::-webkit-details-marker {
+  display: none;
+}
+/* The sealed vote's chevron (meetings.css). */
+.recap-last > summary::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  rotate: -45deg;
+  transition: rotate 0.25s var(--spring);
+}
+.recap-last[open] > summary::before {
+  rotate: 45deg;
+}
+.recap-last[open] > summary {
+  margin-bottom: 8px;
+}

@@ -14,6 +14,7 @@ import { AlibiSection } from "./GalleryAlibi";
 import { RevealSection } from "./GalleryReveal";
 import { InfoTipSection } from "./GalleryInfoTip";
 import { MarketSection } from "./GalleryMarket";
+import { RecapSection } from "./GalleryRecap";
 import { TeachingSection } from "./GalleryTeaching";
 import { ShellSection } from "./GalleryShell";
 import { Button, DangerButton } from "../components/Button";
@@ -326,6 +327,7 @@ export function Gallery() {
             <CaseSections />
 
             <AlibiSection />
+            <RecapSection />
 
             <RevealSection />
 

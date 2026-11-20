@@ -28,11 +28,13 @@ import { AwayRecap } from "../components/AwayRecap";
 import { CaseBoard } from "../components/CaseBoard";
 import { useAwayRecap, usePins, useSeatNotes, type NotesLoad } from "../game/notes";
 import type { DescribeContext } from "@skimjob/engine";
-import { BustedSpot, JobDoneSpot, WaitingSpot } from "../art/Spots";
+import { BustedSpot, JobDoneSpot } from "../art/Spots";
 import { SketchFrame } from "../components/SketchFrame";
 import { useToast } from "../components/Toast";
 import { Underline } from "../components/Underline";
 import { boardScene, seatLooks } from "../game/board";
+import { recapOf, recapRound } from "../game/recap";
+import { RoundRecap } from "../components/RoundRecap";
 import { cardName, describeEvent, roleName, roomName } from "@skimjob/engine";
 import {
   alibiDue,
@@ -267,7 +269,14 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       node: (
         <div className="round">
           {host && <GameHost gameId={gameId} game={host} view={view} control={channel.control} />}
-          {outcome ? <GameOver view={view} /> : <Actions view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} pick={pick} vote={vote} />}
+          {outcome ? (
+            <>
+              <GameOver view={view} />
+              <RecapPanel view={view} />
+            </>
+          ) : (
+            <Actions view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} pick={pick} vote={vote} />
+          )}
           {view.reveal && <Reveal summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} marks={myMarks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs} />}
         </div>
       ),
@@ -571,9 +580,12 @@ function Actions({ view, timers, offset, send, autoMeetings, pick, vote }: Board
       {/* design §10.2: the latest round's card is in This round only while the crew votes or decides a shakedown. */}
       {voting && <LatestCard view={view} send={send} />}
       {p.kind === "planning" ? (
-        <MovePanel key={p.round} view={view} round={p.round} timers={timers} offset={offset} send={send} pick={pick} />
-      ) : voting ? null : (
-        <WaitPanel view={view} />
+        <>
+          <MovePanel key={p.round} view={view} round={p.round} timers={timers} offset={offset} send={send} pick={pick} />
+          <RecapPanel view={view} folded />
+        </>
+      ) : (
+        <RecapPanel view={view} />
       )}
       {!voting && <MeetingsPanel view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} />}
     </>
@@ -627,24 +639,46 @@ function RoundCard({ view, send, round, title, board }: { view: PlayerView; send
   );
 }
 
-function WaitPanel({ view }: { view: PlayerView }) {
+/**
+ * design §15.6: "This round" from a round's resolution until the next planning (and at game over): what the
+ * round did, as short drawn lines. While the next round is planned it folds into a closed "Last round" under the move.
+ */
+function RecapPanel({ view, folded = false }: { view: PlayerView; folded?: boolean }) {
+  const round = recapRound(view);
+  const lines = useMemo(() => (round === null ? [] : recapOf(view, round)), [view, round]);
+  const crew = useMemo(() => seatLooks(view), [view]);
+  if (round === null) return null;
+  const list = <RoundRecap round={round} lines={lines} crew={crew} />;
+  if (folded)
+    return (
+      <SketchFrame seed="game-recap-last" radius={16} shadow={0.4} className="panel">
+        <details className="recap-last">
+          <summary>Last round · Round {round}</summary>
+          {list}
+        </details>
+      </SketchFrame>
+    );
   const p = view.phase;
-  // design §9.1–§9.3: a regular meeting or briefing is due, or the result window (an emergency can be called).
-  const text =
+  // design §9.1–§9.3: what comes next, when the crew waits on it.
+  const next =
     p.kind === "alibi"
-      ? `Round ${p.round}'s result is in. The crew is saying where they were.`
+      ? "The crew is saying where they were."
       : p.kind === "awaitingMeeting"
-      ? `${MEETING_TITLE[p.meeting]} opens next.`
-      : p.kind === "result" && view.emergencies > 0
-        ? `Round ${p.round}'s result is in. Anyone can call an emergency meeting before the next round.`
-        : "Hang tight.";
+        ? `${MEETING_TITLE[p.meeting]} opens next.`
+        : p.kind === "result" && view.emergencies > 0
+          ? "Anyone can call an emergency meeting before the next round."
+          : null;
   return (
-    <SketchFrame as="section" seed="game-wait" radius={16} shadow={0.4} className="panel wait" aria-live="polite">
-      <h2 className="panel__title">
-        <Underline seed="wait">Between rounds</Underline>
+    <SketchFrame as="section" seed="game-recap" radius={16} shadow={0.4} className="panel" aria-labelledby="recap-h">
+      <h2 id="recap-h" className="panel__title">
+        <Underline seed="recap">Round {round}: what happened</Underline>
       </h2>
-      <p>{text}</p>
-      <WaitingSpot className="panel__spot" />
+      {next && (
+        <p className="meta" aria-live="polite">
+          {next}
+        </p>
+      )}
+      {list}
     </SketchFrame>
   );
 }

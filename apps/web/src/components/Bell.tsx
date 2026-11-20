@@ -89,7 +89,7 @@ export function AlarmBell(props: AlarmBellProps) {
 }
 
 /** A five-point sheriff's star in a 20-unit box. */
-const STAR = Array.from({ length: 10 }, (_, i) => {
+export const STAR = Array.from({ length: 10 }, (_, i) => {
   const a = -Math.PI / 2 + (i * Math.PI) / 5;
   const r = i % 2 ? 3.7 : 8.8;
   return `${i ? "L" : "M"}${(10 + r * Math.cos(a)).toFixed(1)} ${(10 + r * Math.sin(a)).toFixed(1)}`;

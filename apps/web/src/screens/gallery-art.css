@@ -69,3 +69,8 @@
   gap: 16px;
   margin-top: 12px;
 }
+.g-recap-art {
+  display: inline-grid;
+  justify-items: center;
+  gap: 4px;
+}

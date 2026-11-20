@@ -529,7 +529,7 @@ export function CrookFigure({
 }
 
 /** "Seen on camera": a little CCTV camera on a sky disc, in its own 18-unit box. */
-function CameraBadge() {
+export function CameraBadge() {
   return (
     <>
       <circle cx="9" cy="9" r="8.6" fill="var(--sky)" stroke={INK} strokeWidth="1.6" />

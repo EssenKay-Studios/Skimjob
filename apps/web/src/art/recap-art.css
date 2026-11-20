@@ -1,0 +1,66 @@
+/* The round recap's stickers (art/RecapArt.tsx): a wobbly paper tile with a hatched shadow and its
+   drawing. Tokens only; the tile's tint says the kind of fact, as the case board's lead dots do. */
+.recap-art {
+  --recap-tint: var(--paper-hi);
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--ink);
+}
+.recap-art__tile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.recap-art__fill {
+  fill: var(--recap-tint);
+}
+.recap-art__glyph {
+  position: relative;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  margin: -2px 0 0 -2px;
+}
+.recap-art__glyph svg {
+  width: 100%;
+  height: 100%;
+}
+.recap-art__stack {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+}
+.recap-art__q {
+  position: absolute;
+  right: -3px;
+  top: -5px;
+  font: 700 17px/1 var(--font-hand);
+  color: var(--clay-d);
+}
+.recap-art__star {
+  fill: var(--gold);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.recap-art--raid { --recap-tint: var(--bad-l); }
+.recap-art--wanted { --recap-tint: var(--lead-wanted-l); }
+.recap-art--cool { --recap-tint: var(--good-l); }
+.recap-art--cut { --recap-tint: var(--art-sky-night); color: var(--paper-hi); }
+.recap-art--reopen { --recap-tint: var(--lead-round-l); }
+.recap-art--hidden { --recap-tint: var(--paper2); }
+.recap-art--sold { --recap-tint: var(--lead-market-l); }
+.recap-art--camera,
+.recap-art--offline { --recap-tint: var(--lead-room-l); }
+.recap-art--shoes,
+.recap-art--tip,
+.recap-art--role { --recap-tint: var(--paper-hi); }
+.recap-art--quiet { --recap-tint: var(--oat); }

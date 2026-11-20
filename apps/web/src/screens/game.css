@@ -283,10 +283,7 @@
   min-width: 0;
 }
 
-/* ---------- Spot illustrations (waiting, empty case file, game over) ---------- */
-.panel__spot {
-  max-width: 200px;
-}
+/* ---------- Spot illustration (game over) ---------- */
 .over__spot {
   max-width: 220px;
 }
