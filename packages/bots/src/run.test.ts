@@ -76,11 +76,12 @@ describe("all-bot games — design §19.3", () => {
     const c = config(5, "frozen");
     const agents: Agent[] = createBots(c.players, mix(MIXED), "frozen").map((bot) => ({
       player: bot.player,
-      act: (view) => {
+      act: (view, heard) => {
         expect(view.me.id).toBe(bot.player);
         deepFreeze(view); // a bot that wrote to its view would throw here (ESM is strict)
-        return bot.act(view);
+        return bot.act(view, heard);
       },
+      plan: (view, heard) => (deepFreeze(view), bot.plan!(view, heard)),
     }));
     const { state, rejections } = runBotGame(c, agents);
     expect(state.phase.kind).toBe("ended");

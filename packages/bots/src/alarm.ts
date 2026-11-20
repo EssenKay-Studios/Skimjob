@@ -49,9 +49,13 @@ const softShoes = (view: PlayerView): boolean => ofType(view.caseFile, "perkBoug
  * Others' rings are unknown until the round resolves (design §5.2).
  */
 export function raidRisk(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {
+  return ((view.bells[room] ?? 0) + myRings(view, job, room, coins)) / (job.alarm.bulbs + 1);
+}
+
+/** The rings of the bot's own grab of `coins` in `room`: the engine's `ringsOf`, one fewer for the Locksmith (design §5.2), none in Soft shoes (§12). */
+export function myRings(view: PlayerView, job: JobDef, room: RoomId, coins: number): number {
   const power = myPower(view);
-  const rings = softShoes(view) ? 0 : ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0);
-  return ((view.bells[room] ?? 0) + rings) / (job.alarm.bulbs + 1);
+  return softShoes(view) ? 0 : ringsOf(roomDef(job, room), coins, power?.kind === "muffle" ? power.fewerRings : 0);
 }
 
 /** Whether the bot's own grab of `coins` rings `room` past its last bulb: a raid. design §5.3 */

@@ -371,8 +371,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     let state = start;
     let changed = false;
     const heard = await chat.heard(gameId, seat.player);
-    const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed), heard });
-    for (const command of agent.act(view)) {
+    const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed) });
+    for (const command of agent.act(view, heard)) {
       if (isOver(state.phase)) break;
       const r = await apply(gameId, state, { ...command, player: agent.player });
       if (!r.ok) {

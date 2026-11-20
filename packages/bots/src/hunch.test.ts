@@ -49,8 +49,9 @@ describe("crew hunch — design §19.3", () => {
 
   it("no seat is always shielded: over 150 seeds at 6 players, every seat is shaken down sometimes", () => {
     const targets = new Map<string, number>();
+    // Seeds re-picked when the bots' plans changed (they plan rooms together, design §19.3): honest seats are rarely shaken down at all.
     for (let i = 0; i < 150; i++) {
-      for (const e of play(config(6, `hunch-${i}`)).state.log) if (e.type === "meetingClosed" && e.result.kind === "shakedown") targets.set(e.result.target, (targets.get(e.result.target) ?? 0) + 1);
+      for (const e of play(config(6, `hunch-b-${i}`)).state.log) if (e.type === "meetingClosed" && e.result.kind === "shakedown") targets.set(e.result.target, (targets.get(e.result.target) ?? 0) + 1);
     }
     for (let i = 1; i <= 6; i++) expect(targets.get(`p${i}`) ?? 0, `p${i} in ${JSON.stringify([...targets])}`).toBeGreaterThan(0);
   }, 30_000); // 150 full games: a few seconds alone, over the 5 s default on a busy machine

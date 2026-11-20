@@ -311,7 +311,7 @@ describe("alibis — design §11.3", () => {
       const sent: PlayerCommand[] = [];
       const agents = c.players.map((p) => {
         const bot = createBot({ player: p.id, personality, seed: p.id, crewSeed: "crew" });
-        return { ...bot, act: (v: Parameters<typeof bot.act>[0]) => { const out = bot.act(v); sent.push(...out); return out; } };
+        return { ...bot, act: (...args: Parameters<typeof bot.act>) => { const out = bot.act(...args); sent.push(...out); return out; } };
       });
       const { state } = runBotGame(c, agents);
       expect(sent.some((x) => x.type === "postAlibi")).toBe(true);

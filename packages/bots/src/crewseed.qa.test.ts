@@ -12,6 +12,7 @@
 import { handleCommand, replay, setupEvents, viewFor, type Command, type GameConfig, type GameState, type PlayerCommand, type PlayerView } from "@skimjob/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { Agent, BotOptions } from "./bot";
+import type { Heard } from "./whisper";
 
 const captured = vi.hoisted(() => [] as BotOptions[]);
 vi.mock("./bot", async (importOriginal) => {
@@ -146,10 +147,10 @@ function recordedBots(n: number, crewSeed: string) {
   const agents: Agent[] = Array.from({ length: n }, (_, i) => {
     const bot = createBot({ player: `p${i + 1}`, personality: PERSONALITIES[KINDS[i % 3]!], seed: `bot/${i}`, crewSeed });
     return {
-      player: bot.player,
-      act: (view: PlayerView) => {
+      ...bot,
+      act: (view: PlayerView, heard?: readonly Heard[]) => {
         if (view.phase.kind === "meeting" && i === 0) meetingViews.push(view);
-        const out = bot.act(view);
+        const out = bot.act(view, heard);
         sent.push(...out);
         return out;
       },

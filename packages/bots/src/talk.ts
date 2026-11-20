@@ -14,6 +14,7 @@ import { opinionScores, weighted, type Random } from "./bot";
 import { accused } from "./claims";
 import type { Personality } from "./personalities";
 import { jobOf, lastResolvedRound, ofType, saidRooms } from "./read";
+import { offerFits, toldPlan, type Offer, type Plan } from "./plan";
 import { mostSuspicious } from "./suspicion";
 import { opinionOf, type Heard } from "./whisper";
 
@@ -60,8 +61,9 @@ export function lineFor(view: PlayerView, p: Personality, random: Random, trigge
   const last = lastResolvedRound(view);
   const was = last > 0 ? storyRoom(view, last) : null;
   const hasAlibi = [...saidRooms(view).values()].some((r) => r.has(me));
-  // design §10: only a bot that never lies names its room before its alibi is in (an alibi can be a cover).
-  const going = phase === "planning" && view.me.move && p.lie === 0 ? view.me.move.room : null;
+  // design §10, §19.3: the room it told while planning is its story; else only a bot that never lies names its room before its alibi is in.
+  const told = phase === "planning" ? toldPlan(view, heard) : null;
+  const going = told ? told.room : phase === "planning" && view.me.move && p.lie === 0 ? view.me.move.room : null;
 
   const scores = opinionScores(view, opinionOf(view, p, heard));
   const top = mostSuspicious(scores);
@@ -111,6 +113,19 @@ export function lineFor(view: PlayerView, p: Personality, random: Random, trigge
     if (going) options.push([{ kind: "going", room: going }, 1]);
   }
   return weighted(options, random) ?? null;
+}
+
+/** The line that tells the crew a plan (design §15.2): the room and its coins, or just the room for one with none. */
+export const planLine = (plan: Plan): Line => (plan.coins > 0 ? { kind: "plan", room: plan.room, n: plan.coins } : { kind: "going", room: plan.room });
+
+/**
+ * A bot's answer to a person's split offer (design §19.3), or null when it isn't planning that room:
+ * a deal when it fits the room's bell, else what does fit, each.
+ */
+export function offerAnswer(view: PlayerView, offer: Offer, heard: readonly Heard[]): Line | null {
+  if (toldPlan(view, heard)?.room !== offer.room) return null;
+  const { fits, each } = offerFits(view, offer, heard);
+  return fits ? { kind: "deal", room: offer.room, n: offer.coins } : { kind: "nodeal", room: offer.room, n: each };
 }
 
 /** A line without case, punctuation or spacing, to compare repeats. */

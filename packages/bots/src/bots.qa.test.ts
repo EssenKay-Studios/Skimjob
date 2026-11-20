@@ -40,9 +40,9 @@ const rotate = (offset: number) => (_: unknown, i: number): Personality => PERSO
 function recording(agents: readonly Agent[]) {
   const sent: { view: PlayerView; command: PlayerCommand }[] = [];
   const wrapped = agents.map((a): Agent => ({
-    player: a.player,
-    act: (view) => {
-      const out = a.act(view);
+    ...a,
+    act: (view, heard) => {
+      const out = a.act(view, heard);
       for (const command of out) sent.push({ view, command });
       return out;
     },
@@ -162,8 +162,9 @@ describe("QA: bots never read the state, only their view — design §19.3", () 
       const detached = runBotGame(
         c,
         createBots(c.players, rotate(1), "json").map((a): Agent => ({
-          player: a.player,
-          act: (v) => a.act(JSON.parse(JSON.stringify(v)) as PlayerView),
+          ...a,
+          act: (v, heard) => a.act(JSON.parse(JSON.stringify(v)) as PlayerView, heard),
+          plan: (v, heard) => a.plan!(JSON.parse(JSON.stringify(v)) as PlayerView, heard),
         })),
       );
       expect(JSON.stringify(detached.state.log)).toBe(JSON.stringify(normal.state.log));
@@ -235,9 +236,14 @@ describe("QA: vandalising a view doesn't touch the game — design §19.3", () =
     const wrecked = runBotGame(
       c,
       createBots(c.players, rotate(3), "vandal").map((a): Agent => ({
-        player: a.player,
-        act: (view) => {
-          const out = a.act(view);
+        ...a,
+        act: (view, heard) => {
+          const out = a.act(view, heard);
+          vandalise(view);
+          return out;
+        },
+        plan: (view, heard) => {
+          const out = a.plan!(view, heard);
           vandalise(view);
           return out;
         },

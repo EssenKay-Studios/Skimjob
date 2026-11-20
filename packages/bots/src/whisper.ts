@@ -10,10 +10,16 @@ import type { Personality } from "./personalities";
 import { jobOf, ofType, saidRooms } from "./read";
 import { suspicion } from "./suspicion";
 
-/** One whisper, sent while planning `round`. A sighting is from the round before it. */
+/**
+ * One whisper, sent while planning `round`. A sighting is from the round before it. A plan is where its
+ * sender says it is heading this round and the coins it says it grabs (null: a person who named no
+ * number); a split offer is a person's "`coins` each in `room`" (design §19.3).
+ */
 export type Whisper =
   | { readonly kind: "seen"; readonly round: number; readonly player: PlayerId; readonly room: RoomId }
-  | { readonly kind: "distrust"; readonly round: number; readonly player: PlayerId };
+  | { readonly kind: "distrust"; readonly round: number; readonly player: PlayerId }
+  | { readonly kind: "plan"; readonly round: number; readonly room: RoomId; readonly coins: number | null }
+  | { readonly kind: "split"; readonly round: number; readonly room: RoomId; readonly coins: number };
 
 /** A whisper the bot received (or a person's crew message read as one), and who sent it. */
 export interface Heard {
@@ -31,8 +37,8 @@ export const NO_OPINION: Opinion = { suspicion: new Map() };
 /** What a whisper adds to suspicion, on the board's scale (design §15.4: one ⚠ is 1 point): a lie caught counts like a ⚠, a warning three quarters of one, at full belief (two from trusted senders carry Honest to a vote). */
 export const WHISPER_WEIGHTS = { lie: 1, whispered: 0.75 } as const;
 
-/** Its chance of lying in a whisper: liars with little team spirit (Honest and Cautious never do). */
-const lieChance = (p: Personality) => p.lie * (1 - p.teamSpirit);
+/** Its chance of lying in a whisper or a plan: liars with little team spirit (Honest and Cautious never do). */
+export const lieChance = (p: Personality) => p.lie * (1 - p.teamSpirit);
 /** How readily it believes a whisper from someone it fully trusts: team players believe; the cautious and the selfish less. */
 const credulity = (p: Personality) => p.teamSpirit * (1 - p.caution / 2);
 
@@ -63,7 +69,10 @@ export function whisperFor(view: PlayerView, p: Personality, random: Random, to:
 export function whisperText(view: PlayerView, w: Whisper): string {
   const name = (id: PlayerId) => view.players.find((o) => o.id === id)?.name ?? id;
   const room = (r: RoomId) => roomDef(jobOf(view), r).name;
-  return w.kind === "seen" ? `Last round I saw ${name(w.player)} in the ${room(w.room)}.` : `Don't trust ${name(w.player)}.`;
+  if (w.kind === "seen") return `Last round I saw ${name(w.player)} in the ${room(w.room)}.`;
+  if (w.kind === "distrust") return `Don't trust ${name(w.player)}.`;
+  if (w.kind === "split") return `${w.coins} each in the ${room(w.room)}?`;
+  return w.coins ? `${room(w.room)} for me, ${w.coins} coins.` : `${room(w.room)} for me.`;
 }
 
 /**
@@ -83,7 +92,7 @@ export function opinionOf(view: PlayerView, p: Personality, heard: readonly Hear
   for (const { from, whisper } of heard) {
     const trust = credulity(p) / (1 + Math.max(0, scores.get(from) ?? 0));
     if (whisper.kind === "distrust") add(whisper.player, w.whispered * trust);
-    else {
+    else if (whisper.kind === "seen") {
       const round = whisper.round - 1;
       const mine = ofType(view.caseFile, "roomSighting").find((e) => e.round === round);
       // design §11.1: nobody is seen in a blacked-out room, so it can't check a sighting there.
