@@ -151,8 +151,6 @@ export interface ChatPanelProps {
   readonly events?: readonly FeedEvent[];
   /** Whether others are told that a DM happened (the host's setting). */
   readonly dmNotices?: boolean;
-  /** Whether bots read DMs (Talking bots on, not in Learn the game): then they can be DM'd too. design §15.2 */
-  readonly botsRead?: boolean;
   /** Unsent drafts per thread. Held by the caller, so one survives the panel closing (the phone sheet) and a tab switch. */
   readonly drafts: ChatDrafts;
   readonly onDraft: (thread: ThreadId, text: string) => void;
@@ -168,7 +166,7 @@ export interface ChatPanelProps {
 export type ChatDrafts = Readonly<Partial<Record<ThreadId, string>>>;
 
 export function ChatPanel(props: ChatPanelProps) {
-  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, botsRead = false, drafts, onDraft, thread, opened, onThread, scroll, className } = props;
+  const { me, people, chat, read, onRead, send, connection, evidence, events = [], dmNotices = true, drafts, onDraft, thread, opened, onThread, scroll, className } = props;
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const ctx = useMemo(
     () => ({
@@ -182,7 +180,9 @@ export function ChatPanel(props: ChatPanelProps) {
   const [picker, setPicker] = useState<"none" | "dm" | "evidence">("none");
   const partners = dmPartners(chat, me, opened);
   const partner = partnerOf(thread);
-  const dmable = people.filter((p) => p.id !== me && (botsRead || !p.isBot));
+  const dmable = people.filter((p) => p.id !== me);
+  // design §15.2: DMs are not for bots. A bot's thread shows a note instead of its messages and a composer.
+  const toBot = partner !== null && (byId.get(partner)?.isBot ?? false);
   const items = useMemo(() => feedFor(chat, thread, me, events), [chat, thread, me, events]);
   const pageVisible = usePageVisible();
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -280,31 +280,30 @@ export function ChatPanel(props: ChatPanelProps) {
 
       {picker === "dm" && (
         <div className="chat__picker" role="group" aria-label="Message a player privately">
-          {dmable.length === 0 ? (
-            <p className="meta">Nobody to DM: everyone else here is a bot, and bots don't read messages.</p>
-          ) : (
-            dmable.map((p) => (
-              <Button key={p.id} variant="secondary" seed={`dm-${p.id}`} className="chat__person" onClick={() => startDm(p.id)}>
-                <Avatar name={p.name} seat={seatOf(p.id)} size={26} bot={p.isBot} title={p.name} />
-                <span className="chat__ellipsis">{p.name}</span>
-              </Button>
-            ))
-          )}
+          {dmable.map((p) => (
+            <Button key={p.id} variant="secondary" seed={`dm-${p.id}`} className="chat__person" onClick={() => startDm(p.id)}>
+              <Avatar name={p.name} seat={seatOf(p.id)} size={26} bot={p.isBot} title={p.name} />
+              <span className="chat__ellipsis">{p.name}</span>
+            </Button>
+          ))}
         </div>
       )}
 
-      <p className="meta chat__note">
-        {partner
-          ? `Only you and ${threadName} see what's said here.${dmNotices ? " The crew sees that you two are talking." : ""}`
-          : "Everyone in the crew sees this. Typed claims aren't proof: share evidence for that."}
-      </p>
+      {!toBot && (
+        <p className="meta chat__note">
+          {partner
+            ? `Only you and ${threadName} see what's said here.${dmNotices ? " The crew sees that you two are talking." : ""}`
+            : "Everyone in the crew sees this. Typed claims aren't proof: share evidence for that."}
+        </p>
+      )}
       {connection !== "open" && (
         <p className="chat__conn" role="status">
           {connection === "signedOut" ? "Signed out: sign in again to chat." : "Connection lost. Trying again; you'll catch up on anything missed."}
         </p>
       )}
 
-      <div className="chat__feed-wrap">
+      {/* Kept mounted while hidden, so the feed keeps its place for the other threads. */}
+      <div className="chat__feed-wrap" hidden={toBot}>
         <ol ref={feed} className="chat__feed" onScroll={onScroll} aria-label={partner ? `Messages with ${threadName}` : "Crew messages"} aria-live="polite" tabIndex={0}>
           {items.map((item) => (
             <FeedRow key={item.key} item={item} ctx={ctx} />
@@ -320,22 +319,36 @@ export function ChatPanel(props: ChatPanelProps) {
         )}
       </div>
 
-      <Composer
-        key={thread}
-        inputRef={composer}
-        sent={sent}
-        to={partner}
-        toName={threadName}
-        send={send}
-        online={connection === "open"}
-        evidence={evidence}
-        picking={picker === "evidence"}
-        // Closing after a share leaves the DM picker alone if it was opened meanwhile.
-        onPick={(on) => setPicker((p) => (on ? "evidence" : p === "evidence" ? "none" : p))}
-        draft={drafts[thread] ?? ""}
-        onDraft={(text) => onDraft(thread, text)}
-      />
+      {toBot ? (
+        <NotForBots name={threadName} />
+      ) : (
+        <Composer
+          key={thread}
+          inputRef={composer}
+          sent={sent}
+          to={partner}
+          toName={threadName}
+          send={send}
+          online={connection === "open"}
+          evidence={evidence}
+          picking={picker === "evidence"}
+          // Closing after a share leaves the DM picker alone if it was opened meanwhile.
+          onPick={(on) => setPicker((p) => (on ? "evidence" : p === "evidence" ? "none" : p))}
+          draft={drafts[thread] ?? ""}
+          onDraft={(text) => onDraft(thread, text)}
+        />
+      )}
     </SketchFrame>
+  );
+}
+
+/** In place of a bot's DM thread: bots don't take DMs; they answer in crew chat (design §15.2). */
+export function NotForBots({ name }: { readonly name: string }) {
+  return (
+    <div className="chat__bot-note" role="note">
+      <h3 className="chat__bot-note-title">Not for bots</h3>
+      <p>{name} doesn't take DMs. Ask in crew chat: bots answer there.</p>
+    </div>
   );
 }
 

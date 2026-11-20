@@ -497,6 +497,10 @@ describe("acceptance: a full game over sockets (docs/m2-plan.md M2-3)", () => {
           } else if ("dmNotice" in msg) {
             // Bot-to-bot whispers (#352): who messaged whom, never what. design §15.2
             expect(Object.keys(msg.dmNotice).sort()).toEqual(["at", "from", "to"]);
+          } else if ("chat" in msg) {
+            // design §15.2: the bots' crew lines, plain text to everyone; never a DM, never a whisper's structure.
+            expect(msg.chat.to).toBeNull();
+            expect(Object.keys(msg.chat).sort()).toEqual(["at", "from", "id", "text", "to", "verified"]);
           } else if (!("chatHistory" in msg)) {
             expect(Object.keys(msg).sort()).toEqual("ok" in msg ? ["id", "ok"] : ["id", "reason", "rejected"]);
           }

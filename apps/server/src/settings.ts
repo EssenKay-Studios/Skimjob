@@ -17,8 +17,6 @@ export interface LobbySettings {
   readonly eventsEnabled: boolean;
   /** Others see that a DM happened (design §15.2). Server-only; M2-8. */
   readonly dmNotices: boolean;
-  /** Bots decide with the LLM (#348) and talk in crew chat (#349). */
-  readonly talkingBots: boolean;
 }
 
 export const DEFAULT_SETTINGS: LobbySettings = {
@@ -27,7 +25,6 @@ export const DEFAULT_SETTINGS: LobbySettings = {
   roleList: "exact",
   eventsEnabled: true,
   dmNotices: true,
-  talkingBots: true,
 };
 
 /** Session cookie lifetime. */
@@ -65,7 +62,7 @@ export function parseSettings(input: unknown): { ok: true; settings: LobbySettin
   if (!(SESSION_LENGTHS as readonly unknown[]).includes(s.sessionLength)) return { ok: false, error: `sessionLength must be one of ${SESSION_LENGTHS.join(", ")}` };
   if (!(VOTE_VISIBILITIES as readonly unknown[]).includes(s.voteVisibility)) return { ok: false, error: `voteVisibility must be one of ${VOTE_VISIBILITIES.join(", ")}` };
   if (!(ROLE_LISTS as readonly unknown[]).includes(s.roleList)) return { ok: false, error: `roleList must be one of ${ROLE_LISTS.join(", ")}` };
-  for (const k of ["eventsEnabled", "dmNotices", "talkingBots"] as const) {
+  for (const k of ["eventsEnabled", "dmNotices"] as const) {
     if (typeof s[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
   }
   return { ok: true, settings: s as unknown as LobbySettings };

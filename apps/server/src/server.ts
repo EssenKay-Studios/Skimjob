@@ -6,7 +6,6 @@ import { authRoutes, sessions, type AuthProvider } from "./auth";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { liveRoutes, type Live } from "./live";
-import type { LlmRole } from "./llm/layer";
 import type { LlmProvider } from "./llm/types";
 import { hostRoutes } from "./host";
 import { HttpError, lobbyRoutes } from "./lobby";
@@ -50,8 +49,8 @@ export interface ServerDeps {
   readonly gameSeed?: () => string;
   /** Let the start request name the game's seed (`{ seed }`), so an E2E spec replays one game. Never in production (startup.ts). */
   readonly seedFromRequest?: boolean;
-  /** The LLM layer, when it is on with a decision model (main.ts): bots in games with Talking bots on decide (#348) and chat (#349) with it. */
-  readonly llm?: ((gameId: string, role: LlmRole) => LlmProvider) | undefined;
+  /** The LLM layer, when it is on with a model (main.ts): it reads what people type in crew chat for the bots (design §19.3). */
+  readonly llm?: ((gameId: string) => LlmProvider) | undefined;
 }
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
@@ -82,14 +81,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
   });
 
-  const scheduler = createScheduler({ db, clock: deps.clock, log: app.log, system: (gameId, command, key) => live.deadline(gameId, key, command), resync: (gameId) => live.settle(gameId), lastCalls: () => live.lastCalls(), timeScale: deps.timeScale ?? 1 });
+  const scheduler = createScheduler({ db, clock: deps.clock, log: app.log, system: (gameId, command, key) => live.deadline(gameId, key, command), resync: (gameId) => live.settle(gameId), timeScale: deps.timeScale ?? 1 });
   const live = liveRoutes(app, db, store, s, {
     clock: deps.clock,
     allowedOrigins: deps.allowedOrigins ?? [],
     onChange: scheduler.reconcile,
     timers: scheduler.timers,
-    brain: deps.llm && ((gameId) => deps.llm!(gameId, "decision")),
-    talk: deps.llm && ((gameId, byBot) => deps.llm!(gameId, byBot ? "botTalk" : "talk")),
+    read: deps.llm,
   });
   app.decorate("live", live);
   app.decorate("scheduler", scheduler);

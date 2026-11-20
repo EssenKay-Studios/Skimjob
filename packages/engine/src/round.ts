@@ -23,7 +23,7 @@ import { honestyOf, splitDuffel } from "./shares";
 import { afterResult } from "./meeting";
 
 /** The job as it plays this round: the card can change a room's coins (Shift change). design §13 */
-export const roundJobOf = (state: GameState): JobDef => roundJob(jobFor(state.config), state.card, eventsFor(state.config));
+const roundJobOf = (state: GameState): JobDef => roundJob(jobFor(state.config), state.card, eventsFor(state.config));
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 

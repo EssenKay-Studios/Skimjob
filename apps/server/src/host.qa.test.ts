@@ -343,7 +343,7 @@ describe("replace with a bot, then hand back (design §15)", () => {
         expect(text).not.toContain(`"kind":"private","player":"${guest.player}"`);
         if (!JSON.stringify(viewFor(after, me.player)).includes(`"${guestRole}"`)) expect(text).not.toContain(`"${guestRole}"`);
       }
-      expect(c.messages.slice(from === fromHost ? fromHost : fromThird).some((m) => "chat" in m)).toBe(false);
+      expect(c.messages.slice(from === fromHost ? fromHost : fromThird).some((m) => "chat" in m && m.chat.to !== null)).toBe(false);
     }
     // (The pattern is real: the seat's own view has those events, the bot's move among them.)
     expect(JSON.stringify(viewFor(after, guest.player))).toContain(`"kind":"private","player":"${guest.player}"`);

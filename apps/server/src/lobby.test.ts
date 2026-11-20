@@ -186,17 +186,20 @@ describe("create a game (design §15 setup)", () => {
       roleList: "hidden",
       eventsEnabled: false,
       dmNotices: false,
-      talkingBots: false,
     };
     expect((await host(settings)).game.settings).toEqual(settings);
   });
 
-  // design §15.1: Talking bots is on by default and older games get that default.
-  it("Talking bots is on by default, must be true or false, and older stored settings get the default", async () => {
+  // design §16: there is no Talking bots setting; a game stored with one opens without it.
+  it("Talking bots is not a setting: a host can't send it, and a stored one is dropped", async () => {
     const { storedSettings } = await import("./settings");
-    expect((await host()).game.settings.talkingBots).toBe(true);
-    expect(storedSettings({ sessionLength: "1h" }).talkingBots).toBe(true);
-    expect((await call("POST", "/games", (await host()).who, { settings: { talkingBots: "yes" } })).status).toBe(400);
+    const { who, game } = await host();
+    expect(game.settings).not.toHaveProperty("talkingBots");
+    expect(storedSettings({ sessionLength: "3h", talkingBots: false })).toEqual({ ...game.settings, sessionLength: "3h" });
+    await db.query("update games set settings = settings || '{\"talkingBots\": false}'::jsonb where id = $1", [game.id]);
+    expect((await call("GET", `/games/${game.id}`, who)).body.settings).toEqual(game.settings);
+    expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings: { dmNotices: false } })).body.settings).toEqual({ ...game.settings, dmNotices: false });
+    expect((await call("POST", "/games", who, { settings: { talkingBots: true } })).status).toBe(400);
   });
 
   it.each([
@@ -209,7 +212,7 @@ describe("create a game (design §15 setup)", () => {
     [{ deal: "random" }],
     [{ uniqueRoles: false }],
     [{ dmNotices: "no" }],
-    [{ talkingBots: 1 }],
+    [{ talkingBots: true }],
     [{ seed: "mine" }],
     ["settings"],
   ])("refuses settings %j", async (settings) => {

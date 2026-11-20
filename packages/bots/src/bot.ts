@@ -88,7 +88,7 @@ const HONESTY_MARGIN = 1.1;
 /** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
 const AHEAD_LIES_LOW = 0.1;
 
-function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
+export function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random() * total;
   for (const [item, w] of items) if ((roll -= w) < 0) return item;
@@ -124,7 +124,7 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   if (phase.kind === "result" && wantsEmergency(view, p, random, opinion)) out.push({ type: "callEmergency", player });
   if (phase.kind === "planning" && view.me.move === null) {
     // design §12: a perk, if any, is bought with the round's move. Safe only because the engine holds its notices until planning closes.
-    const move = chooseMove(view, p, random, opinion);
+    const move = chooseMove(view, p, random);
     out.push({ type: "submitMove", player, move }, ...buyPerk(view, p, random, move));
   }
   return out;
@@ -160,12 +160,12 @@ function crewPowers(view: PlayerView): PlayerCommand[] {
 // ---------------------------------------------------------------- moves (§3.2)
 
 /** Room, grab, split and role power for this round. design §3.2, §11 */
-export function chooseMove(view: PlayerView, p: Personality, random: Random, opinion: Opinion = NO_OPINION): Move {
+export function chooseMove(view: PlayerView, p: Personality, random: Random): Move {
   const job = jobThisRound(view);
   const coinRooms = roomsWhere(view, job, (d) => d.coins > 0);
   const byCoins = (rooms: readonly RoomId[]) => rooms.map((r) => [r, roomDef(job, r).coins] as const);
   // design §5.3, §13: a taped-off or locked-down room is refused, so the bot only picks open rooms.
-  const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random, opinion);
+  const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random);
   const def = roomDef(job, room);
   const coins = grabIn(view, job, room);
   const pocket = choosePocket(view, p, random, coins, room === myBlackout(view));
@@ -228,7 +228,7 @@ function ringServesWin(view: PlayerView, job: JobDef, room: RoomId): boolean {
  */
 const grabIn = (view: PlayerView, job: JobDef, room: RoomId): number => Math.min(quietGrab(view, job, room, roomDef(job, room).coins), view.bank);
 
-function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: Opinion): RoomId {
+function chooseRoom(view: PlayerView, p: Personality, random: Random): RoomId {
   const base = jobOf(view);
   // design §13: this round's card can add coins to a room (Shift change).
   const job = jobThisRound(view, base);
@@ -249,13 +249,11 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
   if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;
-  // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
-  // a room another bot whispered to try is likelier by how far it believes them (design §19.3).
+  // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off.
   const options = coinRooms.map((r) => {
     const coins = grabIn(view, job, r);
     const risk = Math.min(1, raidRisk(view, job, r, coins));
-    const pull = opinion.room?.room === r ? opinion.room.pull : 1;
-    return [r, pull * coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
+    return [r, coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
   });
   return weighted(options, random) ?? fallback;
 }
@@ -334,7 +332,7 @@ function scheduleMeeting(view: PlayerView): PlayerCommand[] {
 }
 
 /** Suspicion with what it heard in whispers added. design §19.3 */
-const opinionScores = (view: PlayerView, opinion: Opinion): Map<PlayerId, number> => {
+export const opinionScores = (view: PlayerView, opinion: Opinion): Map<PlayerId, number> => {
   const scores = suspicion(view);
   for (const [id, n] of opinion.suspicion) if (scores.has(id)) scores.set(id, scores.get(id)! + n);
   return scores;

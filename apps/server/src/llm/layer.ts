@@ -1,6 +1,7 @@
-// The LLM layer bot code calls (talking bots, #340/#345; design §19.4): picks
-// the configured provider for the role, honours the kill switch, times out,
-// retries once, adds each call to the game's cost total, and never throws.
+// The LLM layer (design §19.4): the one call the server makes, reading what a
+// person typed in crew chat (read.ts). Picks the configured provider, honours
+// the kill switch, times out, retries once, adds each call to the game's cost
+// total, and never throws.
 import type { Queryable } from "../db";
 import type { LlmConfig, LlmModelConfig } from "../config";
 import { anthropicAdapter } from "./anthropic";
@@ -8,9 +9,6 @@ import { addCost } from "./cost";
 import { geminiAdapter } from "./gemini";
 import { openaiAdapter } from "./openai";
 import { LlmHttpError, type Fetch, type LlmAdapter, type LlmProvider, type LlmResult } from "./types";
-
-/** decision: every bot move; talk: chat and DMs; botTalk: talk woken by another bot's line (the talk model, its cost counted apart, #354). */
-export type LlmRole = "decision" | "talk" | "botTalk";
 
 const TIMEOUT_MS = 30_000;
 const RETRY_DELAY_MS = 1_000;
@@ -43,32 +41,27 @@ export function llmLayer(deps: {
   adapterFor?: (m: LlmModelConfig) => LlmAdapter;
   timeoutMs?: number;
   retryDelayMs?: number;
-}): (gameId: string, role: LlmRole) => LlmProvider {
+}): (gameId: string) => LlmProvider {
   const { config, db, timeoutMs = TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS } = deps;
-  const adapterFor = deps.adapterFor ?? ((m: LlmModelConfig) => realAdapter(m, deps.fetch ?? fetch));
-  const adapters = { decision: config.decision && adapterFor(config.decision), talk: config.talk && adapterFor(config.talk) };
+  const adapter = config.model && (deps.adapterFor ?? ((m: LlmModelConfig) => realAdapter(m, deps.fetch ?? fetch)))(config.model);
 
-  return (gameId, role) => ({
-    async send(request, signal): Promise<LlmResult> {
-      const model = config[role === "botTalk" ? "talk" : role];
-      const adapter = adapters[role === "botTalk" ? "talk" : role];
-      if (config.off || !model || !adapter) return { ok: false, error: "LLM off" };
+  return (gameId) => ({
+    async send(request): Promise<LlmResult> {
+      if (config.off || !config.model || !adapter) return { ok: false, error: "LLM off" };
       let error = "";
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, retryDelayMs));
-        if (signal?.aborted) return { ok: false, error: `${role}: aborted` };
         try {
-          const timeout = AbortSignal.timeout(timeoutMs);
-          const reply = await adapter.complete(request, signal ? AbortSignal.any([signal, timeout]) : timeout);
+          const reply = await adapter.complete(request, AbortSignal.timeout(timeoutMs));
           try {
-            await addCost(db, gameId, model.model, reply.usage, role);
+            await addCost(db, gameId, config.model.model, reply.usage);
           } catch (err) {
             console.error(`llm: cost not recorded for game ${gameId}: ${describe(err)}`);
           }
           return { ok: true, reply };
         } catch (err) {
-          error = `${role}: ${describe(err)}`;
-          if (signal?.aborted || !retryable(err)) break;
+          error = describe(err);
+          if (!retryable(err)) break;
         }
       }
       console.error(`llm: call failed for game ${gameId}: ${error}`);

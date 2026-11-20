@@ -61,7 +61,6 @@ const SETTINGS = [
   },
   { key: "eventsEnabled", label: "Bank events", options: onOff },
   { key: "dmNotices", label: "DM notices", hint: "Everyone sees that a DM was sent", options: onOff },
-  { key: "talkingBots", label: "Talking bots", hint: "Bots may chat with the crew", options: onOff },
 ] as const satisfies readonly { key: keyof LobbySettings; label: string; hint?: string; options: readonly SegmentedOption<string | boolean>[] }[];
 
 export function Lobby({ id }: { id: string }) {

@@ -1,7 +1,7 @@
-// QA for #346: one Add bot button, a hidden personality and voice drawn at the
-// start, and the Talking bots setting. design §15.1, §16. Adversarial: a client
-// still sending a personality, a full 12-seat table, the setting's round trip,
-// and an old database's bot seats through migration 016.
+// QA for #346: one Add bot button and a hidden personality and voice drawn at
+// the start. design §15.1, §16. Adversarial: a client still sending a
+// personality, a full 12-seat table, and an old database's bot seats through
+// migration 016.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,23 +72,6 @@ describe("Add bot takes no personality (design §15.1)", () => {
   });
 });
 
-describe("Talking bots setting (design §16)", () => {
-  it("the host turns it off and on in the lobby; it is stored and shown to every seat", async () => {
-    const { who, game } = await host();
-    expect(game.settings.talkingBots).toBe(true);
-    expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings: { talkingBots: false } })).body.settings.talkingBots).toBe(false);
-    expect((await call("GET", `/games/${game.id}`, who)).body.settings).toMatchObject({ talkingBots: false, dmNotices: true });
-    expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings: { talkingBots: null } })).status).toBe(400);
-    expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings: { talkingBots: true } })).body.settings.talkingBots).toBe(true);
-  });
-
-  it("a game stored before the setting existed shows it on", async () => {
-    const { who, game } = await host();
-    await db.query("update games set settings = settings - 'talkingBots' where id = $1", [game.id]);
-    expect((await call("GET", `/games/${game.id}`, who)).body.settings.talkingBots).toBe(true);
-  });
-});
-
 describe("migration 016: bot seats (design §15.1)", () => {
   it("an old bot seat becomes is_bot with its personality kept; a person stays a person; the new check holds", { timeout: 60_000 }, async () => {
     const old = await freshDb();
@@ -102,7 +85,7 @@ describe("migration 016: bot seats (design §15.1)", () => {
       const [g] = await old.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE16') returning id", [user]);
       await old.query("insert into seats (game_id, seat_no, user_id, nickname) values ($1, 0, $2, 'Host')", [g!.id, user]);
       await old.query("insert into seats (game_id, seat_no, nickname, bot_personality) values ($1, 1, 'RiyaB', 'greedy')", [g!.id]);
-      expect(await migrate(old)).toEqual(["015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql"]);
+      expect(await migrate(old)).toEqual(["015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql"]);
       expect(await old.query("select seat_no, is_bot, bot_personality from seats where game_id = $1 order by seat_no", [g!.id])).toEqual([
         { seat_no: 0, is_bot: false, bot_personality: null },
         { seat_no: 1, is_bot: true, bot_personality: "greedy" },

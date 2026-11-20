@@ -39,13 +39,13 @@ describe("buildServer", () => {
 
 describe("loadConfig", () => {
   it("has zero-setup defaults: loopback, port 3000, PGlite on disk, no dev login", () => {
-    expect(loadConfig({})).toEqual({ port: 3000, host: "127.0.0.1", databaseUrl: null, pgliteDir: ".pglite", devLogin: false, allowedOrigins: DEV_ORIGINS, production: false, publicOrigin: null, webDir: null, timeScale: 1, google: null, llm: { off: false, decision: null, talk: null } });
+    expect(loadConfig({})).toEqual({ port: 3000, host: "127.0.0.1", databaseUrl: null, pgliteDir: ".pglite", devLogin: false, allowedOrigins: DEV_ORIGINS, production: false, publicOrigin: null, webDir: null, timeScale: 1, google: null, llm: { off: false, model: null } });
   });
 
   it("reads the environment", () => {
     expect(
       loadConfig({ PORT: "8080", HOST: "0.0.0.0", DATABASE_URL: "postgres://x@localhost/y", PGLITE_DIR: "memory", DEV_LOGIN: "1" }),
-    ).toEqual({ port: 8080, host: "0.0.0.0", databaseUrl: "postgres://x@localhost/y", pgliteDir: null, devLogin: true, allowedOrigins: DEV_ORIGINS, production: false, publicOrigin: null, webDir: null, timeScale: 1, google: null, llm: { off: false, decision: null, talk: null } });
+    ).toEqual({ port: 8080, host: "0.0.0.0", databaseUrl: "postgres://x@localhost/y", pgliteDir: null, devLogin: true, allowedOrigins: DEV_ORIGINS, production: false, publicOrigin: null, webDir: null, timeScale: 1, google: null, llm: { off: false, model: null } });
     // M2-12: Google sign-in from GOOGLE_* (more cases in auth.test.ts).
     expect(loadConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", GOOGLE_REDIRECT_URL: "http://localhost:5173/api/auth/google/callback" }).google).toEqual({
       clientId: "id",

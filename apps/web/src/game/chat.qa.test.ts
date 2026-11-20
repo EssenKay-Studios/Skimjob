@@ -52,7 +52,7 @@ function serverChat(start: number) {
     },
   } as unknown as Db;
   const chat = createChat(db, clock);
-  return { clock, post: (text: string) => chat.post("g1", {} as GameState, "p1", { to: null, text }, false) };
+  return { clock, post: (text: string) => chat.post("g1", {} as GameState, "p1", { to: null, text }) };
 }
 
 describe("QA: rate limit matches the server's, 8 per 10 s (design §12.1)", () => {

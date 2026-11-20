@@ -158,10 +158,10 @@ describe("rate limiter memory", () => {
     const chat = createChat(db, own);
     const { id, humans } = await startGame(2, 1);
     const state = (await createGameStore(db).load(id))!;
-    for (const h of humans) expect(await chat.post(id, state, h.player, { to: null, text: "hi" }, false)).toMatchObject({ ok: true });
+    for (const h of humans) expect(await chat.post(id, state, h.player, { to: null, text: "hi" })).toMatchObject({ ok: true });
     expect(chat.rateTracked()).toBe(2);
     own.advance(CHAT_RATE.windowMs);
-    expect(await chat.post(id, state, humans[0]!.player, { to: null, text: "again" }, false)).toMatchObject({ ok: true });
+    expect(await chat.post(id, state, humans[0]!.player, { to: null, text: "again" })).toMatchObject({ ok: true });
     expect(chat.rateTracked()).toBe(1);
   });
 });
@@ -193,12 +193,13 @@ describe("DMs (design §12.1)", () => {
     closeAll(a!, b!, c!);
   });
 
-  it("refuses DMs to yourself, to a bot with Talking bots off, or to someone not in the game", async () => {
-    const { id, humans, botIds } = await startGame(2, 1, { talkingBots: false });
+  // design §15.2: DMs are not for bots.
+  it("refuses DMs to yourself, to a bot, or to someone not in the game", async () => {
+    const { id, humans, botIds } = await startGame(2, 1);
     const a = await Client.open(id, humans[0]!);
     expect(await a.chat({ to: humans[0]!.player, text: "me" })).toMatchObject({ rejected: true, reason: "you can't message yourself" });
     expect(botIds).toHaveLength(1);
-    expect(await a.chat({ to: botIds[0], text: "bot?" })).toMatchObject({ rejected: true, reason: "bots don't read messages" });
+    expect(await a.chat({ to: botIds[0], text: "bot?" })).toMatchObject({ rejected: true, reason: "DMs are not for bots" });
     expect(await a.chat({ to: "p99", text: "who" })).toMatchObject({ rejected: true, reason: "no such player" });
     expect(await a.chat({ to: 2, text: "who" })).toMatchObject({ rejected: true });
     closeAll(a);

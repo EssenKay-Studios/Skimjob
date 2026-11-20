@@ -1,7 +1,7 @@
 // The LLM cost script (#345): prints each game's running LLM cost total and
 // games per day, from the database the server uses (same env: DATABASE_URL,
 // or PGlite). `pnpm --filter @skimjob/server llm:costs`, or on the box
-// `node dist/llm-costs.js` (docs/deploy.md "Talking bots").
+// `node dist/llm-costs.js` (docs/deploy.md "The LLM reader").
 import { loadConfig, StartupError } from "./config";
 import { costReport } from "./llm/cost";
 import { openDatabase } from "./startup";

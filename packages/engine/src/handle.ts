@@ -141,12 +141,6 @@ export function handleCommand(state: GameState, command: unknown): CommandResult
   return { ok: true, state: out.reduce(applyEvent, state), events: out };
 }
 
-/** Why `handleCommand` would refuse `command`, or null if it would accept it (nothing is folded). */
-export function refusal(state: GameState, command: unknown): string | null {
-  const out = run(state, command);
-  return typeof out === "string" ? out : null;
-}
-
 /** A command's events, or why it is refused. */
 function run(state: GameState, command: unknown): HandlerResult {
   if (!isObject(command) || typeof command.type !== "string") return "command must be an object with a type";

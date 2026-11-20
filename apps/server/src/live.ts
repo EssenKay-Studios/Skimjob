@@ -18,19 +18,21 @@
 //   makes a bot roll its dice, and so never shows up as a public bot act.
 //   Lock-in marks don't count as a change (`botTrigger`).
 // - Commands for a game run one at a time (store.withGameLock), in arrival order.
-// - Bots talk in crew chat (#349, `llm/talk.ts`) when Talking bots is on: a
-//   person's crew message that passes the on-topic gate wakes every bot, a
-//   bot's crew line only the bots it names or all of them when it is for
-//   everyone (#386), and so does a new round's planning or a meeting opening; each bot's own talk call
-//   decides whether to post. Outside the game lock, one call per bot at a time.
-//   Each bot posts at most `BOT_LINES_PER_WINDOW` lines (crew chat and DMs to
-//   people together, whispers aside) per phase; at the cap it makes no talk
-//   calls until the phase changes (#383, design §16).
+// - Bots talk in crew chat from the phrase catalog (design §15.2): the bots
+//   package picks what a bot says from its own view, at a new round's planning
+//   and a meeting opening (in the game lock, once the bots have acted) and in
+//   answer to people. No model writes a line, and a bot's line never makes
+//   another bot talk. Each bot posts at most `BOT_LINES_PER_WINDOW` lines per
+//   phase (whispers aside) and never one of its last `BOT_REPEAT_LINES` again (§16).
+// - The LLM layer, when it is set up, only reads what a person types in crew
+//   chat (`llm/read.ts`, design §19.3): one call per message, outside the lock,
+//   gives a note or nothing. A sighting or a warning is kept on the message for
+//   every bot to weigh, like a whisper; a question is answered from the catalog.
 // - Chat (M2-8a, chat.ts): client `{ chat: { to?, text | evidence }, id? }`,
 //   replied to like a command; the message goes out as `{ chat }` (a DM only to
 //   its two players, others get `{ dmNotice }` if the host left notices on).
 //   On connect, after the first view: `{ chatHistory }`. Bots whisper to each
-//   other once a round while planning (Talking bots 8/10, #352): a DM like any other.
+//   other once a round while planning: a DM like any other.
 // - Per socket the order is always: first view, `{ chatHistory }`,
 //   `{ presence }`. Chat, DM notices and presence updates wait until a socket
 //   has had all three (`Conn.ready`); nothing is lost, as chat messages are
@@ -52,18 +54,15 @@ import { createHash } from "node:crypto";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
-import { botRandom, buyPerk, createBot, drawBotIdentity, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection } from "@skimjob/bots";
-import { BANK_JOB, BOT_LINES_PER_WINDOW, BOT_REDECIDES_PER_WINDOW, REPLACE_AFTER_MISSED_ROUNDS, VOICES } from "@skimjob/content";
+import { botRandom, createBot, drawBotIdentity, lineFor, lineText, PERSONALITIES, suspicion, whisperFor, whisperText, type PersonalityId, type Rejection, type TalkTrigger, type Whisper } from "@skimjob/bots";
+import { BOT_ANSWERS_TO_ALL, BOT_LINES_PER_WINDOW, BOT_REPEAT_LINES, REPLACE_AFTER_MISSED_ROUNDS, type VoiceId } from "@skimjob/content";
 import {
-  choicesFor,
-  isListed,
   isOver,
   handleCommand,
+  jobFor,
   viewFor,
-  type Choice,
   type Command,
   type GameState,
-  type Move,
   type PlayerCommand,
   type PlayerId,
   type PlayerView,
@@ -74,40 +73,15 @@ import { createChat, parseChatRequest, type ChatHistory, type ChatMessage, type 
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { HttpError, playerIdOf } from "./lobby";
-import { decide, type BotNotes } from "./llm/brain";
-import { keepTalkLines, onTopic, talk, withLine } from "./llm/talk";
+import { readChat } from "./llm/read";
 import type { LlmProvider } from "./llm/types";
 import { DEADLINE_SKIPPED, type Timer } from "./scheduler";
-import { storedSettings } from "./settings";
 import type { GameStore } from "./store";
 
 /** Biggest client message accepted (a command is well under 1 KiB). */
 export const MAX_MESSAGE_BYTES = 16 * 1024;
 /** Bot rounds per change before giving up (each round, every bot sees a fresh view). A settled game needs 2–3. */
 const MAX_BOT_PASSES = 20;
-/** The longest an LLM bot decision may take; it is cut shorter to land before the next deadline. */
-const BRAIN_MS = 20_000;
-/** Time kept between an LLM bot's cut-off and the deadline, for the lock and the fallback. */
-const BRAIN_MARGIN_MS = 5_000;
-/** Below this much time left, the mechanical bot acts at once. */
-const BRAIN_MIN_MS = 2_000;
-/** Option types a bot must answer: only a move, while planning and before its last call, may wait (#350). */
-const MUST_ANSWER = new Set(["submitMove", "castVote", "chooseBail"]);
-/** Owner ruling (18 Nov, #385; design §19.3): trust marks and perk buys are the mechanical bot's, never in an LLM prompt. */
-const MECHANICAL_ONLY = new Set(["markAlibi", "buyPerk"]);
-/** The options an LLM bot decides between. */
-const llmChoices = (state: GameState, player: PlayerId) => choicesFor(state, player).filter((c) => !MECHANICAL_ONLY.has(c.type));
-const words = (text: string) => ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
-/** A count in a chat line, as a word of its own: a grab ("only 2 each", "take two"); a seat id like "p2" is not one. */
-const COUNT = /(?:^|[^a-z0-9])(?:\d+|two|three|four|five|six|seven|eight|nine|ten)(?=$|[^a-z0-9])/i;
-/**
- * Whether a chat line names a room, a count (owner, 19 Nov: "only 2 each" is a split to weigh), or the
- * bot by its name or seat (its player id): only such a line makes a holding bot decide again (#385).
- */
-const namesRoomOrBot = (text: string, bot: { id: string; name: string }): boolean => {
-  const said = words(text);
-  return COUNT.test(text) || [...Object.values(BANK_JOB.rooms).map((r) => r.name), bot.name, bot.id].some((n) => said.includes(words(n)));
-};
 /** Bot refusals kept for inspection (tests, logs). */
 const MAX_REFUSALS_KEPT = 100;
 /**
@@ -183,8 +157,6 @@ export interface Live {
   deadline(gameId: string, key: string, command: SystemCommand): Promise<GameState | typeof DEADLINE_SKIPPED>;
   /** Lets the bots act and pushes views (after the game starts, or a restart). */
   settle(gameId: string): Promise<void>;
-  /** Every bot holding off its move whose deadline is now within one decision gets its last call (each scheduler tick). */
-  lastCalls(): Promise<void>;
   /** Lets the bots of every running game act (on boot: a crash may have cut a settle short). */
   settleRunning(): Promise<void>;
   /** Closes every socket opened with this session token (sign-out). */
@@ -202,7 +174,7 @@ export interface Live {
    * that is already over is left as it is.
    */
   abort(gameId: string): Promise<void>;
-  /** Resolves once no LLM bot decision is in flight (tests). */
+  /** Resolves once no crew message is still being read for the bots (tests). */
   botsIdle(): Promise<void>;
   /** The latest bot commands the engine refused. A correct bot makes none. */
   readonly botRefusals: readonly (Rejection & { readonly gameId: string })[];
@@ -224,13 +196,8 @@ export interface LiveOptions {
   readonly onChange?: (gameId: string, state: GameState) => Promise<void>;
   /** The game's deadlines, sent with each view (the scheduler's `timers`). None if unset. */
   readonly timers?: (gameId: string) => Promise<readonly Timer[]>;
-  /**
-   * The LLM layer's decision provider for a game (Talking bots, #348). Unset
-   * when the layer is off or has no decision model: bots play as before.
-   */
-  readonly brain?: ((gameId: string) => LlmProvider) | undefined;
-  /** The LLM layer's talk provider for a game (Talking bots, #349): bots chat with it. Unset: bots stay silent. */
-  readonly talk?: ((gameId: string, byBot?: boolean) => LlmProvider) | undefined;
+  /** The LLM layer's provider for a game: it reads what people type in crew chat (design §19.3). Unset: bots don't read chat. */
+  readonly read?: ((gameId: string) => LlmProvider) | undefined;
 }
 
 /** A bot seat, or a human seat a bot stands in for; its voice is drawn from the seed, the seat and the round it took over. */
@@ -240,8 +207,6 @@ interface BotSeat {
   readonly seatNo: number;
   /** The round a stand-in took over (null: a bot from the start, or a stand-in from before migration 019). */
   readonly standInRound: number | null;
-  /** A bot seat, not a person's seat a bot is standing in for: only these DM people (7/10, #351). */
-  readonly bot: boolean;
 }
 
 interface Conn {
@@ -380,29 +345,21 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const known = bots.get(gameId);
     if (known) return known;
     // A bot seat, or a human seat a bot is standing in for (M2-13).
-    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null; bot: boolean }>(
-      `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen, bot_personality is not null as bot from seats
+    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null }>(
+      `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen from seats
        where game_id = $1 and (bot_personality is not null or stand_in is not null) and player_id is not null order by seat_no`,
       [gameId],
     );
     const seen = new Map<PlayerId, string>();
     for (const r of rows) if (r.bot_seen) seen.set(r.player_id, r.bot_seen);
     botSeen.set(gameId, seen);
-    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality, seatNo: r.seat_no, standInRound: r.stand_in_round, bot: r.bot }));
+    const seats = rows.map((r) => ({ player: r.player_id, personality: r.bot_personality, seatNo: r.seat_no, standInRound: r.stand_in_round }));
     bots.set(gameId, seats);
     return seats;
   };
 
-  /** An LLM bot decision waiting to start: the seat, what it saw and its options. */
-  type Thought = { readonly seat: BotSeat; readonly view: PlayerView; readonly choices: readonly Choice[]; readonly hash: string };
   const saveSeen = (gameId: string, player: PlayerId, hash: string) =>
     db.query("update seats set bot_seen = $3 where game_id = $1 and player_id = $2", [gameId, player, hash]);
-
-  // Private: only this seat's row, never read into any view or lobby reply.
-  const notesOf = async (gameId: string, player: PlayerId) =>
-    (await db.query<{ bot_notes: BotNotes | null }>("select bot_notes from seats where game_id = $1 and player_id = $2", [gameId, player]))[0]?.bot_notes ?? null;
-  const saveNotes = (gameId: string, player: PlayerId, notes: BotNotes) =>
-    db.query("update seats set bot_notes = $3::jsonb where game_id = $1 and player_id = $2", [gameId, player, JSON.stringify(notes)]);
 
   /** The mechanical bot's commands for `view` (design §17.3), applied in order. */
   const recordRefusal = (gameId: string, player: PlayerId, command: PlayerCommand, reason: string) => {
@@ -413,7 +370,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const mechanical = async (gameId: string, start: GameState, seat: BotSeat, view: PlayerView, hash: string) => {
     let state = start;
     let changed = false;
-    const heard = (await talkingOn(gameId)) ? await chat.heard(gameId, seat.player) : [];
+    const heard = await chat.heard(gameId, seat.player);
     const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, hash), crewSeed: crewSeed(state.config.seed), heard });
     for (const command of agent.act(view)) {
       if (isOver(state.phase)) break;
@@ -428,62 +385,20 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     return { state, changed };
   };
 
-  /** The perk the mechanical bot would buy with `move` (design §12), for an LLM bot's move (#385). */
-  const mechanicalPerk = async (gameId: string, start: GameState, seat: BotSeat, hash: string, move: Move) => {
-    let state = start;
-    for (const command of buyPerk(viewFor(state, seat.player), PERSONALITIES[seat.personality], botRandom(botSeed(state.config.seed, seat.player, `perk\0${hash}`)), move)) {
-      const r = await apply(gameId, state, command);
-      if (r.ok) state = r.state;
-      else recordRefusal(gameId, seat.player, command, r.reason);
-    }
-    return state;
-  };
-
-  /** Per game, the host's Talking bots setting (#346). Read once. */
-  const talking = new Map<string, boolean>();
-  const talkingOn = async (gameId: string): Promise<boolean> => {
-    const known = talking.get(gameId);
-    if (known !== undefined) return known;
-    const [row] = await db.query<{ settings: unknown }>("select settings from games where id = $1", [gameId]);
-    const on = storedSettings(row?.settings).talkingBots;
-    talking.set(gameId, on);
-    return on;
-  };
-  /** Per game, the LLMs its bots decide (#348) and talk (#349) with: only with Talking bots on and the layer configured. Read once. */
-  const brains = new Map<string, { decision: LlmProvider | null; talk: LlmProvider | null; botTalk: LlmProvider | null }>();
-  const llmsFor = async (gameId: string) => {
-    if (!options.brain && !options.talk) return { decision: null, talk: null, botTalk: null };
-    const known = brains.get(gameId);
-    if (known) return known;
-    const on = await talkingOn(gameId);
-    const out = { decision: on && options.brain ? options.brain(gameId) : null, talk: on && options.talk ? options.talk(gameId) : null, botTalk: on && options.talk ? options.talk(gameId, true) : null };
-    brains.set(gameId, out);
-    return out;
-  };
-  const brainFor = async (gameId: string) => (await llmsFor(gameId)).decision;
-  /** Learn the game's bots say only their scripted lines (design §14): no talk calls there. */
-  const talkFor = async (gameId: string, state: GameState, byBot = false) => {
-    if (state.config.ruleset === "learn") return null;
-    const llms = await llmsFor(gameId);
-    return byBot ? llms.botTalk : llms.talk;
-  };
-  /** People may DM bots with Talking bots on while the game runs, except in Learn the game (7/10, #351; design §15.2). */
-  const botsRead = async (gameId: string, state: GameState) => !isOver(state.phase) && state.config.ruleset !== "learn" && (await talkingOn(gameId));
-
   /**
-   * Bot-to-bot DMs (Talking bots 8/10, #352; design §15.2, §19.3): while
-   * planning, each bot seat whispers once a round to the other bot it trusts
-   * most (its LLM notes' first trusted bot, else the board's lowest liar score), with no LLM call. Humans get only the DM notice. Stand-ins don't whisper:
-   * their seat is a person's.
+   * Bot-to-bot DMs (design §15.2, §19.3): while planning, each bot seat
+   * whispers once a round to the other bot it trusts most (the board's lowest
+   * liar score). Humans get only the DM notice. Stand-ins don't whisper: their
+   * seat is a person's.
    */
   const whisperAll = async (gameId: string, state: GameState, seats: readonly BotSeat[]) => {
-    if (state.phase.kind !== "planning" || !(await talkingOn(gameId))) return;
+    if (state.phase.kind !== "planning") return;
     const round = state.phase.round;
     const isBot = new Set(state.config.players.filter((p) => p.isBot).map((p) => p.id));
     const crew = seats.filter((s) => isBot.has(s.player));
     if (crew.length < 2) return;
     const sent = await db.query<{ from_player: string }>(
-      "select distinct from_player from chat_messages where game_id = $1 and (whisper->>'round')::int = $2",
+      "select distinct from_player from chat_messages where game_id = $1 and to_player is not null and (whisper->>'round')::int = $2",
       [gameId, round],
     );
     const done = new Set(sent.map((r) => r.from_player));
@@ -492,143 +407,30 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       const view = viewFor(state, seat.player);
       const random = botRandom(botSeed(state.config.seed, seat.player, `whisper\0${round}`));
       const others = crew.filter((s) => s.player !== seat.player).map((s) => s.player);
-      // Owner ruling (#378): the bot its LLM notes trust most; without notes, the one its case board scores lowest.
-      const noted = (await notesOf(gameId, seat.player))?.trusted?.find((p) => others.includes(p));
+      // Owner ruling (#378): the bot its case board scores lowest.
       const scores = suspicion(view);
       const least = Math.min(...others.map((p) => scores.get(p) ?? 0));
       const trusted = others.filter((p) => (scores.get(p) ?? 0) === least);
-      const byBoard = trusted[Math.floor(random() * trusted.length)]!; // drawn either way, so the whisper's own dice don't move
-      const to = noted ?? byBoard;
+      const to = trusted[Math.floor(random() * trusted.length)]!;
       const whisper = whisperFor(view, PERSONALITIES[seat.personality], random, to);
       if (!whisper) continue;
       const r = await chat.whisper(gameId, seat.player, to, whisper, whisperText(view, whisper));
       deliver(gameId, r.message, r.notice);
     }
   };
-  /** The current LLM bot decision, by game and seat; a newer view supersedes it (its result is dropped). */
-  const thinking = new Map<string, Promise<void>>();
-  /** Aborts the provider call of each seat's current thought. */
-  const thinkingStop = new Map<string, AbortController>();
-  /**
-   * Bots holding off locking in their move while the crew talks (`game\0player`).
-   * Memory only: a hold never saves its view as seen, so after a restart the bot decides again.
-   */
-  const holding = new Set<string>();
-  /** Per seat, what its last answered decision read (view, options, notes, chat): the same again makes no call (#385). Memory only. */
-  const lastAsked = new Map<string, string>();
-  /** Every decision still running, superseded ones too, for `botsIdle`. */
+  /** Every crew message still being read for the bots, for `botsIdle`. */
   const inFlight = new Set<Promise<void>>();
-  /**
-   * How long an LLM decision may take now: up to BRAIN_MS, landing
-   * BRAIN_MARGIN_MS before the next running deadline. Read after `onChange`
-   * (the scheduler's reconcile), so the deadlines are the new state's.
-   */
-  const brainBudget = async (gameId: string) => {
-    const now = options.clock.now();
-    const left = (await timersOf(gameId)).filter((t) => t.pausedAt === null && t.dueAt > now).map((t) => t.dueAt - now - BRAIN_MARGIN_MS);
-    return Math.min(BRAIN_MS, ...left);
-  };
-  /** A pick from the model is only sent when it is one of the seat's options; a malformed one isn't. */
-  const listed = (state: GameState, command: PlayerCommand) => {
-    try {
-      return isListed(llmChoices(state, command.player), command);
-    } catch {
-      return false;
-    }
-  };
-
-  /**
-   * An LLM bot decision, outside the game's lock (design §19.3, #348): the
-   * model reads the seat's view, options, notes and the rule text; then, in
-   * the lock, its pick goes through the engine like any command if it is
-   * still one of the seat's options. A failure, a timeout, an unlisted pick
-   * or a wait on a vote or Bail call is the mechanical bot's pick instead.
-   * While planning, a wait on a move holds off locking in (#350): the bot
-   * decides again on new crew chat and at its last call, when the time left
-   * fits only one more decision; a wait then is the mechanical pick too.
-   */
-  const think = (gameId: string, llm: LlmProvider, { seat, view, choices, hash }: Thought, budget: number) => {
-    const key = `${gameId}\0${seat.player}`;
-    const lastCall = budget < BRAIN_MS;
-    holding.delete(key);
-    const stop = new AbortController();
-    thinkingStop.set(key, stop);
-    const job = (async () => {
-      // Too close to a deadline for a model call: straight to the mechanical pick, in the lock.
-      if (budget < BRAIN_MIN_MS) return null;
-      const notes = await notesOf(gameId, seat.player);
-      const heard = await chat.heard(gameId, seat.player);
-      const { messages } = await chat.history(gameId, seat.player);
-      // A stand-in's seat is a person's: their DMs aren't the bot's to read.
-      const dms = seat.bot ? await chat.dms(gameId, seat.player) : [];
-      const asked = sha256(JSON.stringify([botTrigger(view), choices, notes, heard, dms, messages]));
-      // Nothing changed since its last decision: the same answer (a wait), with no call. The last call always asks.
-      if (!lastCall && lastAsked.get(key) === asked) return { command: null, notes: null, read: "", asked };
-      const out = await decide(llm, { view, choices, personality: PERSONALITIES[seat.personality], notes, heard, dms, chat: messages, lastCall }, budget, stop.signal);
-      return out && { ...out, read: notes?.text ?? "", asked };
-    })()
-      .then((out) =>
-        store.withGameLock(gameId, async () => {
-        // Superseded by a thought on a newer view (a new window, say): its pick and notes are stale.
-        if (thinking.get(key) !== job) return;
-        let state = await store.load(gameId);
-        if (!state || isOver(state.phase)) return;
-        if (out) lastAsked.set(key, out.asked);
-        if (out?.notes) {
-          // Lines the bot's chat added while it thought are kept after its rewrite.
-          await saveNotes(gameId, seat.player, keepTalkLines(out.notes, out.read, (await notesOf(gameId, seat.player))?.text ?? ""));
-        }
-        const command = out?.command ?? null;
-        const r = command && listed(state, command) ? await apply(gameId, state, command) : null;
-        if (r && !r.ok) recordRefusal(gameId, seat.player, command!, r.reason);
-        const must = choicesFor(state, seat.player).filter((c) => MUST_ANSWER.has(c.type));
-        const holds = !!out && !command && !lastCall && state.phase.kind === "planning" && must.length > 0 && must.every((c) => c.type === "submitMove");
-        if (r?.ok) {
-          state = r.state;
-          // design §12: a perk, if any, is the mechanical bot's pick, bought with the LLM's move.
-          if (command!.type === "submitMove") state = await mechanicalPerk(gameId, state, seat, hash, command!.move);
-        } else if (holds) holding.add(key);
-        else if (command || !out || must.length > 0) {
-          app.log.warn({ gameId, player: seat.player, pick: command?.type ?? null, decided: out !== null, refused: r?.reason }, "LLM bot falls back to its mechanical pick");
-          const now = viewFor(state, seat.player);
-          state = (await mechanical(gameId, state, seat, now, sha256(JSON.stringify(botTrigger(now))))).state;
-        }
-        if (!holds) await saveSeen(gameId, seat.player, hash);
-        await afterChange(gameId, state);
-      }),
-      )
-      .catch((err: unknown) => {
-        // Superseded (or already followed by a newer thought): nothing left to retry.
-        if (thinking.get(key) !== job) return;
-        // Unseen again, and a settle lets it act now rather than at the next change or deadline.
-        botSeen.get(gameId)?.delete(seat.player);
-        app.log.error({ err, gameId, player: seat.player }, "LLM bot decision failed");
-        thinking.delete(key);
-        return live.settle(gameId).catch((e: unknown) => app.log.error({ err: e, gameId }, "settle after a failed LLM decision failed"));
-      })
-      .finally(() => {
-        // A later decision for this seat may already hold the key.
-        if (thinking.get(key) === job) thinking.delete(key);
-        if (thinkingStop.get(key) === stop) thinkingStop.delete(key);
-        inFlight.delete(job);
-      });
-    thinking.set(key, job);
-    inFlight.add(job);
-  };
 
   /**
    * Every bot whose view changed since it last acted, in seat order, acts on
    * it; again while anything changed. A bot never acts on an unchanged view,
    * so what others do out of its sight can't trigger it. design §17.3
-   * With an LLM brain, a bot with options is handed back in `thoughts` instead,
-   * for `afterChange` to start once the new deadlines are set (`think`).
    */
-  const runBots = async (gameId: string, start: GameState, thoughts: Thought[]): Promise<GameState> => {
+  const runBots = async (gameId: string, start: GameState): Promise<GameState> => {
     let state = start;
     if (isOver(state.phase)) return state;
     const seats = await botsFor(gameId);
     const seen = botSeen.get(gameId)!;
-    const brain = await brainFor(gameId);
     for (let pass = 0; pass < MAX_BOT_PASSES; pass++) {
       let changed = false;
       await whisperAll(gameId, state, seats);
@@ -638,16 +440,6 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         const hash = sha256(JSON.stringify(botTrigger(view)));
         if (seen.get(seat.player) === hash) continue;
         seen.set(seat.player, hash);
-        // A thought still in flight was for an older view: drop it, so a new window's
-        // shorter deadline gets a fresh decision with its own budget.
-        // Its provider call stops too, whether or not the new view gets a thought of its own (design §19.4).
-        thinking.delete(`${gameId}\0${seat.player}`);
-        thinkingStop.get(`${gameId}\0${seat.player}`)?.abort();
-        const choices = brain ? llmChoices(state, seat.player) : [];
-        if (brain && choices.length > 0) {
-          thoughts.push({ seat, view, choices, hash });
-          continue;
-        }
         const r = await mechanical(gameId, state, seat, view, hash);
         state = r.state;
         changed ||= r.changed;
@@ -708,165 +500,95 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     }
   };
 
-  /** Keeps a talk job in `inFlight` (for `botsIdle`) until it settles. */
+  /** Keeps a reading job in `inFlight` (for `botsIdle`) until it settles. */
   const track = (job: Promise<unknown>) => {
     const done = job.then(() => undefined);
     inFlight.add(done);
     void done.finally(() => inFlight.delete(done));
   };
-  /** Per game and human sender, their off-topic crew messages in a row. Memory only. design §15.2 */
-  const offTopicRun = new Map<string, number>();
-  /** Per game and bot, the planning round or meeting it was last woken for. */
+  /** Per game and bot, the planning round or meeting it last had its say at. Memory only. */
   const lastMoment = new Map<string, string>();
   /** Per game and bot, the phase (window) it last posted in and its lines there. Memory only. design §16 */
   const linesIn = new Map<string, { window: string; lines: number }>();
-  /** Whether the bot has posted its `BOT_LINES_PER_WINDOW` lines in this phase. */
-  const capped = (gameId: string, state: GameState, player: PlayerId) => {
-    const seen = linesIn.get(`${gameId}\0${player}`);
-    return !!seen && seen.window === JSON.stringify(state.phase) && seen.lines >= BOT_LINES_PER_WINDOW;
-  };
-  /** Per game and bot, its talk call in flight; `again` when something new came in meanwhile. */
-  const talkJobs = new Map<string, { again: boolean; byBot: boolean }>();
-  const voiceOf = (state: GameState, seat: BotSeat) => {
-    const id = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice;
-    return VOICES.find((v) => v.id === id)!;
-  };
-  /** Posts a bot's crew message or DM to a person (the rate limit and text rules apply as to anyone) and counts it, unless it is capped; the caller holds the lock. */
-  const postAs = async (gameId: string, state: GameState, player: PlayerId, text: string, to: PlayerId | null) => {
-    if (capped(gameId, state, player)) return null;
-    const r = await chat.post(gameId, state, player, { to, text }, false);
-    if (!r.ok) return app.log.warn({ gameId, player, reason: r.reason }, "bot chat refused"), null;
-    const key = `${gameId}\0${player}`;
-    const window = JSON.stringify(state.phase);
-    const seen = linesIn.get(key);
-    linesIn.set(key, { window, lines: seen?.window === window ? seen.lines + 1 : 1 });
-    deliver(gameId, r.value.message, r.value.notice);
-    return r.value.message;
-  };
   /**
-   * One talk call for a bot, outside the lock: it reads only its own view,
-   * notes and the chat it can see, then (in the lock) adds a line to its notes
-   * and posts what it chose to say, if anything: in the crew chat or a DM to a
-   * person. `dm`: it answers that person's DM thread. design §15.2, §19.3
+   * A bot's say on `trigger`, from the phrase catalog (design §15.2): the bots package picks the
+   * line from the seat's own view (and what it has heard) and its words in the seat's voice, never
+   * one of its last `BOT_REPEAT_LINES` crew lines; at most `BOT_LINES_PER_WINDOW` lines per phase
+   * (§16). Posted like anyone's message. Learn the game's bots say only their scripted lines (§14).
+   * The caller holds the lock; `salt` keeps the dice apart per moment or question. True if it posted.
    */
-  const speak = async (gameId: string, seat: BotSeat, dm: PlayerId | null, byBot: boolean) => {
-    const state = await store.load(gameId);
-    if (!state || isOver(state.phase) || capped(gameId, state, seat.player)) return;
-    const llm = await talkFor(gameId, state, byBot);
-    if (!llm) return;
-    const personality = PERSONALITIES[seat.personality];
+  const say = async (gameId: string, state: GameState, seat: BotSeat, trigger: TalkTrigger, salt: string): Promise<boolean> => {
+    if (isOver(state.phase) || state.config.ruleset === "learn") return false;
+    const key = `${gameId}\0${seat.player}`;
+    const window = JSON.stringify(state.phase);
+    const posted = linesIn.get(key)?.window === window ? linesIn.get(key)!.lines : 0;
+    if (posted >= BOT_LINES_PER_WINDOW) return false;
     const view = viewFor(state, seat.player);
-    const mode = dm === null ? { dm, canDm: seat.bot } : { dm };
-    const out = await talk(llm, { view, personality, voice: voiceOf(state, seat), notes: await notesOf(gameId, seat.player), chat: (await chat.history(gameId, seat.player)).messages, mode });
-    if (!out) return;
-    const posted = await store.withGameLock(gameId, async () => {
-      const now = await store.load(gameId);
-      if (!now || isOver(now.phase)) return null;
-      await saveNotes(gameId, seat.player, withLine(await notesOf(gameId, seat.player), out.line, view, personality));
-      return out.say ? postAs(gameId, now, seat.player, out.say, out.to) : null;
-    });
-    if (posted) await hearChat(gameId, posted, true, out.wakes);
-  };
-  /** Wakes a bot to talk (in the crew chat, or in `dm`'s thread): one call at a time per bot and thread; anything new meanwhile gets one more call after it. */
-  const wake = (gameId: string, seat: BotSeat, dm: PlayerId | null = null, byBot = false) => {
-    const key = `${gameId}\0${seat.player}\0${dm ?? ""}`;
-    const busy = talkJobs.get(key);
-    if (busy) {
-      busy.again = true;
-      busy.byBot = byBot; // ponytail: one call serves everything that came in meanwhile; it counts as bot-woken when the last wake was.
-      return;
-    }
-    const entry = { again: true, byBot };
-    talkJobs.set(key, entry);
-    track(
-      (async () => {
-        while (entry.again) {
-          entry.again = false;
-          await speak(gameId, seat, dm, entry.byBot);
-        }
-      })()
-        .catch((err: unknown) => app.log.error({ err, gameId, player: seat.player }, "bot talk failed"))
-        .finally(() => talkJobs.delete(key)),
+    const random = botRandom(botSeed(state.config.seed, seat.player, `talk\0${salt}`));
+    const line = lineFor(view, PERSONALITIES[seat.personality], random, trigger, await chat.heard(gameId, seat.player));
+    if (!line) return false;
+    const recent = await db.query<{ text: string }>(
+      "select text from chat_messages where game_id = $1 and from_player = $2 and to_player is null and text is not null order by n desc limit $3",
+      [gameId, seat.player, BOT_REPEAT_LINES],
     );
-  };
-  /**
-   * A message was posted: a person's crew message wakes every bot, a bot's wakes
- * only the bots it names or all of them when it is for everyone (`wakes`,
- * design §16); a person's DM
-   * to a bot wakes that bot in its thread; other DMs wake nobody. Each bot
-   * woken that is holding off its move decides again (#350). A human's
-   * message that is off topic (design §15.2) instead gets one canned line in a
-   * bot's voice (no LLM call) if it is the first in a row (in their DM, from
-   * the bot they wrote to), the next ones silence until they talk about the
-   * game again; the run counts crew messages and DMs together. Bots' own
-   * messages skip the gate.
-   */
-  const hearChat = async (gameId: string, message: ChatMessage, byBot: boolean, wakes: "everyone" | readonly PlayerId[] = "everyone"): Promise<void> => {
-    if (byBot && message.to !== null) return;
-    const state = await store.load(gameId);
-    if (!state || isOver(state.phase)) return;
-    const llm = await talkFor(gameId, state);
-    const seats = await botsFor(gameId);
-    const others = message.to === null ? seats.filter((b) => b.player !== message.from && (!byBot || wakes === "everyone" || wakes.includes(b.player))) : seats.filter((b) => b.bot && b.player === message.to);
-    // A holding bot decides again only on a line that names a room or itself, at most BOT_REDECIDES_PER_WINDOW times a window (#385, design §19.3).
-    const heard = (player: PlayerId) => others.some((b) => b.player === player) && "text" in message && namesRoomOrBot(message.text, { id: player, name: state.config.players.find((p) => p.id === player)?.name ?? player }) && redecide(gameId, state, player);
-    // No talk model (no gate either): bots holding off their move still read what was said.
-    if (!llm) return decideAgain(gameId, heard);
-    if (others.length === 0) return;
-    const dm = message.to === null ? null : message.from;
-    if (!byBot) {
-      const key = `${gameId}\0${message.from}`;
-      const names = state.config.players.flatMap((p) => [p.id, p.name]);
-      if ("text" in message && !(await onTopic(llm, message.text, names))) {
-        const run = (offTopicRun.get(key) ?? 0) + 1;
-        offTopicRun.set(key, run);
-        const deflector = others.find((b) => !capped(gameId, state, b.player));
-        if (run === 1 && deflector) {
-          await store.withGameLock(gameId, async () => {
-            const now = await store.load(gameId);
-            if (now && !isOver(now.phase)) await postAs(gameId, now, deflector.player, voiceOf(now, deflector).offTopic, dm);
-          });
-        }
-        return;
-      }
-      offTopicRun.delete(key);
-    }
-    for (const seat of others) if (!capped(gameId, state, seat.player)) wake(gameId, seat, dm, byBot);
-    await decideAgain(gameId, heard);
-  };
-  /** Per game and bot, the window it last decided again on chat in, and how often there. Memory only. */
-  const redecides = new Map<string, { window: string; n: number }>();
-  /** Counts one re-decision on chat for a holding bot; false once it has had its BOT_REDECIDES_PER_WINDOW in this window. */
-  const redecide = (gameId: string, state: GameState, player: PlayerId) => {
-    const key = `${gameId}\0${player}`;
-    const window = JSON.stringify(state.phase);
-    const seen = redecides.get(key);
-    const n = seen?.window === window ? seen.n : 0;
-    if (n >= BOT_REDECIDES_PER_WINDOW) return false;
-    redecides.set(key, { window, n: n + 1 });
+    const voice = drawBotIdentity(state.config.seed, seat.seatNo, seat.standInRound ?? undefined).voice as VoiceId;
+    const text = lineText(view, line, voice, random, recent.map((r) => r.text));
+    if (text === null) return false;
+    const r = await chat.post(gameId, state, seat.player, { to: null, text });
+    if (!r.ok) return app.log.warn({ gameId, player: seat.player, reason: r.reason }, "bot chat refused"), false;
+    linesIn.set(key, { window, lines: posted + 1 });
+    deliver(gameId, r.value.message, r.value.notice);
     return true;
   };
-  /** Bots of the game holding off their move that `which` picks decide again on their current view (settle). */
-  const decideAgain = async (gameId: string, which: (player: PlayerId) => boolean) => {
-    const players = [...holding].filter((k) => k.startsWith(`${gameId}\0`)).map((k) => k.slice(gameId.length + 1)).filter(which);
-    if (players.length === 0) return;
-    for (const p of players) {
-      holding.delete(`${gameId}\0${p}`);
-      botSeen.get(gameId)?.delete(p);
-    }
-    await live.settle(gameId);
-  };
-  /** A new round's planning or an opened meeting wakes every bot once: bots start conversations too. */
-  const wakeForMoment = async (gameId: string, state: GameState) => {
+  /** A new round's planning or an opened meeting: every bot may say something, once (design §15.2). In the lock, after the bots have acted. */
+  const sayAtMoment = async (gameId: string, state: GameState) => {
     const { phase } = state;
     const moment = phase.kind === "planning" ? `round ${phase.round}` : phase.kind === "meeting" ? `meeting ${phase.meetingId}` : null;
-    if (!moment || !(await talkFor(gameId, state))) return;
+    if (!moment) return;
     for (const seat of await botsFor(gameId)) {
       const key = `${gameId}\0${seat.player}`;
       if (lastMoment.get(key) === moment) continue;
       lastMoment.set(key, moment);
-      wake(gameId, seat);
+      await say(gameId, state, seat, { kind: "moment" }, moment);
     }
+  };
+  /**
+   * A person's crew message, read for the bots (design §19.3) against `read`, the state it was posted in: one LLM call outside the lock gives a
+   * note or nothing (no layer, the kill switch, a failed or late call: the message just isn't read).
+   * A sighting (about the last resolved round) or a warning is kept on the message, for every bot to
+   * weigh like a whisper; a bot a warning names may stand by its alibi; a question is answered from
+   * the catalog by the bot it names, or by up to `BOT_ANSWERS_TO_ALL` bots when it is for everyone.
+   * Nothing typed reaches a bot any other way. Not in Learn the game (§14).
+   */
+  const hearChat = async (gameId: string, message: ChatMessage, read: GameState): Promise<void> => {
+    if (!options.read || message.to !== null || !("text" in message)) return;
+    if (isOver(read.phase) || read.config.ruleset === "learn") return;
+    // What the message is about is fixed when it was posted: a round that resolves while the call is out changes nothing.
+    // A whisper sent while planning round N is about round N − 1 (bots' `Whisper`): the last resolved round then.
+    const round = viewFor(read, message.from).ledger.reduce((r, { event: e }) => (e.type === "roundResolved" ? Math.max(r, e.round) : r), 0) + 1;
+    const rooms = viewFor(read, message.from).rooms.map((id) => ({ id, name: jobFor(read.config).rooms[id]?.name ?? id }));
+    const note = await readChat(options.read(gameId), message.text, { from: message.from, players: read.config.players.map((p) => ({ id: p.id, name: p.name })), rooms });
+    if (!note) return;
+    await store.withGameLock(gameId, async () => {
+      const state = await store.load(gameId);
+      if (!state || isOver(state.phase)) return;
+      const seats = (await botsFor(gameId)).filter((b) => b.player !== message.from);
+      if (note.kind === "question") {
+        // For everyone: the bots in an order drawn from the secret seed and the message, so no seat always answers first.
+        const order = note.to === null ? [...seats].sort((a, b) => botSeed(state.config.seed, a.player, message.id).localeCompare(botSeed(state.config.seed, b.player, message.id))) : seats.filter((b) => b.player === note.to);
+        let answers = 0;
+        for (const seat of order) {
+          if (note.to === null && answers >= BOT_ANSWERS_TO_ALL) break;
+          if (await say(gameId, state, seat, { kind: "asked", ask: note.ask }, message.id)) answers++;
+        }
+        return;
+      }
+      const whisper: Whisper | null = note.kind === "warning" ? { kind: "distrust", round, player: note.player } : round > 1 ? { kind: "seen", round, player: note.player, room: note.room } : null;
+      if (!whisper) return;
+      await chat.note(message.id, whisper);
+      const named = note.kind === "warning" ? seats.find((b) => b.player === note.player) : undefined;
+      if (named) await say(gameId, state, named, { kind: "named" }, message.id);
+    });
   };
 
   const humanSeats = async (gameId: string): Promise<Map<PlayerId, number | null>> => {
@@ -913,23 +635,13 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
 
   /** After a change: bots, then every seat's fresh view. An ended game's bots are dropped. */
   const afterChange = async (gameId: string, state: GameState) => {
-    const thoughts: Thought[] = [];
-    const settled = await runBots(gameId, state, thoughts);
+    const settled = await runBots(gameId, state);
     if (isOver(settled.phase)) {
       bots.delete(gameId);
       botSeen.delete(gameId);
-      brains.delete(gameId);
-      talking.delete(gameId);
-      for (const m of [offTopicRun, lastMoment, holding, linesIn, lastAsked, redecides]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
-      // Thoughts still in flight are discarded by the lock: stop their provider calls (design §19.4).
-      for (const [k, stop] of thinkingStop) if (k.startsWith(`${gameId}\0`)) { stop.abort(); thinkingStop.delete(k); }
-    } else await wakeForMoment(gameId, settled);
+      for (const m of [lastMoment, linesIn]) for (const k of m.keys()) if (k.startsWith(`${gameId}\0`)) m.delete(k);
+    } else await sayAtMoment(gameId, settled);
     await options.onChange?.(gameId, settled).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
-    const brain = thoughts.length > 0 ? await brainFor(gameId) : null;
-    if (brain) {
-      const budget = await brainBudget(gameId);
-      for (const t of thoughts) think(gameId, brain, t, budget);
-    }
     await push(gameId, settled);
     if (isOver(settled.phase)) controls.delete(gameId);
     return settled;
@@ -982,12 +694,6 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
         const state = await store.load(gameId);
         if (state) await afterChange(gameId, state);
       }),
-    async lastCalls() {
-      for (const gameId of new Set([...holding].map((k) => k.split("\0")[0]!))) {
-        // Within one decision of the deadline (BRAIN_MS) but not past it: no running deadline (a pause) never calls.
-        if ((await brainBudget(gameId)) < BRAIN_MS) await decideAgain(gameId, () => true).catch((err: unknown) => app.log.error({ err, gameId }, "a bot's last call failed"));
-      }
-    },
     async settleRunning() {
       // Never stops the server from starting: the bots also act at the next change.
       const rows = await db.query<{ id: string }>("select id from games where status = 'running'").catch((err: unknown) => {
@@ -1093,12 +799,12 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 const state = await store.load(gameId);
                 if (!state) return reply({ rejected: true, reason: "game not found", ...id });
                 // The sender is the socket's seat, never the client's say. design §17.2
-                const r = await chat.post(gameId, state, conn.player, req.value, await botsRead(gameId, state));
+                const r = await chat.post(gameId, state, conn.player, req.value);
                 if (!r.ok) return reply({ rejected: true, reason: r.reason, ...id });
                 reply({ ok: true, ...id });
                 deliver(gameId, r.value.message, r.value.notice);
-                // After the lock: bots read it and may answer (never awaited here, as the gate may post in the lock).
-                return track(hearChat(gameId, r.value.message, false).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
+                // After the lock: it is read for the bots, which may answer (never awaited here: the answer is posted in the lock).
+                return track(hearChat(gameId, r.value.message, state).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
               }
               if (!parsed.ok) return reply({ rejected: true, reason: parsed.reason, ...id });
               const state = await store.load(gameId);

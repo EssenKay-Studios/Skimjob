@@ -16,12 +16,12 @@
 //   card with the web's `EVIDENCE_CARD_NOTE` (design §12.1, v2 §2).
 // - Text is plain text: stored and sent as typed. Clients must render it as
 //   text, never as HTML.
-// - A bot-to-bot whisper (Talking bots 8/10, #352) is a DM like any other: its
-//   two seats (both bots) get the text line, everyone else only the notice.
-//   Its structure (`whisper` column) is server-only, read by the receiving bot.
-// - With Talking bots on (not in Learn the game), a person can DM a bot and a
-//   bot can DM a person (7/10, #351): DMs like any other, notices included.
-//   Bots never DM each other this way (only whispers). With it off, bots don't read DMs.
+// - A bot-to-bot whisper is a DM like any other: its two seats (both bots) get
+//   the text line, everyone else only the notice. Its structure (`whisper`
+//   column) is server-only, read by the receiving bot.
+// - DMs are not for bots (design §15.2): a person can't DM a bot seat and a bot
+//   never DMs a person. What a person types in crew chat may be read as a note
+//   for the bots (llm/read.ts), kept in the same server-only `whisper` column.
 import type { Heard, Whisper } from "@skimjob/bots";
 import { revealsRole, viewFor, type GameState, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Clock } from "./clock";
@@ -62,9 +62,6 @@ export interface ChatHistory {
 
 /** What a client asked to post: `{ chat: { to?, text } }` or `{ chat: { to?, evidence: seq } }`. */
 export type ChatRequest = { readonly to: PlayerId | null } & ({ readonly text: string } | { readonly evidence: number });
-
-/** The newest DM lines a bot's decision reads. */
-const DM_LINES = 30;
 
 type Result<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -134,12 +131,12 @@ export function evidenceCard(view: PlayerView, seq: number): Result<EvidenceCard
   return { ok: true, value: { type, payload } };
 }
 
-/** Who a DM may go to: another player of this game; a bot only from a person, and only when bots read DMs. */
-function checkRecipient(state: GameState, from: PlayerId, to: PlayerId, botsRead: boolean): string | null {
+/** Who a DM may go to: another player of this game, never a bot seat (design §15.2). */
+function checkRecipient(state: GameState, from: PlayerId, to: PlayerId): string | null {
   const seat = state.config.players.find((p) => p.id === to);
   if (!seat) return "no such player";
   if (to === from) return "you can't message yourself";
-  if (seat.isBot && (!botsRead || state.config.players.some((p) => p.id === from && p.isBot))) return "bots don't read messages";
+  if (seat.isBot) return "DMs are not for bots";
   return null;
 }
 
@@ -159,14 +156,14 @@ const toMessage = (r: Row): ChatMessage => {
 };
 
 export interface Chat {
-  /** Checks, rate-limits and stores one message from `from`. The caller delivers it. `botsRead`: people may DM bots (Talking bots on). */
-  post(gameId: string, state: GameState, from: PlayerId, request: ChatRequest, botsRead: boolean): Promise<Result<{ message: ChatMessage; notice: DmNotice | null }>>;
+  /** Checks, rate-limits and stores one message from `from`. The caller delivers it. */
+  post(gameId: string, state: GameState, from: PlayerId, request: ChatRequest): Promise<Result<{ message: ChatMessage; notice: DmNotice | null }>>;
   /** Stores a bot's whisper to another bot (server-made: no rate limit), with its text line. design §15.2, §19.3 */
   whisper(gameId: string, from: PlayerId, to: PlayerId, whisper: Whisper, text: string): Promise<{ message: ChatMessage; notice: DmNotice | null }>;
-  /** Every whisper `player` has received in the game, oldest first. Server-only. */
+  /** Files what a person's crew message says as a note on it (llm/read.ts), for every bot to weigh. Server-only. design §19.3 */
+  note(messageId: string, note: Whisper): Promise<void>;
+  /** Every whisper `player` has received in the game and every note on other players' crew messages, oldest first. Server-only. */
   heard(gameId: string, player: PlayerId): Promise<Heard[]>;
-  /** A bot's newest DMs with people (sent and received, never whispers), oldest first. Server-only. */
-  dms(gameId: string, player: PlayerId): Promise<ChatMessage[]>;
   /** What `player` gets on (re)connect: crew chat, their own DMs, and notices of others' DMs if on. */
   history(gameId: string, player: PlayerId): Promise<ChatHistory>;
   /** Senders the rate limiter still remembers (tests: stale ones are dropped). */
@@ -203,25 +200,22 @@ export function createChat(db: Db, clock: Clock): Chat {
   return {
     rateTracked: () => recent.size,
     whisper: (gameId, from, to, whisper, text) => insert(gameId, from, to, clock.now(), text, null, whisper),
+    async note(messageId, note) {
+      await db.query("update chat_messages set whisper = $2 where id = $1", [messageId, JSON.stringify(note)]);
+    },
     async heard(gameId, player) {
       const rows = await db.query<{ from_player: string; whisper: Whisper | string }>(
-        "select from_player, whisper from chat_messages where game_id = $1 and to_player = $2 and whisper is not null order by n",
+        "select from_player, whisper from chat_messages where game_id = $1 and whisper is not null and from_player <> $2 and (to_player = $2 or to_player is null) order by n",
         [gameId, player],
       );
-      return rows.map((r) => ({ from: r.from_player, whisper: typeof r.whisper === "string" ? (JSON.parse(r.whisper) as Whisper) : r.whisper }));
+      return rows
+        .map((r) => ({ from: r.from_player, whisper: typeof r.whisper === "string" ? (JSON.parse(r.whisper) as Whisper) : r.whisper }))
+        // A stored whisper of a kind bots no longer send (a room to try) is ignored.
+        .filter((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust");
     },
-    async dms(gameId, player) {
-      const rows = await db.query<Row>(
-        `select id, from_player, to_player, sent_at, text, card from chat_messages
-         where game_id = $1 and to_player is not null and whisper is null and (from_player = $2 or to_player = $2)
-         order by n desc limit $3`,
-        [gameId, player, DM_LINES],
-      );
-      return rows.reverse().map(toMessage);
-    },
-    async post(gameId, state, from, request, botsRead) {
+    async post(gameId, state, from, request) {
       if (request.to !== null) {
-        const bad = checkRecipient(state, from, request.to, botsRead);
+        const bad = checkRecipient(state, from, request.to);
         if (bad) return { ok: false, reason: bad };
       }
       let text: string | null = null;

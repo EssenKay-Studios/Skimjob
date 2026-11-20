@@ -51,9 +51,8 @@ test("host creates, copies the invite, guest joins, host adds bots, start lands 
   // Host settings, incl. DM notices and the vote setting; the guest sees them read-only.
   await host.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" }).click();
   await host.getByRole("group", { name: "Votes" }).getByRole("button", { name: "Open" }).click();
-  await expect(host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
-  await host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "Off" }).click();
-  await expect(host.getByRole("group", { name: "Talking bots" }).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+  // design §16: bots always talk; there is no Talking bots setting.
+  await expect(host.getByRole("group", { name: "Talking bots" })).toHaveCount(0);
   await expect(host.getByRole("group", { name: "DM notices" }).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
   await expect(guest.getByRole("group", { name: "Votes" })).toContainText("Open");
   await expect(guest.getByRole("group", { name: "Votes" }).getByRole("button")).toHaveCount(0);

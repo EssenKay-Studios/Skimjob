@@ -19,7 +19,7 @@ export function fakeAdapter(answer: (request: LlmRequest, call: number, signal: 
   };
 }
 
-/** A plain text reply with the given usage. */
-export function fakeReply(text: string, usage = { inputTokens: 100, outputTokens: 20 }): LlmReply {
-  return { message: { role: "assistant", text, toolCalls: [] }, usage };
+/** A reply with the given structured output and usage. */
+export function fakeReply(json: unknown = null, usage = { inputTokens: 100, outputTokens: 20 }): LlmReply {
+  return { json, usage };
 }
