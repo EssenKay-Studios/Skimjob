@@ -30,8 +30,15 @@ describe("a bot's answers come from its own view (design §15.2)", () => {
     expect(lines(viewFor(game(4), "ana"), PERSONALITIES.honest, { kind: "asked", ask: "suspect" })).toEqual(Array(40).fill({ kind: "deflect" }));
   });
 
-  it("a person's warning it believes makes a plain accusation (design §19.3)", () => {
+  it("no accusation before a round has resolved, even on a warning it believes: a question gets a deflection (owner)", () => {
+    const heard = [{ from: "ana", whisper: { kind: "distrust" as const, round: 1, player: "dee" } }];
     const view = viewFor(game(4), "carl");
+    expect(lineFor(view, PERSONALITIES.honest, botRandom("x"), { kind: "asked", ask: "suspect" }, heard)).toEqual({ kind: "deflect" });
+    for (let i = 0; i < 40; i++) expect(lineFor(view, PERSONALITIES.honest, botRandom(`m${i}`), { kind: "moment" }, heard)?.kind ?? "none").not.toMatch(/^accuse/);
+  });
+
+  it("from the second round, a person's warning it believes makes a plain accusation, with no board evidence (design §19.3)", () => {
+    const view = viewFor(round(game(4), { ana: { room: "lobby" }, ben: { room: "lobby" }, carl: { room: "office" }, dee: { room: "office" } }), "carl");
     const heard = [{ from: "ana", whisper: { kind: "distrust" as const, round: 1, player: "dee" } }];
     expect(lineFor(view, PERSONALITIES.honest, botRandom("x"), { kind: "asked", ask: "suspect" }, heard)).toEqual({ kind: "accuse", player: "dee" });
   });

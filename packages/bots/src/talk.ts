@@ -66,7 +66,8 @@ export function lineFor(view: PlayerView, p: Personality, random: Random, trigge
   const scores = opinionScores(view, opinionOf(view, p, heard));
   const top = mostSuspicious(scores);
   const accuse = (): Line | null => {
-    if (!top || top.score <= 0) return null;
+    // design §15.2 (owner): nobody is accused out loud before a round has resolved; from then on hearsay is enough.
+    if (last === 0 || !top || top.score <= 0) return null;
     // design §15.4: the newest ⚠ that names them is the reason; none (a whisper, a person's warning) is a plain accusation.
     const warning = caseData(view).leads.flatMap((l) => l.warnings.map((w) => ({ round: l.round, w }))).filter((x) => x.w.names.includes(top.player)).sort((a, b) => b.round - a.round)[0];
     return { kind: warning ? ACCUSE_KIND[warning.w.kind] : "accuse", player: top.player };
@@ -125,7 +126,8 @@ export function lineText(view: PlayerView, line: Line, voice: VoiceId, random: R
   const room = line.room === undefined ? "" : roomDef(jobOf(view), line.room).name;
   const said = new Set(recent.map(normal));
   const fresh = PHRASES[voice][line.kind]
-    .map((t) => t.replace("{room}", room).replace("{n}", String(line.n ?? "")).replace("{name}", name))
+    // Function replacements: a nickname's `$&` stays literal.
+    .map((t) => t.replace("{room}", () => room).replace("{n}", () => String(line.n ?? "")).replace("{name}", () => name))
     .filter((t) => t.split(/\s+/).length <= BOT_LINE_MAX_WORDS && [...t].length <= BOT_LINE_MAX_CHARS && !said.has(normal(t)));
   return fresh.length === 0 ? null : fresh[Math.floor(random() * fresh.length)]!;
 }
