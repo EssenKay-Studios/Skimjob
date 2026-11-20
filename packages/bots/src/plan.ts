@@ -172,9 +172,10 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, share: (ro
 /**
  * The bot's plan for the round being planned (design §19.3): `move` is what it will lock in, `told`
  * what it tells the others. It plans its room and grab around everyone it expects there (`shareIn`)
- * and keeps to a split offer that fits its room (a deal it took keeps it there). Its personality decides when it lies: by default
- * about its coins (it names its true room but grabs more than it says); about its room only when
- * nobody else has a plan for either room, and then it claims a room with no coins. An Honest bot always tells its move. Null outside planning.
+ * and keeps to a split offer that fits its room (a deal it took keeps it there). Its personality
+ * decides when it lies: by default about its coins (it names its true room but grabs more than it
+ * says); about its room only when nobody else has a plan for either room, and then it claims a room
+ * with no coins. An Honest bot always tells its move. Null outside planning.
  */
 export function planFor(view: PlayerView, p: Personality, random: Random, heard: readonly Heard[]): { move: Plan; told: Plan } | null {
   if (view.phase.kind !== "planning") return null;

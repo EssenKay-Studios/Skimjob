@@ -251,8 +251,9 @@ function choosePocket(view: PlayerView, p: Personality, random: Random, coins: n
 
 /**
  * The room to claim in the open alibi window (design §10), or null outside it or if already posted.
- * The room it told while planning, if it told one (design §19.3). Else the truth, unless the bot pocketed and decides to cover it: then the richest
- * room whose coins are no more than what it really handed in (so the claim adds up), that was open that
+ * The room it told while planning, if it told one (design §19.3). Else the truth, unless the bot
+ * pocketed and decides to cover it: then the richest room whose coins are no more than what it
+ * really handed in (so the claim adds up), that was open that
  * round (§3.2) and whose bell backs the story: a room that rang, or one with no coins, which never rings (§5.1).
  * A coin room that stayed silent would show the lie to everyone (§15.4 "Too quiet").
  */
