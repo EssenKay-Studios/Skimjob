@@ -87,19 +87,22 @@ function offerOf(view: PlayerView, heard: readonly Heard[]): Offer | null {
  */
 function visitors(view: PlayerView, heard: readonly Heard[]): Visitor[] {
   const me = view.me.id;
-  const scores = suspicion(view);
+  // The board's scores only when someone told it something: they are the costly part.
+  let scores: Map<PlayerId, number> | undefined;
   const told = new Map<PlayerId, Visitor>();
   for (const { from, whisper: w } of heard) {
     if (from === me || w.round !== view.round || (w.kind !== "plan" && w.kind !== "split")) continue;
+    scores ??= suspicion(view);
     told.set(from, { id: from, room: w.room, coins: w.coins, weight: 1 / (1 + Math.max(0, scores.get(from) ?? 0)), told: true });
   }
   const last = lastResolvedRound(view);
   const mine = ofType(view.caseFile, "roomSighting").find((e) => e.round === last);
   const raided = new Set(ofType(view.ledger, "roomRaided").filter((e) => e.round === last).map((e) => e.room));
   const guesses: Visitor[] = [];
+  const placed = placedRooms(view).get(last);
   for (const o of view.players) {
     if (o.id === me || o.isBot || told.has(o.id) || last === 0) continue;
-    const room = mine?.others.includes(o.id) ? mine.room : placedRooms(view).get(last)?.get(o.id);
+    const room = mine?.others.includes(o.id) ? mine.room : placed?.get(o.id);
     if (room !== undefined) guesses.push({ id: o.id, room, coins: null, weight: raided.has(room) ? GUESS_STAYS.raided : GUESS_STAYS.well, told: false });
   }
   return [...told.values(), ...guesses];

@@ -83,7 +83,8 @@ export function whisperText(view: PlayerView, w: Whisper): string {
  * against the named player's alibi, makes that player look like a liar.
  */
 export function opinionOf(view: PlayerView, p: Personality, heard: readonly Heard[]): Opinion {
-  if (heard.length === 0) return NO_OPINION;
+  // Plans and offers go into its room budget (plan.ts), not its suspicion.
+  if (!heard.some((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust")) return NO_OPINION;
   const w = WHISPER_WEIGHTS;
   const scores = suspicion(view);
   const me = view.me.id;

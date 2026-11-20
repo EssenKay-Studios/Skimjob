@@ -90,6 +90,8 @@ export function runBotGame(config: GameConfig, agents: readonly Agent[], options
     const order = state.phase.kind === "planning" ? planOrder(crewSeedOf(config.seed), state.phase.round, agents.filter((a) => a.plan).map((a) => a.player)) : [];
     if (state.phase.kind === "planning" && planned < state.phase.round) {
       planned = state.phase.round;
+      // Older rounds' plans are done with (the last one's alibi is in).
+      for (const [id, h] of heard) heard.set(id, h.filter((x) => x.whisper.kind !== "plan" || x.whisper.round >= planned));
       for (const id of order) {
         const plan = agents.find((a) => a.player === id)!.plan!(viewFor(state, id), heard.get(id)!);
         if (plan) for (const a of agents) heard.get(a.player)!.push({ from: id, whisper: { kind: "plan", round: planned, ...plan } });
