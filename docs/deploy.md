@@ -145,22 +145,23 @@ account sit in the same game, the account keeps its own seat (and takes the host
 from a lobby, and in a started game it stays as a quiet player nobody signs in as. Signed in, the landing page
 lists "My games" (`GET /api/me/games`). To turn Google off, remove both variables and restart.
 
-## Talking bots (LLM)
+## The LLM reader
 
-Optional, and off until set (#340). The server reads these from the environment (names only here; keys go in
-`/etc/skimjob/env`, never in the repo, a test or a log):
+Optional, and off until set. Bots play and talk without it (design §19.3); with it, one small call per person's crew
+message reads it into a note for the bots (a sighting, a warning or a question). The server reads these from the
+environment (names only here; keys go in `/etc/skimjob/env`, never in the repo, a test or a log):
 
 | Variable | What |
 |---|---|
-| `LLM_PROVIDER`, `LLM_MODEL` | The *decision* model (bot moves). `anthropic`, `openai`, `gemini` or `deepseek`; set both or neither. |
-| `LLM_TALK_PROVIDER`, `LLM_TALK_MODEL` | The *talk* model (bot chat), set separately the same way. |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | One key per provider; only the providers named above need theirs. |
+| `LLM_PROVIDER`, `LLM_MODEL` | The model. `anthropic`, `openai`, `gemini` or `deepseek`; set both or neither. |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | One key per provider; only the provider named above needs its. |
 | `LLM_OFF` | `LLM_OFF=1` is the kill switch: no LLM call at all, server-wide, whatever else is set. |
 
 A model must have a price in `apps/server/src/llm/prices.ts` (dollars per million tokens), or the server refuses to
 start; add the line in a PR first. A missing key or a half-set pair also refuses to start, with one line saying which.
 Change any of them with `sudoedit /etc/skimjob/env` and `sudo systemctl restart skimjob`; the boot log says
-`LLM: decision <provider> <model>, talk …` or `LLM: off (LLM_OFF=1)`.
+`LLM: <provider> <model>`, `LLM: none` or `LLM: off (LLM_OFF=1)`. `LLM_TALK_PROVIDER` and `LLM_TALK_MODEL` are no
+longer read: remove them from the env file.
 
 **Costs:** each game keeps one running total (tokens in, tokens out, estimated dollars) in `llm_costs`. To print
 per-game totals and games per day, run the cost script with the server's environment:
@@ -168,27 +169,7 @@ per-game totals and games per day, run the cost script with the server's environ
 sudo -u skimjob bash -c 'set -a; . /etc/skimjob/env; node /srv/skimjob/current/server/dist/llm-costs.js'
 ```
 Locally: `pnpm --filter @skimjob/server llm:costs` (stop `pnpm dev` first when it uses an on-disk PGlite).
-Each game prints its total, then decisions, talk and bot-to-bot talk (talk woken by another bot's line; part of talk),
-each in tokens and dollars; then games per day and the average per game. Games from before the split show 0 for the parts.
-
-### Talking bots trial
-
-Measure real games before deciding the daily limit and the loop limit (#354). Env names only here; values stay in
-`/etc/skimjob/env`.
-
-1. Deploy `main` (the steps above).
-2. Remove `LLM_OFF=1` from `/etc/skimjob/env` and restart: `sudo systemctl restart skimjob`. The boot log should say
-   `LLM: decision … talk …`. Models: `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TALK_PROVIDER`, `LLM_TALK_MODEL`, and the key of each provider.
-3. Play mixed games of people and bots with Talking bots on.
-4. Run the bot-only runner (real API calls, 15 minutes a game; never in CI). It plays in its own in-memory database, so
-   it never touches the live games, and it ends with the same totals as the cost script. It refuses `LLM_OFF=1` or no models:
-   ```sh
-   sudo -u skimjob bash -c 'set -a; . /etc/skimjob/env; node /srv/skimjob/current/server/dist/llm-trial.js --games 3 --players 6 --cap 2'
-   ```
-   Locally: `pnpm --filter @skimjob/server llm:trial -- --games 3 --players 6 --cap 2`. `--cap` is dollars: no new game
-   starts once the games played cost that much. `--players` defaults to 6.
-5. Run the cost script (above) for the mixed games.
-6. Set `LLM_OFF=1` again in `/etc/skimjob/env` and restart.
+Each game prints its total in tokens and dollars; then games per day and the average per game.
 
 ## Run the production build locally
 

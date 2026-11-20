@@ -1,7 +1,7 @@
-// QA for #346: one Add bot button, a hidden personality and voice drawn at the
-// start, and the Talking bots setting. design §15.1, §16. Adversarial: a client
-// still sending a personality, a full 12-seat table, the setting's round trip,
-// and an old database's bot seats through migration 016.
+// QA for #346: one Add bot button and a hidden personality and voice drawn at
+// the start. design §15.1, §16. Adversarial: a client still sending a
+// personality, a full 12-seat table, and an old database's bot seats through
+// migration 016.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
