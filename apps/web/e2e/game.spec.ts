@@ -343,6 +343,7 @@ test("This round recaps the round just resolved: its public result, then your ca
   await expect(last).not.toHaveAttribute("open", "");
   await last.locator("summary").click();
   await expect(last.getByRole("list", { name: "What round 1 did" }).getByRole("listitem").filter({ hasText: /Cameras/ })).toHaveCount(1);
+  await shot(page, "recap-last");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
