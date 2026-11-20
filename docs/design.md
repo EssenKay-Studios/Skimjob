@@ -169,7 +169,7 @@ At the end of every round, after the split:
 1. every room turns off 1 bulb (never below 0);
 2. then **each player on the Rooftop automatically cools the hottest room by 1 more bulb**, one after another, each time the room that is hottest at that moment. Ties are broken with the game's seeded randomness. Nobody chooses the room.
 
-Cooling still happens at the end of the round (§4.2 step 6), but the board shows it when the next round's planning starts: from the round's resolution until then (the alibi window, any meeting, the result window; at game over, for good) each bell shows the bulbs that round's rings left it with *(owner, 20 Nov)*.
+Cooling still happens at the end of the round (§4.2 step 6), but the board shows it when the next round's planning starts: from the round's resolution until then (the alibi window, any meeting, the result window; at game over, for good) each bell shows the bulbs that round's rings left it with *(owner, 20 Nov)*. The one exception is a bell the Hacker hid: the Hacker sees its real count after cooling (the only real count its view carries), while everyone else sees "?" (§11.1).
 
 ### 5.7 Crew size
 

@@ -110,7 +110,7 @@ export function bellKind(view: PlayerView, room: RoomId): BellKind {
  * previewed. A hidden bell shows no preview, since every bulb reads "?".
  * From a round's resolution until the next planning starts, each bell shows the
  * bulbs the round's rings left it with (its public `bellsRung`); the cooling shows
- * when planning starts (owner, 20 Nov). design §5.1, §5.2, §5.6, §11.1, §12
+ * when planning starts. design §5.1, §5.2, §5.6, §11.1, §12
  */
 function bellsOf(view: PlayerView, selected: RoomId | null, taped: Readonly<Record<RoomId, number>>): Record<RoomId, RoomBell> {
   const hidden = new Set(view.hiddenBells);

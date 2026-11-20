@@ -215,7 +215,7 @@ describe("board scene (M2-9 wiring)", () => {
     });
   });
 
-  describe("the bells between rounds: the cooling shows when the next planning starts (owner, 20 Nov; design §4.1, §4.2 step 6, §5.6)", () => {
+  describe("the bells between rounds: the cooling shows when the next planning starts (design §4.1, §4.2 step 6, §5.6)", () => {
     type Cmd = PlayerCommand | SystemCommand;
     const grab = (player: string, room: string, ability?: object): PlayerCommand =>
       ({ type: "submitMove", player, move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0, ...(ability ? { ability } : {}) } }) as PlayerCommand;
@@ -306,6 +306,57 @@ describe("board scene (M2-9 wiring)", () => {
       }
       // The next round it reappears, cooled, for everyone.
       for (const p of ["p1", "p2"]) expect(boardScene(viewFor(last, p)).bells.office, p).toEqual({ lit: 3 });
+    });
+
+    it("a called emergency, its meeting and a pending shakedown all show the rung bulbs; the next planning cools them (design §9.3, §9.6, §12)", () => {
+      // Bail on the market, so a passed shakedown opens its Bail choice window (shakedownPending).
+      let s: GameState = { ...createGame(config(5)), shop: ["bail", "tail", "softShoes"] };
+      s = run(s, grab("p1", "vault"), grab("p2", "office"), grab("p3", "lobby"), grab("p4", "rooftop"), grab("p5", "rooftop"), round(1));
+      while (s.phase.kind !== "result") s = run(s, ...next(s)!);
+      const vote = (player: string): PlayerCommand => ({ type: "castVote", player, vote: { kind: "shakedown", target: "p2" } }) as PlayerCommand;
+      const seen: GameState[] = [];
+      s = run(s, { type: "callEmergency", player: "p3" } as PlayerCommand);
+      expect(s.phase.kind).toBe("result");
+      expect(s.pendingEmergency).not.toBeNull();
+      seen.push(s);
+      s = run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId: "emergency-1" } }, vote("p1"), vote("p3"), vote("p4"), vote("p5"));
+      expect(s.phase.kind).toBe("meeting");
+      seen.push(s);
+      s = run(s, { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } });
+      expect(s.phase.kind).toBe("shakedownPending");
+      seen.push(s);
+      for (const st of seen) {
+        const v = viewFor(st, "p2");
+        for (const room of ["vault", "office", "lobby"]) expect(lit(v, room), `${st.phase.kind} ${room}`).toBe(rungOf(v).bells[room]);
+        expect(lit(v, "vault"), st.phase.kind).toBe(3);
+      }
+      const planning = viewFor(between(s).last, "p2");
+      expect(planning.phase).toEqual({ kind: "planning", round: 2 });
+      for (const room of ["vault", "office", "lobby"]) expect(lit(planning, room), room).toBe(planning.bells[room]);
+      expect(lit(planning, "vault")).toBeLessThan(3);
+    });
+
+    it("a room shut by Lockdown: closed while planned; between rounds open as today (the card ends with the round) with its bell as the round left it; cooled next round (design §13)", () => {
+      // Round 1 lights the Office twice (1 once cooled, nobody on the Rooftop); round 2 a Lockdown shuts it, so nothing rings it.
+      let s = between(run(createGame(config()), grab("p1", "office"), grab("p2", "vault"), grab("p3", "lobby"), grab("p4", "lobby"), round(1))).last;
+      expect(s.bells.office).toBe(1);
+      s = { ...s, card: { round: 2, id: "lockdown", room: "office" } };
+      expect(boardScene(viewFor(s, "p1")).closed).toContain("office");
+      s = run(s, grab("p1", "lobby"), grab("p2", "rooftop"), grab("p3", "rooftop"), grab("p4", "rooftop"), round(2));
+      const { states, last } = between(s);
+      for (const st of states) {
+        const v = viewFor(st, "p1");
+        const scene = boardScene(v);
+        expect(scene.closed, st.phase.kind).not.toContain("office");
+        // Not rung in round 2: its bulb from round 1, not yet cooled to 0.
+        expect(scene.bells.office, st.phase.kind).toEqual({ lit: 1 });
+        expect(v.bells.office).toBe(0);
+        expect(scene.bells.lobby, st.phase.kind).toEqual({ lit: rungOf(v).bells.lobby });
+      }
+      const planning = boardScene(viewFor(last, "p1"));
+      expect(planning.closed).not.toContain("office");
+      expect(planning.bells.office).toEqual({ lit: 0 });
+      expect(planning.bells.lobby).toEqual({ lit: viewFor(last, "p1").bells.lobby });
     });
 
     it("a room the Fixer reopened comes back at 0 from the end of its round (design §5.3, §11.1)", () => {

@@ -268,7 +268,7 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   await expect(card.getByText("You claimed to be the Lookout. One claim between meetings")).toBeVisible();
 
   // Between rounds the bells show the round's rings; they drop to the cooled bulbs when round 2's planning starts
-  // (owner, 20 Nov; design §5.6). Your 2 Office coins rang it twice, so it shows at least 2 lit unless it was raided.
+  // (design §5.6). Your 2 Office coins rang it twice, so it shows at least 2 lit unless it was raided.
   const lit = async () =>
     Object.fromEntries(
       (await board.locator("[data-bell]").evaluateAll((els) => els.map((e) => [(e as HTMLElement).dataset.bell!, e.querySelector(".bell")?.getAttribute("aria-label") ?? ""])))
