@@ -31,7 +31,7 @@ beforeAll(async () => {
   store = createGameStore(db);
   const config = { off: false, decision: { provider: "anthropic", model: "claude-haiku-5-5", apiKey: "k" }, talk: null } as const;
   clock = fakeClock(Date.UTC(2026, 10, 1));
-  app = buildServer({ db, clock, store, llm: llmLayer({ config, db, adapterFor: () => fake, retryDelayMs: 0 }) });
+  app = buildServer({ db, clock, store, seedFromRequest: true, llm: llmLayer({ config, db, adapterFor: () => fake, retryDelayMs: 0 }) });
   await app.ready();
 }, 30_000);
 afterAll(async () => {

@@ -1,4 +1,4 @@
-// Role claims and bluffs for bots (docs/roles-v2.md §4 "Claim"; design §11.3).
+// Role claims and bluffs for bots. design §11.3, §19.3
 //
 // A claim is the public `claimRole` command (a said claim on the ledger),
 // once between meetings (design §11.3). Bots don't read chat, so claims are structured engine data
@@ -7,17 +7,17 @@
 // Default policy (design §19.3): the Mole and the Fixer and the roles that
 // leave evidence (the Hacker, the Electrician) bluff a passive role nobody
 // else has claimed when accused; the rest claim truthfully
-// with chance 1 − their "lie". Each role's own line in the v2 §4 list adjusts
-// when it claims (`CLAIM_STYLE`). These are bot settings, not game rules.
+// with chance 1 − their "lie". Each role has its own habit of when it claims
+// (`CLAIM_STYLE`). These are bot settings, not game rules.
 import type { RoleId } from "@skimjob/content";
 import { roomDef, type PlayerCommand, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Personality } from "./personalities";
 import type { Random } from "./bot";
-import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, saidOf, saidRooms, settled, winsSunk } from "./read";
-import { suspicion } from "./suspicion";
+import { claimantsOf, claimsOf, copiesOf, couldBeDealt, jobOf, myPower, ofType, placedRooms, saidOf, saidRooms, settled, winsSunk } from "./read";
+import { learned, mostSuspicious, suspicion } from "./suspicion";
 
 /**
- * How a crew role claims (v2 §4 "Claim" column):
+ * How a crew role claims:
  * - accused: the default, when accused, with chance 1 − lie;
  * - free: also without being accused (a low-risk claim);
  * - evidence: also when it holds evidence it is about to vote on (its sightings, audit, check);
@@ -57,38 +57,35 @@ const BLUFF_WHEN_ACCUSED = 0.8;
  */
 const ACCUSED_AT = 1.5;
 
-/** Is a meeting about to happen or open: the time to claim. design §11.1 */
+/** Is a meeting about to happen or open: the time to claim. design §9 */
 export function meetingTime(view: PlayerView): boolean {
   const k = view.phase.kind;
   return k === "meeting" || k === "awaitingMeeting" || k === "shakedownPending" || view.pendingEmergency !== null;
 }
 
 /**
- * Suspicion of every player, me included, from public data only: the ledger's
- * alibis and round summaries (each round's shortfall against the claimed
- * rooms, shared by how much each claimant could have taken), missing alibis,
- * shakedown results and double role claims. What the crew can see of me.
+ * Suspicion of every player, me included, from public data only: each round's
+ * missing coins (design §7.4), shared by what each player's public room could
+ * give them, shakedown results and double role claims. What the crew can see of me.
  */
 export function publicSuspicion(view: PlayerView): Map<PlayerId, number> {
   const job = jobOf(view);
   const ids = [view.me.id, ...view.players.map((o) => o.id)];
   const score = new Map<PlayerId, number>(ids.map((id) => [id, 0]));
   const add = (id: PlayerId, n: number) => score.has(id) && score.set(id, (score.get(id) ?? 0) + n);
-  const maxCoins = Math.max(...view.rooms.map((r) => roomDef(job, r).coins));
   const said = saidRooms(view);
+  const placed = placedRooms(view);
   for (const { event: e } of view.ledger) {
     if (e.type === "shakedownResolved") score.set(e.target, e.clean ? -3 : 1);
-    if (e.type !== "roundResolved" || !settled(view, e.round)) continue;
-    const claims = said.get(e.round) ?? new Map<PlayerId, string>();
-    let expected = 0;
-    for (const room of claims.values()) expected += roomDef(job, room).coins;
-    const short = expected - (e.taken - e.missing);
-    const weights = ids.map((id) => [id, claims.has(id) ? roomDef(job, claims.get(id) as string).coins + 1 : maxCoins + 1] as const);
+    if (e.type !== "roundResolved" || e.missing === 0 || !settled(view, e.round)) continue;
+    // Coins per room are not public (design §15.4), so each weighs as much as their room's limit: an alibi may be
+    // a lie, so it weighs one more; a "no alibi" fact is their real room (§10.1), and no room is no weight (§3.3).
+    const weights = ids.flatMap((id) => {
+      const room = placed.get(e.round)?.get(id);
+      return room === undefined ? [] : [[id, roomDef(job, room).coins + (said.get(e.round)?.has(id) ? 1 : 0)] as const];
+    });
     const total = weights.reduce((s, [, w]) => s + w, 0);
-    for (const [id, w] of weights) {
-      if (!claims.has(id)) add(id, 1.5);
-      if (short > 0) add(id, (short * w) / total);
-    }
+    for (const [id, w] of weights) if (w > 0) add(id, (e.missing * w) / total);
   }
   for (const [role, who] of doubleClaims(view)) if (role) for (const id of who) add(id, 2);
   return score;
@@ -105,7 +102,7 @@ function doubleClaims(view: PlayerView): Map<RoleId, PlayerId[]> {
 }
 
 /**
- * Is the bot accused (v2 §4: "when accused at a meeting")? A shakedown of it is
+ * Is the bot accused? A shakedown of it is
  * pending, a visible ballot in the open meeting names it, someone else claimed its
  * role, or it is the crew's top public suspect.
  */
@@ -131,44 +128,32 @@ export function bluffFor(view: PlayerView): RoleId | null {
   return SAFE_BLUFFS.find((r) => r !== view.me.role && !taken.has(r) && couldBeDealt(view, r)) ?? null;
 }
 
-/** v2 §4 "evidence": the bot holds its own evidence against the player it is about to vote for. */
+/** "evidence": the bot holds its own evidence against the player it is about to vote for. */
 function holdsEvidence(view: PlayerView): boolean {
-  const scores = suspicion(view);
-  const top = [...scores].sort((a, b) => b[1] - a[1])[0];
-  if (!top || top[1] <= 0) return false;
-  const [target] = top;
+  const top = mostSuspicious(suspicion(view));
+  if (!top || top.score <= 0) return false;
+  const target = top.player;
   const power = myPower(view);
-  const abilities = ofType(view.caseFile, "abilityResolved").map((e) => e.ability);
-  const job = jobOf(view);
-  const said = saidRooms(view);
-  const alibi = (round: number) => said.get(round)?.get(target);
-  // A grab bigger than the room they claimed allows.
-  if (power?.kind === "detect") {
-    return abilities.some((a) => {
-      const said = a.kind === "detect" && a.target === target ? alibi(a.round) : undefined;
-      return a.kind === "detect" && said !== undefined && a.grabbed > roomDef(job, said).coins;
-    });
-  }
-  // Fewer coins reached the duffel from their claimed room than its claimants' grabs.
-  if (power?.kind === "audit") return abilities.some((a) => a.kind === "audit" && alibi(a.round) === a.room && a.duffel < roomDef(job, a.room).coins);
+  // What its Detective or Auditor results showed against them (suspicion.ts `learned`).
+  if (power?.kind === "detect" || power?.kind === "audit") return (learned(view).get(target) ?? 0) > 0;
   if (power?.kind === "lookout") {
     // A sighting that contradicts the target's alibi.
+    const said = saidRooms(view);
     return ofType(view.caseFile, "roomWatched").some((w) => {
-      const room = alibi(w.round);
+      const room = said.get(w.round)?.get(target);
       return !w.offline && room !== undefined && (w.seen.includes(target) ? room !== w.room : room === w.room);
     });
   }
   return false;
 }
 
-/** v2 §4 "afterSave": the Fixer reopened a taped-off room (design §11.1). */
+/** "afterSave": the Fixer reopened a taped-off room (design §11.1). */
 function saved(view: PlayerView): boolean {
   return myPower(view)?.kind === "reopen" && ofType(view.caseFile, "abilityResolved").some((e) => e.ability.kind === "reopen");
 }
 
 /**
- * The role to claim now, or null. Only around meetings (v2 §4: "when accused
- * at a meeting"), once between meetings. Most bots tell the truth; the Mole,
+ * The role to claim now, or null. Only around meetings, once between meetings (design §11.3). Most bots tell the truth; the Mole,
  * the Fixer and evidence-leaving roles bluff (`bluffFor`).
  */
 export function chooseClaim(view: PlayerView, p: Personality, random: Random, voted = view.me.vote !== null): RoleId | null {

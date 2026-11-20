@@ -1,9 +1,9 @@
 // Plays one all-bot game to the end: the engine plus agents, with a minimal
 // stand-in for the server's scheduler (every deadline passes as soon as each
-// agent has had its say). For bot tests and the simulator (task 10).
+// agent has had its say). For bot tests and the simulator.
 //
 // Only the scheduler here reads the full game state, as the real server does;
-// agents only ever get viewFor() output. design §17.3, §17.4
+// agents only ever get viewFor() output. design §19.3
 import {
   isOver,
   createGame,

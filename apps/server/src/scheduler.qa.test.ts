@@ -322,7 +322,9 @@ describe("early round end once the whole crew has locked in (owner decision, 2 N
     expect(await deadlines(id)).toEqual([{ key: "alibi:1", due: clock.now() + t.alibiMs, paused: false }]);
     clock.advance(t.alibiMs);
     expect(await app.scheduler.tick()).toBe(1);
-    if ((await load(id)).phase.kind === "result") expect(await deadlines(id)).toEqual([{ key: "result:1", due: clock.now() + t.resultMs, paused: false }]);
+    // A bot may spend the crew's emergency as the window opens (design §9.3): then its notice runs in the window's place.
+    s = await load(id);
+    if (s.phase.kind === "result" && !s.pendingEmergency) expect(await deadlines(id)).toEqual([{ key: "result:1", due: clock.now() + t.resultMs, paused: false }]);
   });
 
   it("the grace scales with TIME_SCALE and never outlasts the round", () => {

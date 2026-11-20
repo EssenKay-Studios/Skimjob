@@ -1,7 +1,7 @@
 // Bot decisions from a view: moves, alibis, meeting scheduling, votes, role
 // powers, and determinism. design §19.3 (and §5.1, §9, §10, §11.1, §11.2, §11.3)
 import { describe, expect, it } from "vitest";
-import { jobFor, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
+import { applyEvent, jobFor, PUBLIC, ringsOf, roomDef, viewFor, jobById, type GameEvent, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { botRandom, chooseAlibi, chooseMove, chooseVote, createBot, crewHunch, decide, misjudged, type Random } from "./bot";
 import { runBotGame } from "./run";
@@ -16,7 +16,7 @@ const seeded = botRandom;
 
 const bank = jobById("bank");
 
-describe("Agent — design §17.3", () => {
+describe("Agent — design §19.3", () => {
   it("same seed and same view give the same commands, every time", () => {
     const s = game(5);
     for (const personality of Object.values(PERSONALITIES)) {
@@ -118,6 +118,71 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     for (const m of moves) expect(m.duffel + m.pocket).toBe(1);
   });
 
+  // The testkit's bells have 1000 bulbs: a bell at 998 takes 2 more rings, one at 1000 none.
+  const withBells = (s: GameState, bells: Record<string, number>): GameState => ({ ...s, bells: { ...s.bells, ...bells } });
+  const grabs = (s: GameState, p: Personality, n = 40) => Array.from({ length: n }, (_, i) => chooseMove(viewFor(s, "ana"), p, seeded(`g${i}`)));
+
+  it("no personality grabs past the last bulb on its own when a smaller grab avoids the raid — design §5.2, §5.3", () => {
+    const s = withBells(game(4), { vault: 998, office: 999 });
+    for (const p of Object.values(PERSONALITIES)) {
+      const inVault = grabs(s, p).filter((m) => m.room === "vault");
+      for (const m of inVault) expect(m.duffel + m.pocket, p.name).toBe(2);
+      for (const m of grabs(s, p).filter((m) => m.room === "office")) expect(m.duffel + m.pocket, p.name).toBe(1);
+    }
+    expect(grabs(s, exact(PERSONALITIES.greedy, { watch: 0 })).some((m) => m.room === "vault")).toBe(true);
+  });
+
+  it("never picks a room its own first coin would raid; with every coin room that loud it takes no coins — design §5.3", () => {
+    const full = withBells(game(4), { vault: 1000 });
+    const all = withBells(game(4), { vault: 1000, office: 1000, lobby: 1000 });
+    for (const base of [PERSONALITIES.honest, PERSONALITIES.opportunist, PERSONALITIES.greedy, PERSONALITIES.cautious]) {
+      expect(grabs(full, exact(base)).filter((m) => m.room === "vault"), base.name).toEqual([]);
+      for (const m of grabs(all, exact(base))) expect(roomDef(bank, m.room).coins, base.name).toBe(0);
+    }
+  });
+
+  it("counts its own rings as the engine does: the Locksmith's one fewer and none in Soft shoes — design §5.2, §12", () => {
+    const greedy = exact(PERSONALITIES.greedy, { watch: 0 });
+    const vaultGrabs = (s: GameState) => grabs(s, greedy).filter((m) => m.room === "vault").map((m) => m.duffel + m.pocket);
+    const loud = withBells(game(4), { vault: 999 });
+    expect(new Set(vaultGrabs(loud))).toEqual(new Set([1]));
+    expect(new Set(vaultGrabs(withBells(game(4, { ana: "locksmith" }), { vault: 999 })))).toEqual(new Set([2]));
+    // Soft shoes bought in round 1 are worn in round 2: nothing rings, so even a full bell takes the whole grab.
+    const lobby = { room: "lobby" };
+    const round2 = closeResult(round(game(4), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }));
+    const shod = applyEvent(round2, { type: "perkBought", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, perk: { kind: "softShoes" }, cost: 0 });
+    expect(vaultGrabs(withBells(round2, { vault: 1000 }))).toEqual([]);
+    expect(new Set(vaultGrabs(withBells(shod, { vault: 1000 })))).toEqual(new Set([6]));
+  });
+
+  it("a Mole or Fixer leaning toward theft takes the room it can grab most from, never one its own rings raid — design §5.3, §19.3", () => {
+    const s = withBells(game(4, { ana: "mole" }), { vault: 1000, office: 997 });
+    const base = viewFor(s, "ana");
+    const leaning = { ...base, honesty: { reached: 0, taken: 20 }, me: { ...base.me, stash: 10 } };
+    const skimmer = exact(PERSONALITIES.greedy, { watch: 0, caution: 0 });
+    // The Office (4 coins) takes 3 more rings; the Lobby gives 2.
+    for (let i = 0; i < 20; i++) {
+      const m = chooseMove(leaning, skimmer, seeded(`m${i}`));
+      expect([m.room, m.duffel + m.pocket]).toEqual(["office", 3]);
+    }
+  });
+
+  it("a Mole or Fixer leaning toward theft pockets its whole grab, whatever its pocket chance — design §8.4, §19.3", () => {
+    const base = viewFor(game(4, { ana: "fixer" }), "ana");
+    const leaning = { ...base, honesty: { reached: 0, taken: 20 }, me: { ...base.me, stash: 10 } };
+    const rarely = exact(PERSONALITIES.honest, { pocketChance: 0, watch: 0, caution: 0 });
+    for (let i = 0; i < 20; i++) {
+      const m = chooseMove(leaning, rarely, seeded(`k${i}`));
+      expect([m.duffel, m.pocket]).toEqual([0, roomDef(jobFor(config(4, "x")), m.room).coins]);
+    }
+    expect(chooseMove(base, rarely, seeded("k")).pocket).toBe(0);
+  });
+
+  it("when the bank is short it plans no more than the bank holds — design §3.2", () => {
+    const s = { ...game(4), bank: 2 } satisfies GameState;
+    for (const m of grabs(s, exact(PERSONALITIES.greedy))) expect(m.duffel + m.pocket).toBeLessThanOrEqual(2);
+  });
+
   it("keeps honesty above the line when it's close, and pockets when there is room — design §7.5, §8.1", () => {
     // Round 3 after everyone pocketed 1 of the Lobby's 2 twice: honesty ½, below the ⅔ line, so nothing is pocketed.
     let s = game(4);
@@ -126,13 +191,56 @@ describe("moves — design §5.1, §6, §7, §8", () => {
     s = closeResult(s); // round 3 is being planned
     const greedyCrewMinded = exact(PERSONALITIES.greedy, { pocketChance: 1, teamSpirit: 1, watch: 0, caution: 0 });
     for (let i = 0; i < 20; i++) expect(chooseMove(viewFor(s, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket).toBe(0);
-    // Everything handed in so far (16 of 16): there is room for a pocketed coin.
-    let honest = game(4);
+    // One coin missing of 16: there is room for a pocketed coin.
+    let roomy = game(4);
     const all = { room: "lobby" };
-    for (let r = 1; r <= 2; r++) honest = round(honest, { ana: all, ben: all, carl: all, dee: all });
-    honest = closeResult(honest);
-    const pockets = Array.from({ length: 20 }, (_, i) => chooseMove(viewFor(honest, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket);
+    roomy = round(roomy, { ana: all, ben: { room: "lobby", pocket: 1 }, carl: all, dee: all });
+    roomy = closeResult(round(roomy, { ana: all, ben: all, carl: all, dee: all }));
+    const pockets = Array.from({ length: 20 }, (_, i) => chooseMove(viewFor(roomy, "ana"), greedyCrewMinded, seeded(`p${i}`)).pocket);
     expect(pockets.some((p) => p > 0)).toBe(true);
+  });
+
+  it("while nothing is missing the whole crew is on course to win together, and the team-minded don't break it — design §8.2", () => {
+    let s = game(4);
+    const all = { room: "lobby" };
+    for (let r = 1; r <= 2; r++) s = round(s, { ana: all, ben: all, carl: all, dee: all });
+    s = closeResult(s);
+    const keen = { pocketChance: 1, watch: 0, caution: 0 };
+    for (const m of grabs(s, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 1 }))) expect(m.pocket).toBe(0);
+    expect(grabs(s, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 0 })).every((m) => m.pocket > 0)).toBe(true);
+    // Once it holds more than the share itself, the joint win is gone and it plays its own game.
+    const view = viewFor(s, "ana");
+    const ahead = { ...view, me: { ...view.me, stash: view.share + 1 } };
+    expect(Array.from({ length: 20 }, (_, i) => chooseMove(ahead, exact(PERSONALITIES.greedy, { ...keen, teamSpirit: 1 }), seeded(`a${i}`))).some((m) => m.pocket > 0)).toBe(true);
+  });
+
+  it("in the last round no meeting follows, so the greedy skim more; the team-minded still keep the two-thirds line — design §6.2, §7.5, §8.1", () => {
+    let s = game(4);
+    const half = { room: "lobby", pocket: 1 };
+    for (let r = 1; r <= 2; r++) s = round(s, { ana: half, ben: half, carl: half, dee: half });
+    const view = viewFor(closeResult(s), "ana");
+    const cap = jobFor(s.config).roundCap;
+    // The round cap, or a bank no bigger than what left it last round.
+    const lasts = [{ ...view, round: cap }, { ...view, bank: 8 }];
+    const shy = exact(PERSONALITIES.greedy, { pocketChance: 0, greed: 1, teamSpirit: 0, watch: 0, caution: 0 });
+    const pockets = (v: typeof view, p: Personality) => Array.from({ length: 20 }, (_, i) => chooseMove(v, p, seeded(`l${i}`)).pocket);
+    expect(pockets(view, shy).every((n) => n === 0)).toBe(true);
+    for (const last of lasts) expect(pockets(last, shy).every((n) => n > 0)).toBe(true);
+    // A bot with no greed skims no more than before.
+    for (const last of lasts) expect(pockets(last, { ...shy, greed: 0 }).every((n) => n === 0)).toBe(true);
+    // Honesty is ½, under the line: a heist sunk by theft is won by nobody, so the team-minded pocket nothing even now.
+    for (const last of lasts) expect(pockets(last, { ...shy, teamSpirit: 1 }).every((n) => n === 0)).toBe(true);
+  });
+
+  it("one raid from a bust, a bot that rates itself ahead lies low on the Rooftop more readily — design §5.5, §8.3", () => {
+    const view = viewFor({ ...game(4), wanted: 2 } satisfies GameState, "ana");
+    const bold = exact(PERSONALITIES.greedy, { watch: 0 });
+    const onRoof = (v: typeof view) => Array.from({ length: 200 }, (_, i) => chooseMove(v, bold, seeded(`u${i}`)).room).filter((r) => r === "rooftop").length;
+    // A stash above the share with nothing missing elsewhere: nobody can hold more.
+    const ahead = onRoof({ ...view, me: { ...view.me, stash: view.share + 5 } });
+    expect(ahead).toBeGreaterThan(onRoof(view));
+    // Further from the bust line, being ahead changes nothing.
+    expect(onRoof({ ...view, wanted: 1, me: { ...view.me, stash: view.share + 5 } })).toBe(onRoof({ ...view, wanted: 1 }));
   });
 });
 
@@ -151,6 +259,18 @@ describe("alibis — design §11.3", () => {
 
   it("covers a skim with the richest room it really handed in (Lobby for 2), when it lies — design §5.3", () => {
     expect(chooseAlibi(viewFor(pocketed(false), "ana"), exact(PERSONALITIES.opportunist, { lie: 1 }), rolls(0))).toBe("lobby");
+  });
+
+  it("a lie claims only a room the round's bells back: one that rang, or one with no coins; never one closed that round — design §3.2, §5.1, §15.4", () => {
+    const liar = exact(PERSONALITIES.opportunist, { lie: 1 });
+    // Nobody was in the Lobby, so its bell stayed dark: a Lobby claim would show as "too quiet" to everyone. Security never rings.
+    const quiet = alibiWindow(game(3), { ana: { room: "vault", pocket: 4, alibi: null }, ben: { room: "office" }, carl: { room: "office" } });
+    expect(chooseAlibi(viewFor(quiet, "ana"), liar, rolls(0))).toBe("security");
+    // Security was locked down that round: nobody could be there.
+    const locked = applyEvent(quiet, { type: "eventFlipped", visibility: PUBLIC, round: 1, card: "lockdown", room: "security" });
+    expect(chooseAlibi(viewFor(locked, "ana"), liar, rolls(0))).toBe("rooftop");
+    // Carl's coins rang the Lobby, so the Lobby (2 coins, what she handed in) backs her story.
+    expect(chooseAlibi(viewFor(pocketed(false), "ana"), liar, rolls(0))).toBe("lobby");
   });
 
   it("the Opportunist lies only when nobody saw it; the Greedy bot lies anyway", () => {
@@ -201,7 +321,7 @@ describe("alibis — design §11.3", () => {
   });
 });
 
-describe("votes — design §11.2, §17.3", () => {
+describe("votes — design §9.5, §19.3", () => {
   // Ben pockets in the Vault in front of Ana and claims the Rooftop, twice: two caught lies. (A Lobby claim
   // would now be caught by everyone: the Lobby rings, and its bell stayed dark.)
   function liar(): GameState {
@@ -227,7 +347,7 @@ describe("votes — design §11.2, §17.3", () => {
     expect(decide(viewFor(s, "ana"), exact(PERSONALITIES.honest), rolls(0.5), "test-crew").filter((c) => c.type === "castVote")).toEqual([]);
   });
 
-  it("misjudges at votes: a crew-wide hunch (the same for every bot at a meeting) plus its own misreading (v2 §5)", () => {
+  it("misjudges at votes: a crew-wide hunch (the same for every bot at a meeting) plus its own misreading — design §19.3", () => {
     const s = emergencyMeeting(liar(), "carl");
     const [a, c] = [viewFor(s, "ana"), viewFor(s, "carl")];
     expect(crewHunch(a, "ben", "test-crew")).toBe(crewHunch(c, "ben", "test-crew"));
@@ -242,6 +362,23 @@ describe("votes — design §11.2, §17.3", () => {
     expect(misjudged(a, evidence, exact(PERSONALITIES.honest), rolls(0.9), "test-crew")).toEqual(evidence);
   });
 
+  it("with no evidence nobody is shaken down: hunch and misreading together stay under every bot's threshold — design §9.5, §15.4, §19.3", () => {
+    const lobby = { room: "lobby" };
+    const quiet = emergencyMeeting(round(game(4), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }), "carl");
+    for (const base of [PERSONALITIES.honest, PERSONALITIES.opportunist, PERSONALITIES.greedy, PERSONALITIES.cautious]) {
+      expect(base.hunch + base.misread, base.name).toBeLessThan(base.voteAt);
+      const p = { ...base, noise: 0 };
+      for (let i = 0; i < 30; i++) expect(chooseVote(viewFor(quiet, "ana"), p, seeded(`q${i}`), `crew-${i}`), base.name).toEqual({ kind: "skip" });
+    }
+  });
+
+  it("the evidence decides the target: the shared hunch never outweighs a ⚠ — design §15.4, §19.3", () => {
+    const s = emergencyMeeting(liar(), "carl");
+    const honest = { ...PERSONALITIES.honest, noise: 0 };
+    expect(honest.hunch).toBeLessThanOrEqual(0.25);
+    for (let i = 0; i < 30; i++) expect(chooseVote(viewFor(s, "ana"), honest, seeded(`e${i}`), `crew-${i}`)).toEqual({ kind: "shakedown", target: "ben" });
+  });
+
   it("spends the crew's emergency in the result window when suspicion is high enough, never while planning — design §9.3", () => {
     const cautious = exact(PERSONALITIES.cautious, { emergencyAt: 1 });
     const cmds = decide(viewFor(liar(), "ana"), cautious, rolls(0.5), "test-crew");
@@ -251,7 +388,7 @@ describe("votes — design §11.2, §17.3", () => {
   });
 });
 
-// ---------------------------------------------------------------- role habits (balance pass 2, task 16)
+// ---------------------------------------------------------------- role habits
 
 describe("role habits — design §11.1, §19.3", () => {
   /** `player` holds `role` (swapped in by hand), with these role-state uses. */
@@ -280,6 +417,24 @@ describe("role habits — design §11.1, §19.3", () => {
     expect(uses(run(s, detect), "detective")).toEqual([]);
   });
 
+  it("the Detective is never idle: with no suspect it looks at whoever said the poorest room — design §11.1", () => {
+    // Nobody is suspected; Dee said the Rooftop, the story any grab at all contradicts.
+    const s = closeResult(round(game(5, { ana: "detective" }), { ana: lobby, ben: { room: "vault" }, carl: { room: "office" }, dee: { room: "rooftop" }, eve: lobby }));
+    expect([...suspicion(viewFor(s, "ana")).values()].every((n) => n === 0)).toBe(true);
+    expect(uses(s, "detective")).toEqual([{ type: "useAbility", player: "ana", ability: { kind: "detect", target: "dee" } }]);
+  });
+
+  it("the Priest with no suspect absolves someone once coins have gone missing, and nobody while none have — design §7.4, §11.1", () => {
+    // Ben pockets in the Vault and tells the truth: coins are missing, but nothing points at anyone.
+    const missing = withRole(closeResult(round(game(5), { ana: lobby, ben: { room: "vault", pocket: 4 }, carl: lobby, dee: lobby, eve: lobby })), "ana", "priest");
+    expect([...suspicion(viewFor(missing, "ana")).values()].every((n) => n === 0)).toBe(true);
+    const targets = new Set(moves(missing, exact(PERSONALITIES.honest)).map((m) => (m.ability?.kind === "absolve" ? m.ability.target : null)));
+    expect(targets.has(null)).toBe(false);
+    expect(targets.size).toBeGreaterThan(1);
+    const clean = withRole(closeResult(round(game(5), { ana: lobby, ben: { room: "vault" }, carl: lobby, dee: lobby, eve: lobby })), "ana", "priest");
+    expect(moves(clean, exact(PERSONALITIES.honest)).every((m) => m.ability === undefined)).toBe(true);
+  });
+
   it("the Hacker hides its own room's bell when it skims there and its coins ring", () => {
     const s = game(4, { ana: "hacker" });
     for (const m of moves(s)) {
@@ -291,12 +446,42 @@ describe("role habits — design §11.1, §19.3", () => {
     expect(moves(spent).every((m) => m.ability === undefined)).toBe(true);
   });
 
-  it("the Electrician cuts the power in the richest room next round when it skims", () => {
+  it("the Electrician cuts the power in the richest open room next round when it skims, never a taped-off one — design §5.3, §11.1", () => {
     const s = game(4, { ana: "electrician" });
     expect(moves(s).some((m) => m.pocket > 0)).toBe(true);
     for (const m of moves(s)) expect(m.ability).toEqual(m.pocket > 0 ? { kind: "blackout", room: "vault" } : undefined);
     const honest = exact(PERSONALITIES.honest, { pocketChance: 0 });
     expect(moves(s, honest).every((m) => m.ability === undefined)).toBe(true);
+    const { vault: _v, ...bells } = s.bells;
+    for (const m of moves({ ...s, bells, taped: { vault: 3 } })) expect(m.ability).toEqual(m.pocket > 0 ? { kind: "blackout", room: "office" } : undefined);
+  });
+
+  it("after its own power cut (the Electrician's, or a Blackout perk) it skims in the darkened room next round — design §11.1, §12", () => {
+    const cut = { room: "lobby", duffel: 2, pocket: 0, ability: { kind: "blackout", room: "office" } };
+    const electrician = closeResult(round(run(game(4, { ana: "electrician" }), { type: "submitMove", player: "ana", move: cut }), { ben: lobby, carl: lobby, dee: lobby }));
+    const stocked = { ...game(4), shop: ["tail", "blackout", "bail"] } satisfies GameState;
+    const rich = { ...stocked, players: { ...stocked.players, ana: { ...stocked.players.ana!, stash: 5 } } } satisfies GameState;
+    const perk = closeResult(round(run(rich, { type: "buyPerk", player: "ana", perk: { kind: "blackout", room: "office" } }), { ana: lobby, ben: lobby, carl: lobby, dee: lobby }));
+    for (const s of [electrician, perk]) {
+      expect(s.dark).toEqual(["office"]);
+      for (const m of moves(s)) {
+        expect(m.room).toBe("office");
+        expect(m.pocket).toBeGreaterThan(0);
+      }
+      // Someone else's power cut draws nobody.
+      expect(moves(s).map((m) => m.room)).not.toEqual(Array.from({ length: 30 }, (_, i) => chooseMove(viewFor(s, "ben"), skimmer, seeded(`m${i}`)).room));
+    }
+  });
+
+  it("Security never watches a room whose cameras are off or that nobody can be in: dark, taped off or locked down — design §3.2, §3.4", () => {
+    const g = game(5);
+    const { vault: _v, ...bells } = g.bells;
+    const s = { ...g, bells, taped: { vault: 3 }, dark: ["office"], card: { round: 1, id: "lockdown", room: "depositBoxes" } } satisfies GameState;
+    const watcher = exact(PERSONALITIES.cautious, { watch: 1 });
+    const watched = new Set(Array.from({ length: 40 }, (_, i) => chooseMove(viewFor(s, "ana"), watcher, seeded(`w${i}`)).watch));
+    expect(watched).toEqual(new Set(["lobby", "serverRoom"]));
+    // A blacked-out Security shows its watcher nothing (§11.1), so it doesn't go.
+    for (let i = 0; i < 20; i++) expect(chooseMove(viewFor({ ...g, dark: ["security"] }, "ana"), watcher, seeded(`w${i}`)).room).not.toBe("security");
   });
 
   it("the Priest absolves its top suspect, never the same player twice in a row", () => {

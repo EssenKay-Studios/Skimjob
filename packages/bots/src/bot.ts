@@ -1,5 +1,5 @@
 // A bot player: the same Agent interface a human client would use. It gets its
-// own viewFor() output and returns ordinary player commands. design §17.3
+// own viewFor() output and returns ordinary player commands. design §19.3
 //
 // Bots are deterministic: all their randomness comes from their own seeded RNG
 // (the engine's sfc32), never Math.random, so same seed + same views = same
@@ -20,19 +20,19 @@ import {
   type VoteChoice,
 } from "@skimjob/engine";
 import type { Personality } from "./personalities";
-import { jobOf, lastResolvedRound, myPower, ofType, roomsWhere, saidOf, saidRooms } from "./read";
+import { jobOf, lastResolvedRound, myPower, ofType, placedRooms, roomsWhere, saidOf, saidRooms } from "./read";
 import { mostSuspicious, suspicion } from "./suspicion";
 import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
-import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk } from "./alarm";
-import { leaning } from "./forecast";
+import { bustDanger, jobInRound, jobThisRound, myBlackout, openRooms, quietGrab, raidRisk, raids, richestOpen } from "./alarm";
+import { crewWinOn, lastRound, leaning, ratesSelfTop } from "./forecast";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
 /**
  * Anything that plays a seat: a bot, or (later) a human client. It sees only
  * its own view and answers with the commands it wants to send now; it is
  * asked again whenever the view may have changed, and returns [] when it has
- * nothing to do. design §17.3
+ * nothing to do. design §19.3
  */
 export interface Agent {
   readonly player: PlayerId;
@@ -85,6 +85,9 @@ const pick = <T>(items: readonly T[], random: Random): T => items[Math.floor(ran
 /** Team-minded bots keep honesty at least this many times the line (bot setting). design §7.5 */
 const HONESTY_MARGIN = 1.1;
 
+/** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
+const AHEAD_LIES_LOW = 0.1;
+
 function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random() * total;
@@ -102,19 +105,19 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   const room = chooseAlibi(view, p, random);
   if (room !== null && phase.kind === "alibi") out.push({ type: "postAlibi", player, round: phase.round, room });
   if (phase.kind === "meeting") {
-    // v2 §4: vote, then maybe claim a role (the Priest only after its vote).
+    // design §9.5, §11.3: vote, then maybe claim a role (the Priest only after its vote).
     const vote = view.me.vote === null ? chooseVote(view, p, random, crewSeed, opinion) : null;
     if (vote !== null) out.push({ type: "castVote", player, vote });
     out.push(...claimCommands(view, p, random, true));
     return out;
   }
   if (phase.kind === "shakedownPending") {
-    // design §9.6: a target holding Bail chooses; v2 §4: a target can still claim.
+    // design §9.6: a target holding Bail chooses; §11.3: a target can still claim.
     out.push(...bailChoice(view, p, random), ...claimCommands(view, p, random, true));
     return out;
   }
   out.push(...scheduleMeeting(view));
-  // v2 §4: claims are made around meetings (a meeting is due, or an emergency is called).
+  // design §11.3: claims are made around meetings (a meeting is due, or an emergency is called).
   if (meetingTime(view)) out.push(...claimCommands(view, p, random, false));
   out.push(...crewPowers(view));
   // design §9.3: an emergency only in the result window, while the crew's pool lasts.
@@ -130,26 +133,31 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
 // ---------------------------------------------------------------- powers used now (§11.1)
 
 /**
- * The Auditor's and the Detective's powers, while planning: the Detective
- * (every round) looks into its top suspect's grab in the latest round; the
- * Auditor (once between meetings) audits the room its top suspect claimed for it.
+ * The Auditor's and the Detective's powers, while planning. The Auditor (once between meetings) audits the room
+ * its top suspect was placed in last round. The Detective (every round) is never idle: it looks into its top
+ * suspect's grab last round, or with no suspect into whoever said the poorest room (the story a grab most
+ * easily contradicts: any coin at all on the Rooftop).
  */
 function crewPowers(view: PlayerView): PlayerCommand[] {
   const power = myPower(view);
   if (view.phase.kind !== "planning" || (power?.kind !== "audit" && power?.kind !== "detect")) return [];
   if (power.kind === "audit" && view.me.roleState.usedThisStretch >= power.perStretch) return [];
   const top = mostSuspicious(suspicion(view));
-  if (top === null || top.score <= 0) return [];
+  if (top === null) return [];
   const player = view.me.id;
   const round = lastResolvedRound(view);
   // The engine allows one use per resolved round (a regular meeting can free the Auditor's again before a new round resolves).
   if (round === 0 || ofType(view.caseFile, "abilityResolved").some((e) => e.ability.kind === power.kind && "round" in e.ability && e.ability.round === round)) return [];
-  if (power.kind === "detect") return [{ type: "useAbility", player, ability: { kind: "detect", target: top.player } }];
-  const claim = saidRooms(view).get(round)?.get(top.player);
-  return claim ? [{ type: "useAbility", player, ability: { kind: "audit", room: claim } }] : [];
+  if (power.kind === "detect") {
+    const job = jobInRound(view, round);
+    const poorest = [...(saidRooms(view).get(round) ?? [])].filter(([id]) => id !== player).sort((a, b) => roomDef(job, a[1]).coins - roomDef(job, b[1]).coins)[0];
+    return [{ type: "useAbility", player, ability: { kind: "detect", target: top.score > 0 || !poorest ? top.player : poorest[0] } }];
+  }
+  const claim = placedRooms(view).get(round)?.get(top.player);
+  return top.score > 0 && claim ? [{ type: "useAbility", player, ability: { kind: "audit", room: claim } }] : [];
 }
 
-// ---------------------------------------------------------------- moves (§5.1)
+// ---------------------------------------------------------------- moves (§3.2)
 
 /** Room, grab, split and role power for this round. design §3.2, §11 */
 export function chooseMove(view: PlayerView, p: Personality, random: Random, opinion: Opinion = NO_OPINION): Move {
@@ -159,13 +167,11 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
   // design §5.3, §13: a taped-off or locked-down room is refused, so the bot only picks open rooms.
   const room = random() < p.noise ? pick(openRooms(view), random) : chooseRoom(view, p, random, opinion);
   const def = roomDef(job, room);
-  // design §3.2, §5.2: the bot grabs the room's limit, or (cautiously) only what keeps the bell below a raid,
-  // and splits it between the two bags.
-  const coins = def.coins > 0 && random() < p.caution ? quietGrab(view, job, room, def.coins) : def.coins;
-  const pocket = choosePocket(view, p, random, coins);
+  const coins = grabIn(view, job, room);
+  const pocket = choosePocket(view, p, random, coins, room === myBlackout(view));
   let move: Move = { room, duffel: coins - pocket, pocket };
-  // design §3.1: Security watches one room; a coin room, more often the richer ones.
-  if (def.info === "watchRoom") move = { ...move, watch: weighted(byCoins(coinRooms), random) ?? room };
+  // design §3.1, §3.4: Security watches one room; an open coin room with its cameras on, more often the richer ones.
+  if (def.info === "watchRoom") move = { ...move, watch: weighted(byCoins(openRooms(view).filter((r) => coinRooms.includes(r) && !view.dark.includes(r))), random) ?? room };
 
   const power = myPower(view);
   const charged = power !== undefined && "perStretch" in power && view.me.roleState.usedThisStretch < power.perStretch;
@@ -178,17 +184,20 @@ export function chooseMove(view: PlayerView, p: Personality, random: Random, opi
     // design §11.1: the Hacker hides its own room's bell when it skims there and its coins ring.
     if (pocket > 0 && ringsOf(def, coins) > 0) ability = { kind: "hide", room };
   } else if (power?.kind === "blackout" && charged) {
-    // design §11.1: the Electrician cuts the power in the richest room next round, when it skims.
-    const richest = byCoins(coinRooms).sort((a, b) => b[1] - a[1])[0];
-    if (pocket > 0 && richest !== undefined) ability = { kind: "blackout", room: richest[0] };
+    // design §11.1: the Electrician cuts the power in the richest open room next round, when it skims; then it goes there (`chooseRoom`).
+    const richest = richestOpen(view, job);
+    if (pocket > 0 && richest !== undefined) ability = { kind: "blackout", room: richest };
   } else if (power?.kind === "absolve" && charged) {
-    // design §11.1: the Priest absolves its top suspect, never the same player twice in a row.
+    // design §11.1: the Priest absolves its top suspect, never the same player twice in a row. With no suspect it
+    // still absolves once coins have gone missing (§7.4): one of the least trusted, drawn with its own dice.
     const last = ofType(view.caseFile, "abilityResolved")
       .map((e) => e.ability)
       .filter((a) => a.kind === "absolve")
       .at(-1);
-    const top = mostSuspicious(new Map([...suspicion(view)].filter(([id]) => last?.kind !== "absolve" || id !== last.target)));
+    const scores = [...suspicion(view)].filter(([id]) => last?.kind !== "absolve" || id !== last.target);
+    const top = mostSuspicious(new Map(scores));
     if (top !== null && top.score > 0) ability = { kind: "absolve", target: top.player };
+    else if (top !== null && view.honesty.reached < view.honesty.taken) ability = { kind: "absolve", target: pick(scores.filter(([, n]) => n === top.score), random)[0] };
   } else if (power?.kind === "ring" && charged && ringServesWin(view, job, room)) {
     // design §5.2, §11.1: the Mole tips the police off on the loudest open bell elsewhere, if any is lit.
     const loudest = openRooms(view)
@@ -213,24 +222,37 @@ function ringServesWin(view: PlayerView, job: JobDef, room: RoomId): boolean {
   return leaning(view) === "theft";
 }
 
+/**
+ * The coins the bot grabs in `room`: its limit, less whatever its own rings would raid the room with
+ * (design §5.2, §5.3; the limit if even one coin would), and never more than the bank holds (§3.2).
+ */
+const grabIn = (view: PlayerView, job: JobDef, room: RoomId): number => Math.min(quietGrab(view, job, room, roomDef(job, room).coins), view.bank);
+
 function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: Opinion): RoomId {
   const base = jobOf(view);
   // design §13: this round's card can add coins to a room (Shift change).
   const job = jobThisRound(view, base);
   const open = openRooms(view);
-  const coinRooms = open.filter((r) => roomDef(job, r).coins > 0);
+  // design §5.3: never a room its own rings would raid even with one coin; a smaller grab covers the rest (`grabIn`).
+  const coinRooms = open.filter((r) => roomDef(job, r).coins > 0 && !raids(view, job, r, 1));
   const fallback = open.includes(job.defaultRoom) ? job.defaultRoom : (open.find((r) => roomDef(job, r).lieLow) ?? (open[0] as RoomId));
-  // design §19.3: the Mole or Fixer leaning toward theft skims the richest room.
-  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => roomDef(job, b).coins - roomDef(job, a).coins)[0] ?? fallback;
-  // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait.
+  // design §11.1, §12: it darkened a room for this round to skim unseen, so as often as it skims it goes there.
+  const dark = myBlackout(view);
+  if (dark !== undefined && coinRooms.includes(dark) && random() < p.pocketChance) return dark;
+  // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
+  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => grabIn(view, job, b) - grabIn(view, job, a))[0] ?? fallback;
+  // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait. One raid from
+  // a bust, a bot that rates itself ahead goes up more readily: an escapee keeps its stash, and the biggest wins (§8.3).
   const roof = open.find((r) => roomDef(job, r).lieLow);
-  if (roof && random() < p.caution * bustDanger(view, base) ** 2) return roof;
+  const danger = bustDanger(view, base);
+  const wary = danger >= 1 && ratesSelfTop(view) ? p.caution + (1 - p.caution) * AHEAD_LIES_LOW : p.caution;
+  if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
-  if (watcher && random() < p.watch) return watcher;
+  if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;
   // Richer rooms are likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off;
   // a room another bot whispered to try is likelier by how far it believes them (design §19.3).
   const options = coinRooms.map((r) => {
-    const coins = roomDef(job, r).coins;
+    const coins = grabIn(view, job, r);
     const risk = Math.min(1, raidRisk(view, job, r, coins));
     const pull = opinion.room?.room === r ? opinion.room.pull : 1;
     return [r, pull * coins ** (0.5 + p.greed) * Math.max(0.05, 1 - p.caution * risk ** 2)] as const;
@@ -238,20 +260,26 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, opinion: O
   return weighted(options, random) ?? fallback;
 }
 
-/** How many of the grabbed `coins` to pocket. design §3.2; team-minded bots keep honesty above the line (§7.5, §8.1) */
-function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number): number {
+/**
+ * How many of the grabbed `coins` to pocket. design §3.2
+ * - The team-minded keep the crew's joint win while nothing is missing (§8.2), and honesty above the line (§7.5, §8.1):
+ *   a heist sunk by theft is won by nobody.
+ * - In the last round no meeting follows (§6.2), so a skim risks no shakedown: the greedier the bot, the likelier it skims.
+ * - `unseen`: it is in the room it darkened to skim in (§11.1, §12), so it does.
+ */
+function choosePocket(view: PlayerView, p: Personality, random: Random, coins: number, unseen: boolean): number {
   if (coins === 0) return 0;
   if (random() < p.noise) return Math.floor(random() * (coins + 1));
-  if (random() >= p.pocketChance) return 0;
-  let pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
   // design §19.3: the Mole or Fixer leaning toward theft skims all it can.
   if (leaning(view) !== null) return coins;
-  if (random() < p.teamSpirit) {
-    // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.
-    const keep = jobOf(view).honestyLine * HONESTY_MARGIN * (view.honesty.taken + coins);
-    pocket = Math.min(pocket, Math.max(0, Math.floor(view.honesty.reached + coins - keep)));
-  }
-  return pocket;
+  const team = random() < p.teamSpirit;
+  if (team && crewWinOn(view)) return 0;
+  if (!unseen && random() >= (lastRound(view) ? p.pocketChance + (1 - p.pocketChance) * p.greed : p.pocketChance)) return 0;
+  const pocket = Math.min(coins, Math.max(1, Math.round(coins * p.greed * (0.5 + random()))));
+  if (!team) return pocket;
+  // After this grab, honesty (coins that reached the duffel ÷ coins taken) stays a margin above the line.
+  const keep = jobOf(view).honestyLine * HONESTY_MARGIN * (view.honesty.taken + coins);
+  return Math.min(pocket, Math.max(0, Math.floor(view.honesty.reached + coins - keep)));
 }
 
 // ---------------------------------------------------------------- alibis (§10)
@@ -259,7 +287,9 @@ function choosePocket(view: PlayerView, p: Personality, random: Random, coins: n
 /**
  * The room to claim in the open alibi window (design §10), or null outside it or if already posted.
  * The truth, unless the bot pocketed and decides to cover it: then the richest
- * room whose coins are no more than what it really handed in (so the claim adds up).
+ * room whose coins are no more than what it really handed in (so the claim adds up), that was open that
+ * round (§3.2) and whose bell backs the story: a room that rang, or one with no coins, which never rings (§5.1).
+ * A coin room that stayed silent would show the lie to everyone (§15.4 "Too quiet").
  */
 export function chooseAlibi(view: PlayerView, p: Personality, random: Random): RoomId | null {
   if (view.phase.kind !== "alibi") return null;
@@ -272,20 +302,25 @@ export function chooseAlibi(view: PlayerView, p: Personality, random: Random): R
   if (split.pocket === 0 || p.lie === 0) return split.room;
   const alone = ofType(view.caseFile, "roomSighting").find((e) => e.round === round)?.others.length === 0;
   if ((p.lieOnlyWhenAlone && !alone) || random() >= p.lie) return split.room;
-  const job = jobOf(view);
+  const job = jobInRound(view, round);
+  // The bells as the round's rings left them, against where the round before's cooling left them (0 for a reopened room).
+  const rung = ofType(view.ledger, "bellsRung").find((e) => e.round === round)?.bells ?? {};
+  const before = ofType(view.ledger, "bellsCooled").find((e) => e.round === round - 1)?.bells ?? {};
+  const closed = ofType(view.ledger, "eventFlipped").find((e) => e.round === round)?.room;
+  const backed = (r: RoomId) => (roomDef(job, r).coins === 0 ? r !== closed : (rung[r] ?? 0) > (before[r] ?? 0));
   const covers = view.rooms
-    .filter((r) => r !== split.room && roomDef(job, r).coins <= split.duffel)
+    .filter((r) => r !== split.room && roomDef(job, r).coins <= split.duffel && backed(r))
     .sort((a, b) => roomDef(job, b).coins - roomDef(job, a).coins);
   return covers[0] ?? split.room;
 }
 
-// ---------------------------------------------------------------- meetings (§11)
+// ---------------------------------------------------------------- meetings (§9)
 
 /**
- * Let people pick the meeting time (design §11.1): back an open proposal, a
+ * Let people pick the meeting time (design §9.4): back an open proposal, a
  * person's first (then the best backed), at once. Bots never propose a slot
- * (STATUS "Bot scheduling", #35 review), and their backing doesn't count
- * toward the lock while the crew has people (owner decision, 2 Nov); if
+ * (#35 review), and their backing doesn't count
+ * toward the lock while the crew has people; if
  * nobody locks one, the server picks it.
  */
 function scheduleMeeting(view: PlayerView): PlayerCommand[] {
@@ -315,8 +350,9 @@ function wantsEmergency(view: PlayerView, p: Personality, random: Random, opinio
 
 /**
  * The crew's shared hunch about each player at a meeting, in [−1, 1]: the same
- * for every bot, so it can carry a majority to a wrong target, as a crew
- * talking itself into a theory does. Scaled by each bot's `hunch` (personalities.ts).
+ * for every bot, so between near-equal suspects the crew turns on the same one,
+ * as a crew talking itself into a theory does. Scaled by each bot's `hunch`
+ * (personalities.ts), well below one case-board point: it breaks near-ties, the evidence decides.
  *
  * Seeded by the meeting, the player and the harness's hidden `crewSeed`
  * (BotOptions), so every bot in the crew shares it but it changes from game

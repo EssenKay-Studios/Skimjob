@@ -2,7 +2,7 @@
 // can't be worked out from public data. Two games whose views are identical
 // (same seats, same public and private events) but whose secret seeds differ
 // give different hunches, and createBots derives the crewSeed from the hidden
-// game seed only. design §17.3 (bots are players), roles-v2 §5; PR #37 review
+// game seed only. design §19.3 (bots are players); PR #37 review
 //
 // Also QA for PR #64 (merged in from crewseed-required.qa.test.ts): crewSeed is
 // required and the public gameDigest fallback is gone. Determinism (same seed +
@@ -121,7 +121,8 @@ describe("QA PR #43: crewSeed — the hunch is not computable from public data",
 
   it("it changes votes: same view, same bot random, different crewSeed → some vote differs; same crewSeed → identical votes", () => {
     const view = viewFor(games[0]!.state, "p3");
-    const p = PERSONALITIES.honest;
+    // A hunch big enough to carry a vote on its own: the shipped one only breaks near-ties (design §19.3).
+    const p = { ...PERSONALITIES.honest, hunch: 3 };
     const votes = SEEDS.map((s) => JSON.stringify(chooseVote(view, p, botRandom("same"), `${s}/crew`)));
     expect(new Set(votes).size).toBeGreaterThan(1);
     const plain = games.map((g) => JSON.stringify(chooseVote(viewFor(g.state, "p3"), p, botRandom("same"), "fixed/crew")));

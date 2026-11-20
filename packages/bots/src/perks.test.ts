@@ -1,4 +1,4 @@
-// Bots buy perks sensibly and choose Bail by their personality. Bot settings,
+// Bots buy a perk only when it is worth its price to them, and choose Bail by their personality. Bot settings,
 // not game rules. design §9.6, §12, §19.3
 import { describe, expect, it } from "vitest";
 import { applyEvent, handleCommand, viewFor, type GameState, type Move, type PlayerCommand } from "@skimjob/engine";
@@ -17,37 +17,81 @@ const bought = (cmds: PlayerCommand[]) => cmds.flatMap((c) => (c.type === "buyPe
 const vault = (pocket: number): Move => ({ room: "vault", duffel: 6 - pocket, pocket });
 
 describe("buying a perk — design §12", () => {
-  it("the first of the game's perks that fits the move and the stash; at most one a round", () => {
-    const s = withStash(withShop(game(5), ["tail", "blackout", "plantEvidence"]), "ana", 9);
-    // The richest coin room other than its own (the testkit's Deposit boxes hold 5).
-    expect(bought(buyPerk(viewFor(s, "ana"), keen, always, vault(0)))).toEqual([{ kind: "tail", room: "depositBoxes" }]);
-    // An empty stash buys nothing, not even the 1-coin Tail.
-    expect(bought(buyPerk(viewFor(withStash(s, "ana", 0), "ana"), keen, always, vault(2)))).toEqual([]);
+  /** Ana's view with a stash of 9 against a share of 0, and coins already missing (so a Tail has someone to catch). */
+  const at = (shop: PerkId[], extra: Partial<GameState> = {}, stash = 9) => {
+    const view = viewFor({ ...withStash(withShop(game(5), shop), "ana", stash), ...extra }, "ana");
+    return { ...view, honesty: { reached: 4, taken: 6 } };
+  };
+  const one = (shop: PerkId[], move: Move, extra: Partial<GameState> = {}, stash = 9) => bought(buyPerk(at(shop, extra, stash), keen, always, move));
+
+  it("the dearest perk it wants and its stash covers; at most one a round — design §12", () => {
+    const shop: PerkId[] = ["tail", "blackout", "plantEvidence"];
+    // A skim wants all three: Plant evidence (3 coins) goes first.
+    expect(one(shop, vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
+    // A stash of 2 can't pay for it: the Blackout. Of 1: the Tail. Of 0: nothing.
+    expect(one(shop, vault(3), {}, 2)).toEqual([{ kind: "blackout", room: "vault" }]);
+    expect(one(shop, vault(3), {}, 1)).toEqual([{ kind: "tail", room: "vault" }]);
+    expect(one(shop, vault(3), {}, 0)).toEqual([]);
+    const s = withStash(withShop(game(5), shop), "ana", 9);
     const after = run(s, { type: "buyPerk", player: "ana", perk: { kind: "tail", room: "depositBoxes" } });
-    expect(buyPerk(viewFor(after, "ana"), keen, always, vault(0))).toEqual([]);
+    expect(buyPerk({ ...viewFor(after, "ana"), honesty: { reached: 4, taken: 6 } }, keen, always, vault(3))).toEqual([]);
     // The personality's chance: no draw under it, no purchase.
-    expect(buyPerk(viewFor(s, "ana"), { ...keen, shop: 0 }, always, vault(0))).toEqual([]);
+    expect(buyPerk(at(shop), { ...keen, shop: 0 }, always, vault(3))).toEqual([]);
   });
 
-  it("each perk when it fits: Blackout and Plant evidence on a skim, Bail with something above the share, Soft shoes once Wanted is up; never a Check ballot", () => {
-    const at = (shop: PerkId[], extra: Partial<GameState> = {}) => viewFor({ ...withStash(withShop(game(5), shop), "ana", 9), ...extra }, "ana");
-    const one = (shop: PerkId[], move: Move, extra: Partial<GameState> = {}) => bought(buyPerk(at(shop, extra), keen, always, move));
-    expect(one(["blackout"], vault(0))).toEqual([]);
-    expect(one(["blackout"], vault(3))).toEqual([{ kind: "blackout", room: "vault" }]);
-    expect(one(["plantEvidence"], vault(0))).toEqual([]);
-    expect(one(["plantEvidence"], vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
-    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]); // a stash of 9 against a share of 0
-    expect(one(["bail"], vault(0), { share: 9 })).toEqual([]);
-    expect(one(["softShoes"], vault(0))).toEqual([]);
-    expect(one(["softShoes"], vault(0), { wanted: 1 })).toEqual([{ kind: "softShoes" }]);
+  it("while the whole crew is on course to win together, the team-minded buy nothing: a buyer ends below the share — design §8.2, §12", () => {
+    // Nothing is missing and its stash is the share: a Blackout (wanted on any skim) would cost it the joint win.
+    const view = { ...viewFor(withStash(withShop(game(5), ["blackout"]), "ana", 9), "ana"), share: 9 };
+    expect(bought(buyPerk(view, { ...keen, teamSpirit: 1 }, always, vault(3)))).toEqual([]);
+    expect(bought(buyPerk(view, { ...keen, teamSpirit: 0 }, always, vault(3)))).toEqual([{ kind: "blackout", room: "vault" }]);
+    // Coins have gone missing: no joint win to keep.
+    expect(bought(buyPerk({ ...view, honesty: { reached: 4, taken: 6 } }, { ...keen, teamSpirit: 1 }, always, vault(3)))).toEqual([{ kind: "blackout", room: "vault" }]);
+  });
+
+  it("Tail only once coins have gone missing; never a Check ballot — design §7.4, §12", () => {
+    expect(one(["tail"], vault(0))).toEqual([{ kind: "tail", room: "vault" }]);
+    const s = withStash(withShop(game(5), ["tail"]), "ana", 9);
+    expect(buyPerk(viewFor(s, "ana"), keen, always, vault(0))).toEqual([]);
     expect(one(["ballot"], vault(0))).toEqual([]);
   });
 
+  it("Soft shoes only when silence is worth their price: at least 2 coins its own rings forbid — design §5.2, §12", () => {
+    const bells = (b: Record<string, number>) => ({ bells: { ...game(5).bells, ...b } });
+    // Wanted alone is no reason: every bell is cold, so its rings forbid nothing.
+    expect(one(["softShoes"], vault(0), { wanted: 1 })).toEqual([]);
+    // The testkit's bells have 1000 bulbs. 5 rings left in the Vault (6 coins) forbid 1 coin; 2 left forbid 4; a full bell forbids all 6.
+    expect(one(["softShoes"], vault(0), bells({ vault: 995 }))).toEqual([]);
+    expect(one(["softShoes"], vault(0), bells({ vault: 998 }))).toEqual([{ kind: "softShoes" }]);
+    expect(one(["softShoes"], vault(0), bells({ lobby: 1000 }))).toEqual([{ kind: "softShoes" }]);
+  });
+
+  it("Blackout on a skim, in the richest room open this round: never a taped-off or locked-down one — design §3.2, §12", () => {
+    expect(one(["blackout"], vault(0))).toEqual([]);
+    expect(one(["blackout"], vault(3))).toEqual([{ kind: "blackout", room: "vault" }]);
+    const { vault: _v, ...bells } = game(5).bells;
+    expect(one(["blackout"], { room: "office", duffel: 2, pocket: 2 }, { bells, taped: { vault: 3 } })).toEqual([{ kind: "blackout", room: "depositBoxes" }]);
+    expect(one(["blackout"], { room: "office", duffel: 2, pocket: 2 }, { card: { round: 1, id: "lockdown", room: "vault" } })).toEqual([{ kind: "blackout", room: "depositBoxes" }]);
+  });
+
+  it("Bail with something above the share, one at a time — design §9.6, §12", () => {
+    expect(one(["bail"], vault(0))).toEqual([{ kind: "bail" }]); // a stash of 9 against a share of 0
+    expect(one(["bail"], vault(0), { share: 9 })).toEqual([]);
+    const holding = applyEvent(withStash(withShop(game(5), ["bail"]), "ana", 9), { type: "perkBought", visibility: { kind: "private", player: "ana" }, player: "ana", round: 1, perk: { kind: "bail" }, cost: 0 });
+    expect(bought(buyPerk(viewFor(holding, "ana"), keen, always, vault(0)))).toEqual([]);
+  });
+
+  it("Plant evidence on a skim, unless its room's cameras are dark — design §12", () => {
+    expect(one(["plantEvidence"], vault(0))).toEqual([]);
+    expect(one(["plantEvidence"], vault(3))[0]).toMatchObject({ kind: "plantEvidence", room: "vault" });
+    expect(one(["plantEvidence"], vault(3), { dark: ["vault"] })).toEqual([]);
+  });
+
   it("decide buys with the round's move, and the engine accepts it", () => {
-    const s = withStash(withShop(game(5), ["tail", "softShoes", "plantEvidence"]), "ana", 9);
+    const base = withStash(withShop(game(5), ["tail", "softShoes", "plantEvidence"]), "ana", 9);
+    const s = { ...base, bells: { ...base.bells, vault: 998 } } satisfies GameState;
     const cmds = decide(viewFor(s, "ana"), keen, always, "crew");
     expect(cmds.map((c) => c.type)).toEqual(["submitMove", "buyPerk"]);
-    let t = s;
+    let t: GameState = s;
     for (const c of cmds) {
       const r = handleCommand(t, c);
       expect(r.ok).toBe(true);

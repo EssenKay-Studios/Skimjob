@@ -1,22 +1,22 @@
 // Bot personalities as plain parameter sets: one decision code path, tuned by
-// numbers. design §17.3 (Greed / Lies / Suspicion columns)
+// numbers. design §19.3
 //
 // These are bot settings, not game rules, so they live with the bots rather
-// than in @skimjob/content. The simulator (task 10) can pass its own sets.
+// than in @skimjob/content. The simulator can pass its own sets.
 
 export interface Personality {
   readonly name: string;
-  /** Chance, each round in a looting room, of pocketing anything at all. design §17.3 "Greed" */
+  /** Chance, each round in a looting room, of pocketing anything at all. design §19.3 */
   readonly pocketChance: number;
   /** When pocketing, roughly this share of the room's loot (0–1). */
   readonly greed: number;
-  /** Chance of a cover-up alibi (a cheaper room) after pocketing. design §17.3 "Lies" */
+  /** Chance of a cover-up alibi (a cheaper room) after pocketing. design §19.3 */
   readonly lie: number;
   /** Only lie when nobody else was in the room ("when safe"). */
   readonly lieOnlyWhenAlone: boolean;
   /** Chance of keeping honesty above the line (pocketing less when it's close). design §7.5, §8.1 */
   readonly teamSpirit: number;
-  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §17.3 "Suspicion" */
+  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §19.3 */
   readonly voteAt: number;
   /** Spend one of the crew's emergency meetings once someone's score reaches this; null never does. design §9.3 */
   readonly emergencyAt: number | null;
@@ -24,28 +24,29 @@ export interface Personality {
   readonly shop: number;
   /** Use Bail when a shakedown would take at least this many coins. design §9.6 */
   readonly bailAt: number;
-  /** Chance of spending a round in Security. design §17.3 (Cautious "checks Security often") */
+  /** Chance of spending a round in Security. design §19.3 */
   readonly watch: number;
   /**
    * How far it keeps clear of a raid and a bust (0–1): how much a bell close
-   * to its last bulb puts it off a room, its chance of grabbing only what keeps
-   * the bell below a raid, and (× bust danger²) of lying low on the Rooftop
-   * near the bust line. design §5.2, §5.3, §5.5
+   * to its last bulb puts it off a room, and its chance (× bust danger²) of
+   * lying low on the Rooftop near the bust line. design §5.3, §5.5
    */
   readonly caution: number;
   /** Chance that any one decision is made uniformly at random instead. 1 = the Random bot. */
   readonly noise: number;
   /**
    * How far off its own reading of the evidence can be at a vote: up to this
-   * many suspicion points either way, per player (people misjudge; v2 §5). design §17.3 "Suspicion"
+   * many suspicion points either way, per player (people misjudge). Kept under
+   * one case-board point (design §15.4), so alone it never carries a vote. design §19.3
    */
   readonly misread: number;
   /**
    * How far it goes along with the crew's shared hunch at a vote (`crewHunch`
    * in bot.ts, the same for every bot at a meeting), in suspicion points
-   * either way. Shared misreadings are what carry a majority to a clean
-   * target: bot shakedowns were ~92% accurate without it, vs the 50–70%
-   * design §17.4 target (v2 §5). design §17.3 "Suspicion"
+   * either way. Well below one case-board point (design §15.4): the evidence
+   * decides, and the hunch only settles which of two near-equal suspects the
+   * crew turns on. With no evidence, hunch and misreading together stay under
+   * every `voteAt`, so the bots skip. design §9.5, §19.3
    */
   readonly hunch: number;
 }
@@ -53,7 +54,7 @@ export interface Personality {
 export type PersonalityId = "honest" | "opportunist" | "greedy" | "cautious" | "random";
 
 /**
- * The design §17.3 bots. A dealt Mole plays its personality with Mole habits on
+ * The design §19.3 bots. A dealt Mole plays its personality with Mole habits on
  * top (a ring on the loudest bell, at most once between meetings; bot.ts).
  * Placeholder numbers, to tune with the simulator.
  */
@@ -74,7 +75,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.6,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Pockets a fair share, and covers it with a false alibi when nobody saw it.
   opportunist: {
@@ -92,7 +93,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.5,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Pockets often and big, lies often, rarely votes: stress-tests the bells and the honesty line.
   greedy: {
@@ -110,7 +111,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.2,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Hands in nearly everything, lays low on the Rooftop and checks Security often; quick to suspect.
   cautious: {
@@ -128,7 +129,7 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     caution: 0.9,
     noise: 0.02,
     misread: 0.5,
-    hunch: 3,
+    hunch: 0.25,
   },
   // Every decision uniformly at random: the baseline for comparison.
   random: {

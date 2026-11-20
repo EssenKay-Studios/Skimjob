@@ -3,8 +3,8 @@
 // of options (`choicesFor`). Facts, not a ranking: nothing here says which
 // option is best. design §19.3, §18
 import type { RoomId } from "@skimjob/content";
-import { caseData, caseText, jobFor, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
-import { createdOf, ofType } from "./read";
+import { caseData, caseText, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
+import { ofType } from "./read";
 import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
 
 /** One open room this round. design §3.2, §5.2, §5.3 */
@@ -75,8 +75,7 @@ export function factsFor(view: PlayerView): Facts {
     board: caseText(board, view),
     stash: view.me.stash,
     bank: view.bank,
-    // The round cap as the game plays it: its ruleset's numbers, then its overrides (Learn the game has its own).
-    roundsLeft: Math.max(0, jobFor(createdOf(view)).roundCap - view.round),
+    roundsLeft: Math.max(0, job.roundCap - view.round),
     nextMeeting: {
       due: phase.kind === "awaitingMeeting" ? phase.meeting : null,
       slot: view.scheduledMeeting?.slot ?? null,

@@ -1,7 +1,7 @@
 // Small readers over a PlayerView: everything a bot knows comes from here.
-// Bots never see the game state, only viewFor() output. design §17.3
+// Bots never see the game state, only viewFor() output. design §19.3
 import { MAX_ROLE_COPIES, ROLES, type JobDef, type RoleId, type RolePower, type RoomDef, type RoomId } from "@skimjob/content";
-import { jobById, overrideJob, overrideRoles, roleHandler, roomDef, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type Statement } from "@skimjob/engine";
+import { jobFor, overrideRoles, roleHandler, roomDef, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type Statement } from "@skimjob/engine";
 
 type EventOf<T extends GameEvent["type"]> = Extract<GameEvent, { type: T }>;
 
@@ -20,11 +20,8 @@ export function createdOf(view: PlayerView): EventOf<"gameCreated"> {
   return found;
 }
 
-/** The job, from the public `gameCreated` at the top of the ledger, with the game's content overrides. design §17.4 */
-export function jobOf(view: PlayerView): JobDef {
-  const created = createdOf(view);
-  return overrideJob(jobById(created.job), created.contentOverrides);
-}
+/** The job as this game plays it, from the public `gameCreated` at the top of the ledger: its ruleset's bank and round cap, then the content overrides. design §19.2 seam 3 */
+export const jobOf = (view: PlayerView): JobDef => jobFor(createdOf(view));
 
 /** The bot's power (content plus the game's overrides); none for an id with no definition, as in the engine. */
 export function myPower(view: PlayerView): RolePower | undefined {
@@ -67,12 +64,25 @@ export function saidRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> 
 }
 
 /**
+ * Where each player is publicly placed, per round: their alibi, or with none the room the window's
+ * close showed them in, a fact (design §10.1). A player with neither sat the round out (§3.3).
+ */
+export function placedRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> {
+  const out = saidRooms(view);
+  for (const e of ofType(view.ledger, "alibiWindowClosed")) {
+    if (!out.has(e.round)) out.set(e.round, new Map());
+    for (const { player, room } of e.noAlibi) out.get(e.round)?.set(player, room);
+  }
+  return out;
+}
+
+/**
  * Has the crew had its say about `round`: its alibi window has closed (design §10). Before that,
  * silence is no evidence yet.
  */
 export const settled = (view: PlayerView, round: number): boolean => ofType(view.ledger, "alibiWindowClosed").some((e) => e.round === round);
 
-/** Every player's role claims, oldest first (me included). design §11.3; v2 §4 */
+/** Every player's role claims, oldest first (me included). design §11.3 */
 export function claimsOf(view: PlayerView): Map<PlayerId, RoleId[]> {
   const out = new Map<PlayerId, RoleId[]>();
   for (const c of saidOf(view, "role")) out.set(c.player, [...(out.get(c.player) ?? []), c.role]);
