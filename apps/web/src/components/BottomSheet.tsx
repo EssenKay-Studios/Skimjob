@@ -17,6 +17,8 @@ export interface BottomSheetProps {
   readonly title: ReactNode;
   readonly seed: string;
   readonly children: ReactNode;
+  /** A control in the head, before the close button. */
+  readonly action?: ReactNode;
 }
 
 /** Drag handlers for the grip: the sheet follows the finger, then goes or springs back. */
@@ -44,7 +46,7 @@ function useGripDrag(onClose: () => void) {
   };
 }
 
-export function BottomSheet({ open, onClose, title, seed, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, seed, children, action }: BottomSheetProps) {
   const titleId = useId();
   const grip = useGripDrag(onClose);
   return (
@@ -53,6 +55,7 @@ export function BottomSheet({ open, onClose, title, seed, children }: BottomShee
         <span className="bsheet__grip" aria-hidden="true" {...grip} />
         <header className="bsheet__head">
           <h2 id={titleId}>{title}</h2>
+          {action}
           <button type="button" className="bsheet__close" aria-label="Close" onClick={onClose}>
             <Close />
           </button>

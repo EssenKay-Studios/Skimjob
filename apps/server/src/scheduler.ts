@@ -88,6 +88,31 @@ const untimed = (s: GameState): boolean => rulesetOf(s.config).untimed === true;
 const actedAll = (s: GameState, done: readonly string[]): boolean =>
   untimed(s) ? s.config.players.filter((p) => !p.isBot).every((p) => done.includes(p.id)) : everyone(s, done);
 
+/**
+ * The Skip (design §17.3): the command that closes the current window now, exactly as
+ * its deadline would, or null while there is nothing to skip. Planning, the alibi window and a vote
+ * window only once everyone has acted (`actedAll`, so their early end is set); the result window and
+ * a meeting's wait for its locked slot at any time (nobody owes an act there). Never the emergency's
+ * notice (no countdown shows it) nor the Bail choice, which always runs its full length (§9.6).
+ */
+export function skipCommand(s: GameState): SystemCommand | null {
+  const p = s.phase;
+  switch (p.kind) {
+    case "planning":
+      return actedAll(s, lockedIn(s)) ? advance({ kind: "round", round: p.round }) : null;
+    case "alibi":
+      return actedAll(s, alibisIn(s)) ? advance({ kind: "alibi", round: p.round }) : null;
+    case "meeting":
+      return actedAll(s, voted(s)) ? advance({ kind: "closeMeeting", meetingId: p.meetingId }) : null;
+    case "result":
+      return s.pendingEmergency ? null : advance({ kind: "result", round: p.round });
+    case "awaitingMeeting":
+      return s.scheduledMeeting ? advance({ kind: "openMeeting", meetingId: s.scheduledMeeting.meetingId }) : null;
+    default:
+      return null;
+  }
+}
+
 /** Strict ISO 8601 with a zone (Date.parse alone reads labels like "meeting-1" loosely). */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 /** A slot's time in ms, or NaN if it isn't an ISO time (the engine's slots are opaque labels). */

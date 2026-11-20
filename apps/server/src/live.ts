@@ -59,6 +59,17 @@
 //   which seats missed `REPLACE_AFTER_MISSED_ROUNDS` rounds in a row (public:
 //   those rounds had no lock-in mark). A seat a bot is playing for can chat
 //   but not send commands.
+// - Skip (design §17.3): client `{ skip: { window, tap }, id? }` taps (or, with
+//   `tap` false, takes back a tap on) the Skip of `window`, replied to like a
+//   command; a window other than the current one is refused, so a late tap can't
+//   count in the next window. `control.skip` names the window (`window`, sent
+//   back as is), who has tapped (public, like lock-in marks) and
+//   how many people must: every human seat that isn't a stand-in. It is null
+//   while there is nothing to skip (`skipCommand`: someone still owes an act,
+//   no countdown, the Bail choice, game over). Once every one of them has tapped
+//   and the host hasn't paused, the window closes now with the command its
+//   deadline would send. Taps count for one window (the phase) only and live in
+//   memory: a restart loses them, so it can only ever cost a tap, never add one.
 // - A socket is closed (4401) once its session expires, at the latest on its
 //   next message (M2-13: it used to outlive the session).
 import { createHash } from "node:crypto";
@@ -111,7 +122,7 @@ import type { Db } from "./db";
 import { HttpError, playerIdOf } from "./lobby";
 import { readChat } from "./llm/read";
 import type { LlmProvider } from "./llm/types";
-import { DEADLINE_SKIPPED, type BotsWake, type BotWaits, type ScheduledCommand, type Timer } from "./scheduler";
+import { DEADLINE_SKIPPED, skipCommand, type BotsWake, type BotWaits, type ScheduledCommand, type Timer } from "./scheduler";
 import type { GameStore } from "./store";
 
 /** Biggest client message accepted (a command is well under 1 KiB). */
@@ -166,6 +177,8 @@ export interface Control {
   readonly standIns: readonly PlayerId[];
   /** Seats that missed `REPLACE_AFTER_MISSED_ROUNDS` rounds in a row: the host is offered a bot for them. */
   readonly idle: readonly PlayerId[];
+  /** The Skip: who has tapped it in this window and how many must (every human seat but stand-ins); null: nothing to skip now. design §17.3 */
+  readonly skip: { readonly window: string; readonly tapped: readonly PlayerId[]; readonly of: number } | null;
 }
 
 export type ServerMessage =
@@ -295,17 +308,17 @@ export function parseClientMessage(
 const messageId = (raw: unknown): string | number | undefined =>
   (typeof raw === "string" && raw.length <= 64) || (typeof raw === "number" && Number.isFinite(raw)) ? raw : undefined;
 
-/** A `{ chat, id? }` message's parts, or null if the text isn't one (then it's a command). */
-function chatPart(text: string): { body: unknown; id?: string | number } | null {
+/** A `{ <field>, id? }` message's parts (`chat`, `skip`), or null if the text isn't one (then it's a command). */
+function messagePart(text: string, field: "chat" | "skip"): { body: unknown; id?: string | number } | null {
   let msg: unknown;
   try {
     msg = JSON.parse(text);
   } catch {
     return null;
   }
-  if (typeof msg !== "object" || msg === null || Array.isArray(msg) || !Object.hasOwn(msg, "chat")) return null;
+  if (typeof msg !== "object" || msg === null || Array.isArray(msg) || !Object.hasOwn(msg, field)) return null;
   const id = messageId((msg as { id?: unknown }).id);
-  const body = (msg as Record<string, unknown>).chat;
+  const body = (msg as Record<string, unknown>)[field];
   return id === undefined ? { body } : { body, id };
 }
 
@@ -361,6 +374,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const controls = new Map<string, { pausedAt: number | null; standIns: readonly PlayerId[] }>();
   /** Per game, each human seat's last-seen time (epoch ms or null), read from `seats` once. */
   const lastSeen = new Map<string, Map<PlayerId, number | null>>();
+  /** Per game, the Skip taps and the window (phase) they count for. Memory only: a restart loses them. design §17.3 */
+  const skipTaps = new Map<string, { window: string; players: Set<PlayerId> }>();
 
   /** The engine never throws for bad input; if it ever does, that's a refusal (and a bug to log). */
   const run = (state: GameState, command: Command) => {
@@ -624,11 +639,29 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     controls.set(gameId, out);
     return out;
   };
+  /** The window a tap is for: the phase and its round or meeting ("result:3", "meeting:meeting-2"). design §17.3 */
+  const windowOf = ({ phase: p }: GameState): string => `${p.kind}:${"round" in p ? p.round : "meetingId" in p ? p.meetingId : ""}`;
+  /** The Skip's taps in the current window: only these count (a new window starts with none). */
+  const tapsOf = (gameId: string, state: GameState): Set<PlayerId> => {
+    const window = windowOf(state);
+    const known = skipTaps.get(gameId);
+    if (known?.window === window) return known.players;
+    const fresh = { window, players: new Set<PlayerId>() };
+    skipTaps.set(gameId, fresh);
+    return fresh.players;
+  };
+  /** The Skip for the views (design §17.3): every human seat but stand-ins must tap; null when nothing can be skipped. */
+  const skipOf = (gameId: string, state: GameState, standIns: readonly PlayerId[]): Control["skip"] => {
+    const need = state.config.players.filter((p) => !p.isBot && !standIns.includes(p.id)).map((p) => p.id);
+    if (need.length === 0 || !skipCommand(state)) return null;
+    const taps = tapsOf(gameId, state);
+    return { window: windowOf(state), tapped: need.filter((p) => taps.has(p)), of: need.length };
+  };
   /** The game's `control` for the views (M2-13). Idle seats come from public lock-in marks; an ended game has none. */
   const controlOf = async (gameId: string, state: GameState): Promise<Control> => {
     const rows = await controlRows(gameId);
     const idle = isOver(state.phase) ? [] : state.playerOrder.filter((p) => (state.players[p]?.consecutiveMissedMoves ?? 0) >= REPLACE_AFTER_MISSED_ROUNDS);
-    return { ...rows, idle };
+    return { ...rows, idle, skip: skipOf(gameId, state, rows.standIns) };
   };
   /** Sends `conn` its view if it (or a timer, or the control) changed since the last one sent. */
   const sendView = (conn: Conn, state: GameState, timers: readonly Timer[], control: Control) => {
@@ -812,8 +845,12 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   const presenceFailed = (gameId: string) => (err: unknown) => app.log.error({ err, gameId }, "presence update failed");
 
   /** After a change (or the bots' wake-up): bots, then every seat's fresh view. An ended game's bots are dropped. */
-  const afterChange = async (gameId: string, state: GameState, wake?: BotsWake) => {
+  const afterChange = async (gameId: string, state: GameState, wake?: BotsWake): Promise<GameState> => {
     const settled = await runBots(gameId, state, wake);
+    // design §17.3: every person has tapped Skip (a tap, or a stand-in leaving the rest all tapped) and the game runs: close the window now.
+    const rows = await controlRows(gameId);
+    const skip = skipOf(gameId, settled, rows.standIns);
+    if (skip && skip.tapped.length === skip.of && rows.pausedAt === null) return runSystem(gameId, skipCommand(settled)!);
     const waits = await botWaits(gameId, settled);
     if (isOver(settled.phase)) {
       bots.delete(gameId);
@@ -823,12 +860,15 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     } else await sayAtMoment(gameId, settled);
     await options.onChange?.(gameId, settled, waits).catch((err: unknown) => app.log.error({ err, gameId }, "after-change hook failed"));
     await push(gameId, settled);
-    if (isOver(settled.phase)) controls.delete(gameId);
+    if (isOver(settled.phase)) {
+      controls.delete(gameId);
+      skipTaps.delete(gameId);
+    }
     return settled;
   };
 
   /** Applies a system command; the caller holds the game's lock. */
-  const runSystem = async (gameId: string, command: SystemCommand) => {
+  const runSystem = async (gameId: string, command: SystemCommand): Promise<GameState> => {
     const state = await store.load(gameId);
     if (!state) throw new Error(`game ${gameId} has not started`);
     const r = await apply(gameId, state, command);
@@ -968,9 +1008,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
             return;
           }
           conn.queued++;
-          const chatMsg = isBinary ? null : chatPart(String(data));
+          const chatMsg = isBinary ? null : messagePart(String(data), "chat");
+          const skipMsg = isBinary || chatMsg ? null : messagePart(String(data), "skip");
           const parsed = isBinary ? { ok: false as const, reason: "messages must be text" } : parseClientMessage(String(data), conn.player);
-          const msgId = chatMsg ? chatMsg.id : parsed.id;
+          const msgId = chatMsg ? chatMsg.id : skipMsg ? skipMsg.id : parsed.id;
           const id = msgId === undefined ? {} : { id: msgId };
           let replied = false;
           const reply = (msg: ServerMessage) => {
@@ -992,12 +1033,28 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 // After the lock: it is read for the bots, which may answer (never awaited here: the answer is posted in the lock).
                 return track(hearChat(gameId, r.value.message, state).catch((err: unknown) => app.log.error({ err, gameId }, "bots hearing chat failed")));
               }
-              if (!parsed.ok) return reply({ rejected: true, reason: parsed.reason, ...id });
+              if (!skipMsg && !parsed.ok) return reply({ rejected: true, reason: parsed.reason, ...id });
               const state = await store.load(gameId);
               if (!state) return reply({ rejected: true, reason: "game not found", ...id });
-              if ((await controlRows(gameId)).standIns.includes(conn.player)) {
+              const rows = await controlRows(gameId);
+              if (rows.standIns.includes(conn.player)) {
                 return reply({ rejected: true, reason: "a bot is playing your seat; take it back first", ...id });
               }
+              if (skipMsg) {
+                // design §17.3: the seat is the socket's; a tap counts for the window it names only, and only while that window is open.
+                const { window, tap } = (typeof skipMsg.body === "object" && skipMsg.body !== null ? skipMsg.body : {}) as { window?: unknown; tap?: unknown };
+                if (typeof window !== "string" || typeof tap !== "boolean") return reply({ rejected: true, reason: "expected { skip: { window, tap } }", ...id });
+                if (rows.pausedAt !== null) return reply({ rejected: true, reason: "the game is paused", ...id });
+                const skip = skipOf(gameId, state, rows.standIns);
+                if (!skip) return reply({ rejected: true, reason: "nothing to skip now", ...id });
+                if (window !== skip.window) return reply({ rejected: true, reason: "that window has closed", ...id });
+                const taps = tapsOf(gameId, state);
+                if (tap) taps.add(conn.player);
+                else taps.delete(conn.player);
+                reply({ ok: true, ...id });
+                return afterChange(gameId, state);
+              }
+              if (!parsed.ok) return;
               const r = await apply(gameId, state, parsed.command);
               if (!r.ok) return reply({ rejected: true, reason: r.reason, ...id });
               reply({ ok: true, ...id });

@@ -30,6 +30,8 @@ export interface GameChannel {
   readonly presence: Presence | null;
   /** The host's pause, stand-in bots and idle seats (M2-13), sent with each view. */
   readonly control: Control;
+  /** Taps `window`'s Skip (true) or takes the tap back (false); replied to like a command. design §17.3 */
+  readonly sendSkip: (tap: boolean, window: string) => Promise<Reply>;
 }
 
 /** A `{ presence }` frame's map, checked entry by entry (bad entries dropped); null if it isn't one. */
@@ -166,7 +168,7 @@ export function useGame(gameId: string, enabled = true): GameChannel {
   }, [gameId, enabled]);
 
   /** Sends `body` with a fresh id and resolves with the server's reply to it. */
-  const request = useCallback((body: { cmd: ClientCommand } | { chat: ChatRequest }): Promise<Reply> => {
+  const request = useCallback((body: { cmd: ClientCommand } | { chat: ChatRequest } | { skip: { window: string; tap: boolean } }): Promise<Reply> => {
     const ws = socket.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve({ ok: false, reason: "not connected; reconnecting" });
     const id = `c${nextId.current++}`;
@@ -177,8 +179,9 @@ export function useGame(gameId: string, enabled = true): GameChannel {
   }, []);
   const send = useCallback((cmd: ClientCommand) => request({ cmd }), [request]);
   const sendChat = useCallback((chat: ChatRequest) => request({ chat }), [request]);
+  const sendSkip = useCallback((tap: boolean, window: string) => request({ skip: { window, tap } }), [request]);
 
-  return { view, timers, offset, connection, send, chat, sendChat, presence, control };
+  return { view, timers, offset, connection, send, chat, sendChat, presence, control, sendSkip };
 }
 
 /** The current time, re-rendering every `ms`. */

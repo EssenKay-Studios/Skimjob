@@ -2,6 +2,7 @@
 // pop-up show, read only from the player's own view (and the public timers).
 // docs/m2-plan.md M2-6; design §5, §5.4, §6, §11.5, §13
 import { MEETING_TITLE } from "@skimjob/engine";
+import type { Control } from "./host";
 import type { JobDef, RoomId, RulesetDef } from "@skimjob/content";
 import {
   eventsFor,
@@ -200,6 +201,35 @@ export function barShare(timers: readonly Timer[], key: string | null, now: numb
   const shown = timerFor(timers, key);
   if (!shown) return null;
   return Math.min(1, remainingMs(shown, now) / shown.lengthMs);
+}
+
+/** The Skip beside the countdown (design §17.3): what it says, or null when it isn't shown. */
+export interface SkipInfo {
+  /** The window a tap is for, sent back with it (the server refuses a tap for a window that has closed). */
+  readonly window: string;
+  /** "Skip 1/3", or "Undo skip 2/3" once you have tapped. */
+  readonly label: string;
+  /** Its accessible name: the label first, then what it does and the count. */
+  readonly name: string;
+  /** You have tapped (aria-pressed; it turns red). */
+  readonly mine: boolean;
+  /** The host has paused the game: shown, not tappable. */
+  readonly disabled: boolean;
+}
+
+/**
+ * The Skip for `me`: shown only once nobody owes an act in this window (the server's `control.skip`), never to
+ * a seat a bot is standing in for (its taps don't count). design §17.3
+ */
+export function skipInfo(control: Control, me: PlayerId): SkipInfo | null {
+  const skip = control.skip;
+  if (!skip || control.standIns.includes(me)) return null;
+  const mine = skip.tapped.includes(me);
+  const count = `${skip.tapped.length}/${skip.of}`;
+  const paused = control.pausedAt !== null;
+  const label = mine ? `Undo skip ${count}` : `Skip ${count}`;
+  const name = `${label}, skip the rest of the timer: ${skip.tapped.length} of ${skip.of} tapped${mine ? ", yours included" : ""}${paused ? ", paused" : ""}`;
+  return { window: skip.window, label, name, mine, disabled: paused };
 }
 
 /** "0:42", "12:05", "4h 12m", "2d 3h". Rounded up, so it never shows 0:00 early. */

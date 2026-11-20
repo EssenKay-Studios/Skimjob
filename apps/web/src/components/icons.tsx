@@ -72,7 +72,7 @@ export function Bolt() {
 export function Clock() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10.8" cy="10.8" r="7" fill="var(--gold)" opacity=".55" />
+      <circle cx="10.8" cy="10.8" r="7" fill="var(--gold-fade)" />
       <circle cx="10" cy="10" r="7.2" {...S} />
       <path d="M10 5.8V10l2.8 1.8" {...S} />
     </svg>

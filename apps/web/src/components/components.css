@@ -264,6 +264,23 @@
   }
 }
 
+/* The Skip (SkipButton, design §17.3): the countdown clock's faded gold; red once you have tapped. */
+.btn.skip-btn {
+  --fr-fill: var(--gold-fade);
+}
+.btn.skip-btn.is-mine {
+  --fr-fill: var(--bad);
+  color: var(--cream);
+}
+@media (hover: hover) {
+  .btn.skip-btn:hover:not(:disabled, [aria-disabled="true"]) {
+    --fr-fill: var(--gold);
+  }
+  .btn.skip-btn.is-mine:hover:not(:disabled, [aria-disabled="true"]) {
+    --fr-fill: var(--bad);
+  }
+}
+
 .btn--danger {
   color: var(--bad);
 }

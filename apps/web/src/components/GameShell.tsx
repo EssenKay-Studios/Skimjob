@@ -32,6 +32,8 @@ export interface GameShellProps {
   /** Phones: the peek above the tab bar (your room and the next step). */
   readonly dock?: ReactNode;
   readonly panels: readonly ShellPanel[];
+  /** Phones: a control for the open sheet's head, where the top bar can't be reached (the Skip, design §17.3). */
+  readonly sheetAction?: ReactNode;
   /** Phones: the id of the open sheet. */
   readonly open: string | null;
   readonly onOpen: (id: string | null) => void;
@@ -115,7 +117,7 @@ function WidePanel({ panel, className }: { panel: ShellPanel; className?: string
   );
 }
 
-function NarrowShell({ status, board, dock, panels, open, onOpen }: GameShellProps) {
+function NarrowShell({ status, board, dock, panels, open, onOpen, sheetAction }: GameShellProps) {
   const sheet = panels.find((p) => p.id === open);
   return (
     <div className="shell shell--narrow">
@@ -153,7 +155,7 @@ function NarrowShell({ status, board, dock, panels, open, onOpen }: GameShellPro
             ))}
         </nav>
       </div>
-      <BottomSheet open={!!sheet} onClose={() => onOpen(null)} title={sheet?.title ?? ""} seed={`shell-sheet-${sheet?.id ?? ""}`}>
+      <BottomSheet open={!!sheet} onClose={() => onOpen(null)} title={sheet?.title ?? ""} seed={`shell-sheet-${sheet?.id ?? ""}`} action={sheetAction}>
         {sheet?.node}
       </BottomSheet>
     </div>
