@@ -120,6 +120,20 @@ describe("migrate (023: the bots' LLM notes and cost sub-totals go, design §19.
     expect(await columns("seats")).not.toContain("bot_notes");
     expect(await columns("llm_costs")).toEqual(["created_at", "dollars", "game_id", "tokens_in", "tokens_out", "updated_at"]);
   });
+
+  it("drops the old Talking bots key from a game's stored settings, keeping the rest (design §16)", { timeout: 60_000 }, async () => {
+    const old = await freshDb();
+    try {
+      const files = ALL.filter((f) => f !== "023_bots_engine_decides.sql");
+      await migrate(old, await tempMigrations(Object.fromEntries(await Promise.all(files.map(async (f) => [f, await readFile(new URL(f, MIGRATIONS_DIR), "utf8")] as const)))));
+      const host = await insertUser(old, "Host");
+      await old.query(`insert into games (host_user_id, invite_code, settings) values ($1, 'CODE23', '{"talkingBots": false, "dmNotices": false}'::jsonb)`, [host]);
+      expect(await migrate(old)).toEqual(["023_bots_engine_decides.sql"]);
+      expect(await old.query("select settings from games where invite_code = 'CODE23'")).toEqual([{ settings: { dmNotices: false } }]);
+    } finally {
+      await old.close();
+    }
+  });
 });
 
 describe("migrate (runner rules)", () => {

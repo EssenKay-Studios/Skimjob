@@ -13,7 +13,7 @@ const SLOTS: Readonly<Record<PhraseKind, readonly string[]>> = {
   defend: [], trust: ["{name}"], vote: ["{name}"], skip: [], deny: [], admit: ["{n}"], deflect: [],
 };
 const rooms = Object.values(BANK_JOB.rooms).map((r) => r.name);
-/** A nickname at the server's 24-character limit, in two words. */
+/** A nickname at the server's 24-character limit, in two words: the worst case for characters. A name of more words can push a line over the word cap; `lineText` then drops it (bots package). */
 const NAME = "Bartholomew Montgomery-X";
 const all = VOICES.flatMap((v) => PHRASE_KINDS.flatMap((kind) => PHRASES[v.id][kind].map((line) => ({ voice: v.id, kind, line }))));
 const words = (text: string) => text.trim().split(/\s+/).length;

@@ -95,7 +95,7 @@ const nervous: Sheet = {
   wanted: ["Oh no. Wanted's {n}.", "Um, Wanted at {n}.", "Wanted at {n}! Careful!", "Sorry, Wanted's at {n}.", "{n} on Wanted. Help."],
   going: ["Um, I'm in {room}.", "Sorry, I picked {room}.", "{room} for me. Okay?", "I'll try {room}. Um.", "Heading to {room}. Sorry.", "Um, {room}. Me.", "I'm doing {room}. Okay?", "{room}, I think. Yes."],
   was: ["I was in {room}.", "Was in {room}. Promise.", "Um, {room} last round.", "Sorry, mine was {room}.", "{room}! I was there!", "Last round? Um, {room}.", "I did {room}. Sorry.", "Me? {room}. Last round."],
-  accuseSeen: ["Um, {name}'s alibi's off.", "Sorry, {name} wasn't there.", "{name}'s story doesn't match?", "Oh no. {name}'s alibi."],
+  accuseSeen: ["Um, {name}'s alibi's off.", "Sorry, {name} wasn't there.", "{name}'s story doesn't match?", "Oh no, {name} lied."],
   accuseQuiet: ["Um, {name}'s bell's short.", "{name}'s room was quiet?", "Sorry, {name}. Bell's off."],
   accuseRole: ["Um, {name}'s role clashes.", "{name}'s claim's doubled. Sorry.", "Sorry, {name}'s role? Hmm."],
   accuse: ["Um, maybe {name}?", "Sorry, I suspect {name}.", "{name} tops my board.", "Oh no. It's {name}."],
@@ -103,7 +103,7 @@ const nervous: Sheet = {
   trust: ["Um, I trust {name}.", "{name} checks out. Phew.", "{name}'s fine, I think.", "No flags, {name}. Phew.", "Sorry, I trust {name}."],
   vote: ["Um, voting {name}.", "Sorry, {name}. My vote.", "I vote {name}. Sorry.", "{name} gets my vote.", "Oh no. Voting {name}.", "My vote's {name}. Okay?", "Shakedown, {name}. Sorry!", "Um, {name}. Voted."],
   skip: ["Um, I'm skipping.", "Sorry, skip.", "No vote. Too scary."],
-  deny: ["Um, all in duffel.", "Pocketed nothing! Promise!", "Nothing in my pocket. Sorry.", "Duffel got everything. Um.", "I handed it in!", "Zero pocketed. Oh no."],
+  deny: ["Um, all in duffel.", "Pocketed nothing! Promise!", "Nothing in my pocket. Sorry.", "Duffel got everything. Um.", "I handed it in!", "Zero pocketed. Honest!"],
   admit: ["Sorry. Pocketed {n}.", "Um, I kept {n}."],
   deflect: ["Um, no idea. Sorry.", "Sorry, can't say.", "Oh no. Check Leads?", "Um, ask the board?"],
 };
@@ -183,7 +183,7 @@ const sunny: Sheet = {
   trust: ["I trust {name}!", "{name} checks out! Yay!", "Great news! {name}'s fine!", "No flags on {name}!", "{name}'s story holds! Lovely!"],
   vote: ["Voting {name}, team!", "My vote: {name}!", "{name} gets my vote!", "I vote {name}! Sorry!", "Shakedown for {name}, team!", "It's {name} for me!", "Team, I'm voting {name}!", "{name}! My vote! Onward!"],
   skip: ["I'm skipping, team!", "Skip for me! Peace!", "No vote today!"],
-  deny: ["All in the duffel!", "Pocketed nothing, team!", "Nothing in my pocket!", "Duffel got everything! Yay!", "Handed it all in!", "Zero pocketed! Great news!"],
+  deny: ["All in the duffel!", "Pocketed nothing, team!", "Nothing in my pocket!", "Duffel got everything! Yay!", "Handed it all in!", "Zero pocketed, promise!"],
   admit: ["Oops! Pocketed {n}!", "I kept {n}. Sorry, team!"],
   deflect: ["No idea! Check Leads!", "Can't say, team!", "Ask the case board!", "Nothing to add! Onward!"],
 };

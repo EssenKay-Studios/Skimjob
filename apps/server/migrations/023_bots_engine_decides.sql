@@ -12,3 +12,5 @@ alter table llm_costs
   drop column if exists bot_talk_in,
   drop column if exists bot_talk_out,
   drop column if exists bot_talk_dollars;
+-- There is no Talking bots setting (design §16): old games' stored settings drop the key.
+update games set settings = settings - 'talkingBots' where settings ? 'talkingBots';
