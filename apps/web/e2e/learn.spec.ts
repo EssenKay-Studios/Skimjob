@@ -1,6 +1,5 @@
 import { LESSONS, RULESETS } from "@skimjob/content";
-import { expect as baseExpect, test, type Page } from "@playwright/test";
-import { showsAfterCards } from "./meetingCards";
+import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { grabAll, pickRoom } from "./move";
 import { openPanel, settle, skipRoleIntro } from "./setupGame";
 import "./noRoleIntro";
@@ -25,6 +24,37 @@ async function gotIt(page: Page, id: string): Promise<void> {
   await expect(dialog).toBeVisible({ timeout: 60_000 });
   await dialog.getByRole("button", { name: "Got it" }).click();
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * Clears one thing in the way, if any, and says whether it did: a briefing's vote waiting for you (this game is untimed:
+ * you skip), its result card, or a teaching or guide pop-up other than the ones titled in `keep`. Whether the bots' grabs ring
+ * up a raid in round 1, and so a briefing, depends on the game's seed.
+ */
+async function clearOne(page: Page, keep: readonly string[] = []): Promise<boolean> {
+  const seen = (l: Locator) => l.isVisible().catch(() => false);
+  const tap = (l: Locator) => l.click({ timeout: 1000 }).then(() => true, () => false);
+  const vote = page.getByRole("dialog", { name: "Who's skimming?" });
+  if (await seen(vote)) {
+    await tap(vote.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }));
+    await tap(vote.getByRole("button", { name: "Cast vote" }));
+    await tap(vote.getByRole("button", { name: "Back to the board" }));
+    return true;
+  }
+  // A phone's open sheet is modal: its own Vote now button then (as openVote does).
+  const sheet = page.locator("dialog.bsheet[open]");
+  const now = ((await sheet.count()) ? sheet : page).getByRole("button", { name: "Vote now" }).first();
+  const card = page.getByRole("button", { name: "Back to the bank" });
+  const tip = keep.reduce((l, t) => l.filter({ hasNotText: t }), page.locator("dialog[open]").filter({ has: page.getByRole("button", { name: "Got it" }) })).first();
+  // The result card and the pop-ups sit over the page: they go before a Vote now button behind them.
+  for (const l of [card, tip.getByRole("button", { name: "Got it" }), now]) if ((await seen(l)) && (await tap(l))) return true;
+  return false;
+}
+
+/** Clears everything in the way, until 5 s pass with nothing new. */
+async function clearAll(page: Page): Promise<void> {
+  let quiet = 0;
+  await expect.poll(async () => ((await clearOne(page)) ? (quiet = 0) : ++quiet) >= 20, { message: "nothing is left in the way", intervals: [250], timeout: 60_000 }).toBe(true);
 }
 
 /** Starts a Learn the game from the start page and pauses it (the player is its host). */
@@ -72,20 +102,27 @@ test("Learn the game: you and 3 bots, 6 rounds, no shop, a guide pop-up at each 
   await expect(popup).toBeVisible({ timeout: 60_000 });
   await popup.getByRole("group", { name: "Where you say you were" }).getByRole("button", { name: /^Office/ }).click();
   await popup.getByRole("button", { name: "I was in the Office" }).click();
-  // A raid in round 1 calls a briefing: its result card goes first, and the step waits for it.
-  await showsAfterCards(page, stepDialog(page, "snapshot"), 90_000);
+  // A raid in round 1 calls a briefing: its vote and result card go first, and the step waits for them.
+  const snapshot = stepDialog(page, "snapshot");
+  await expect.poll(async () => (await snapshot.isVisible()) || ((await clearOne(page, [title("snapshot"), LESSONS.bell.title])) && false), { message: "the snapshot step shows", timeout: 90_000 }).toBe(true);
   await gotIt(page, "snapshot");
   // Your Lobby coin rang its bell (owner, 19 Nov): the bell lesson follows the guide's step.
   const bell = page.getByRole("dialog", { name: LESSONS.bell.title });
-  await expect(bell).toBeVisible({ timeout: 30_000 });
+  // After a raid and its briefing, their pop-ups (the raid lesson, the guide's meeting step, a late result card) may come first.
+  await expect.poll(async () => (await bell.isVisible()) || ((await clearOne(page, [LESSONS.bell.title])) && false), { message: "the bell lesson shows", timeout: 30_000 }).toBe(true);
   await bell.getByRole("button", { name: "Got it" }).click();
   await expect(bell).toBeHidden();
+
+  // Anything still queued after it (a lesson, a result card held behind the lesson) is closed too.
+  await clearAll(page);
 
   // Round 2: the first bot's scripted line is in the crew chat, and a reload keeps it.
   const line = RULESETS.learn!.botLines[0]!.text;
   await openPanel(page, "Chat");
   await expect(page.getByText(line)).toBeVisible();
   await page.reload();
+  // A reload shows a result card that wasn't closed on this device again.
+  await clearAll(page);
   await openPanel(page, "Chat");
   await expect(page.getByText(line)).toBeVisible();
 });
