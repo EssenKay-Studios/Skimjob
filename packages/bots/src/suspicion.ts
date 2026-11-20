@@ -73,9 +73,17 @@ export function learned(view: PlayerView): Map<PlayerId, number> {
 
 /** Suspicion of every other player: the board's liar score plus the bot's own evidence (`learned`). Higher is more suspicious. */
 export function suspicion(view: PlayerView): Map<PlayerId, number> {
-  const own = learned(view);
-  return new Map(caseData(view).scores.map((s) => [s.player, s.points + (own.get(s.player) ?? 0)]));
+  let scores = worked.get(view);
+  if (!scores) {
+    const own = learned(view);
+    scores = new Map(caseData(view).scores.map((s) => [s.player, s.points + (own.get(s.player) ?? 0)]));
+    worked.set(view, scores);
+  }
+  return new Map(scores);
 }
+
+/** Each view's scores, worked out once: a decision reads them in several places (its plan, its whispers, its vote). Views are never changed once made. */
+const worked = new WeakMap<PlayerView, ReadonlyMap<PlayerId, number>>();
 
 /** The most suspicious other player and their score (the first in map order on a tie: the board's own tie-break), or null with nobody else. */
 export function mostSuspicious(scores: ReadonlyMap<PlayerId, number>): { readonly player: PlayerId; readonly score: number } | null {
