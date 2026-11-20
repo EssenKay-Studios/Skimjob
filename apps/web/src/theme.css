@@ -67,7 +67,7 @@
   --bad: #b5443a;
   --sky: #6a9bcc;
   --gold: #e2b858;
-  /* The countdown clock's faded gold (icons.tsx Clock: gold at .55 on paper), for the Skip beside it. */
+  /* The countdown clock's faded gold (icons.tsx Clock), and the Skip beside it. */
   --gold-fade: color-mix(in srgb, var(--gold) 55%, var(--paper));
   --cream: #fff7ee;
   /* Light washes for result banners (M2-7). */

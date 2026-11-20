@@ -5,9 +5,10 @@ describe("controlOf", () => {
   it("reads a view frame's control, dropping bad parts", () => {
     expect(controlOf({ control: { pausedAt: 5, standIns: ["p1", 3], idle: ["p2"] } })).toEqual({ pausedAt: 5, standIns: ["p1"], idle: ["p2"], skip: null });
     expect(controlOf({ control: { pausedAt: "soon", standIns: null } })).toEqual({ pausedAt: null, standIns: [], idle: [], skip: null });
-    // design §17.3: the Skip's taps and how many must tap; a bad count means no Skip.
-    expect(controlOf({ control: { skip: { tapped: ["p1", 2], of: 3 } } })?.skip).toEqual({ tapped: ["p1"], of: 3 });
-    expect(controlOf({ control: { skip: { tapped: [], of: 0 } } })?.skip).toBeNull();
+    // design §17.3: the Skip's window, taps and how many must tap; no window or a bad count means no Skip.
+    expect(controlOf({ control: { skip: { window: "result:1", tapped: ["p1", 2], of: 3 } } })?.skip).toEqual({ window: "result:1", tapped: ["p1"], of: 3 });
+    expect(controlOf({ control: { skip: { window: "result:1", tapped: [], of: 0 } } })?.skip).toBeNull();
+    expect(controlOf({ control: { skip: { tapped: [], of: 2 } } })?.skip).toBeNull();
     expect(controlOf({ control: { skip: "yes" } })?.skip).toBeNull();
     expect(controlOf({ view: {} })).toBeNull();
     expect(controlOf({ control: [] })).toBeNull();

@@ -51,13 +51,13 @@ import {
   type Presence,
   type Timer,
 } from "../game/hud";
-import type { Control } from "../game/host";
 import { endingText } from "../game/reveal";
 import { shareableEntries } from "../game/chat";
 import { withSharedEvidence } from "../game/caseBoard";
 import { openMeetingOf, slotText } from "../game/meeting";
 import { nextStep, type NextStep } from "../game/nextStep";
 import { CountdownBar } from "../components/Countdown";
+import { SkipButton } from "../components/SkipButton";
 import { ClaimRole, DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard, type VoteDialog } from "./Meetings";
 import { useCountdown, useCountdownBar, useGame, useNow, type ClientCommand, type Connection, type GameChannel, type Reply } from "../game/useGame";
 import { api, ApiError, sentence, UNREACHABLE, type LobbyView } from "../api";
@@ -217,6 +217,9 @@ const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null, powerRooms: [],
 function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNotices, host, cardDismissed, onCardDismiss, roleIntro }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null; cardDismissed: string | null; onCardDismiss: (meetingId: string) => void; roleIntro: RoleIntro }) {
   const outcome = outcomeOf(view);
   const planning = view.phase.kind === "planning" ? view.phase.round : null;
+  const skipShown = skipInfo(channel.control, view.me.id);
+  // design §17.3: the same Skip in the top bar and, on phones, in the open sheet's head (the page behind it is inert).
+  const skip = skipShown && <SkipButton skip={skipShown} onSkip={channel.sendSkip} />;
   const [picked, setPicked] = useState<{ round: number; room: RoomId } | null>(null);
   const [draft, setDraft] = useState<{ round: number; draft: MoveDraft } | null>(null);
   const pick: Pick = {
@@ -308,7 +311,8 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
         <Away gameId={gameId} view={view} ctx={ctx} notes={notes} />
       </div>
       <GameShell
-        status={<Hud view={view} timers={timers} offset={offset} control={channel.control} onSkip={channel.sendSkip} />}
+        status={<Hud view={view} timers={timers} offset={offset} hostPaused={channel.control.pausedAt !== null} skip={skip} />}
+        sheetAction={skip}
         board={<BankBoard view={view} pick={planning !== null && !view.me.move ? pick : null} />}
         dock={
           outcome ? undefined : (
@@ -364,10 +368,7 @@ function Away({ gameId, view, ctx, notes }: { gameId: string; view: PlayerView; 
   return <AwayRecap lines={away.lines} onDismiss={away.dismiss} />;
 }
 
-function Hud({ view, timers, offset, control, onSkip }: { view: PlayerView; timers: readonly Timer[]; offset: number; control: Control; onSkip: (tap: boolean) => Promise<Reply> }) {
-  const hostPaused = control.pausedAt !== null;
-  const toast = useToast();
-  const skip = skipInfo(control, view.me.id);
+function Hud({ view, timers, offset, hostPaused, skip }: { view: PlayerView; timers: readonly Timer[]; offset: number; hostPaused: boolean; skip: ReactNode }) {
   const phase = phaseInfo(view);
   const countdown = useCountdown(timers, phase.timerKey, offset);
   const emergency = view.pendingEmergency;
@@ -386,24 +387,12 @@ function Hud({ view, timers, offset, control, onSkip }: { view: PlayerView; time
             <span className="hud__clock" aria-hidden="true">
               <Clock />
             </span>
-            <span>
+            <span className="hud__countdown">
               {phase.timerLabel} <b className="num">{countdown.text}</b>
               {countdown.paused && (hostPaused ? " (the host paused the game)" : " (paused for the meeting)")}
             </span>
             {/* design §17.3: every person taps to skip the rest of this window. */}
-            {skip && (
-              <Button
-                variant="small"
-                seed="hud-skip"
-                className={`hud__skip${skip.mine ? " is-mine" : ""}`}
-                aria-pressed={skip.mine}
-                aria-label={skip.name}
-                disabled={skip.disabled}
-                onClick={() => void onSkip(!skip.mine).then((r) => r.ok || toast(sentence(r.reason), "bad"))}
-              >
-                <span className="num">{skip.label}</span>
-              </Button>
-            )}
+            {skip}
           </p>
         )}
         {emergency && emergencyIn && (

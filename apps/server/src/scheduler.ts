@@ -89,7 +89,7 @@ const actedAll = (s: GameState, done: readonly string[]): boolean =>
   untimed(s) ? s.config.players.filter((p) => !p.isBot).every((p) => done.includes(p.id)) : everyone(s, done);
 
 /**
- * The Skip (design §17.3, owner 20 Nov): the command that closes the current window now, exactly as
+ * The Skip (design §17.3): the command that closes the current window now, exactly as
  * its deadline would, or null while there is nothing to skip. Planning, the alibi window and a vote
  * window only once everyone has acted (`actedAll`, so their early end is set); the result window and
  * a meeting's wait for its locked slot at any time (nobody owes an act there). Never the emergency's

@@ -377,7 +377,7 @@ describe("extendKeys (M2-13, design §15, §17.3)", () => {
   });
 });
 
-describe("skipCommand (design §17.3, owner 20 Nov)", () => {
+describe("skipCommand (design §17.3)", () => {
   it("closes the window with the very command its deadline sends, once nobody owes an act; never the emergency notice or the Bail choice", async () => {
     const { id } = await startGame(2, { sessionLength: "1h" });
     const real = await load(id);
@@ -416,7 +416,7 @@ describe("skipCommand (design §17.3, owner 20 Nov)", () => {
     expect(skipCommand({ ...real, phase: { kind: "aborted" } })).toBeNull();
   });
 
-  it("in Learn the game the person's act is enough: bots aside (owner, 19 Nov; design §14)", async () => {
+  it("in Learn the game the person's act is enough: bots aside (design §14)", async () => {
     const { id } = await startGame(2, { sessionLength: "15m" });
     const real = await load(id);
     const s: GameState = { ...real, config: { ...real.config, ruleset: "learn" }, phase: { kind: "planning", round: 1 }, moves: {} };

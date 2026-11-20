@@ -59,9 +59,11 @@
 //   which seats missed `REPLACE_AFTER_MISSED_ROUNDS` rounds in a row (public:
 //   those rounds had no lock-in mark). A seat a bot is playing for can chat
 //   but not send commands.
-// - Skip (design §17.3, owner 20 Nov): client `{ skip: true | false, id? }`
-//   taps (or takes back a tap on) the current window's Skip, replied to like a
-//   command. `control.skip` says who has tapped (public, like lock-in marks) and
+// - Skip (design §17.3): client `{ skip: { window, tap }, id? }` taps (or, with
+//   `tap` false, takes back a tap on) the Skip of `window`, replied to like a
+//   command; a window other than the current one is refused, so a late tap can't
+//   count in the next window. `control.skip` names the window (`window`, sent
+//   back as is), who has tapped (public, like lock-in marks) and
 //   how many people must: every human seat that isn't a stand-in. It is null
 //   while there is nothing to skip (`skipCommand`: someone still owes an act,
 //   no countdown, the Bail choice, game over). Once every one of them has tapped
@@ -176,7 +178,7 @@ export interface Control {
   /** Seats that missed `REPLACE_AFTER_MISSED_ROUNDS` rounds in a row: the host is offered a bot for them. */
   readonly idle: readonly PlayerId[];
   /** The Skip: who has tapped it in this window and how many must (every human seat but stand-ins); null: nothing to skip now. design §17.3 */
-  readonly skip: { readonly tapped: readonly PlayerId[]; readonly of: number } | null;
+  readonly skip: { readonly window: string; readonly tapped: readonly PlayerId[]; readonly of: number } | null;
 }
 
 export type ServerMessage =
@@ -637,9 +639,11 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     controls.set(gameId, out);
     return out;
   };
+  /** The window a tap is for: the phase and its round or meeting ("result:3", "meeting:meeting-2"). design §17.3 */
+  const windowOf = ({ phase: p }: GameState): string => `${p.kind}:${"round" in p ? p.round : "meetingId" in p ? p.meetingId : ""}`;
   /** The Skip's taps in the current window: only these count (a new window starts with none). */
   const tapsOf = (gameId: string, state: GameState): Set<PlayerId> => {
-    const window = JSON.stringify(state.phase);
+    const window = windowOf(state);
     const known = skipTaps.get(gameId);
     if (known?.window === window) return known.players;
     const fresh = { window, players: new Set<PlayerId>() };
@@ -651,7 +655,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const need = state.config.players.filter((p) => !p.isBot && !standIns.includes(p.id)).map((p) => p.id);
     if (need.length === 0 || !skipCommand(state)) return null;
     const taps = tapsOf(gameId, state);
-    return { tapped: need.filter((p) => taps.has(p)), of: need.length };
+    return { window: windowOf(state), tapped: need.filter((p) => taps.has(p)), of: need.length };
   };
   /** The game's `control` for the views (M2-13). Idle seats come from public lock-in marks; an ended game has none. */
   const controlOf = async (gameId: string, state: GameState): Promise<Control> => {
@@ -1037,12 +1041,15 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
                 return reply({ rejected: true, reason: "a bot is playing your seat; take it back first", ...id });
               }
               if (skipMsg) {
-                // design §17.3: the seat is the socket's; a tap counts for this window only.
-                if (typeof skipMsg.body !== "boolean") return reply({ rejected: true, reason: "expected { skip: true | false }", ...id });
+                // design §17.3: the seat is the socket's; a tap counts for the window it names only, and only while that window is open.
+                const { window, tap } = (typeof skipMsg.body === "object" && skipMsg.body !== null ? skipMsg.body : {}) as { window?: unknown; tap?: unknown };
+                if (typeof window !== "string" || typeof tap !== "boolean") return reply({ rejected: true, reason: "expected { skip: { window, tap } }", ...id });
                 if (rows.pausedAt !== null) return reply({ rejected: true, reason: "the game is paused", ...id });
-                if (!skipOf(gameId, state, rows.standIns)) return reply({ rejected: true, reason: "nothing to skip now", ...id });
+                const skip = skipOf(gameId, state, rows.standIns);
+                if (!skip) return reply({ rejected: true, reason: "nothing to skip now", ...id });
+                if (window !== skip.window) return reply({ rejected: true, reason: "that window has closed", ...id });
                 const taps = tapsOf(gameId, state);
-                if (skipMsg.body) taps.add(conn.player);
+                if (tap) taps.add(conn.player);
                 else taps.delete(conn.player);
                 reply({ ok: true, ...id });
                 return afterChange(gameId, state);

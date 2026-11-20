@@ -9,7 +9,7 @@ export interface Control {
   /** Seats that missed rounds in a row and may be replaced with a bot. */
   readonly idle: readonly string[];
   /** The Skip (design §17.3): who has tapped it in this window and how many must; null: nothing to skip now (no button). */
-  readonly skip: { readonly tapped: readonly string[]; readonly of: number } | null;
+  readonly skip: { readonly window: string; readonly tapped: readonly string[]; readonly of: number } | null;
 }
 
 export const NO_CONTROL: Control = { pausedAt: null, standIns: [], idle: [], skip: null };
@@ -21,12 +21,12 @@ export function controlOf(msg: Record<string, unknown>): Control | null {
   const c = msg.control;
   if (typeof c !== "object" || c === null || Array.isArray(c)) return null;
   const { pausedAt, standIns, idle, skip } = c as Record<string, unknown>;
-  const { tapped, of } = (typeof skip === "object" && skip !== null ? skip : {}) as Record<string, unknown>;
+  const { window, tapped, of } = (typeof skip === "object" && skip !== null ? skip : {}) as Record<string, unknown>;
   return {
     pausedAt: typeof pausedAt === "number" && Number.isFinite(pausedAt) ? pausedAt : null,
     standIns: ids(standIns),
     idle: ids(idle),
-    skip: Number.isInteger(of) && (of as number) > 0 ? { tapped: ids(tapped), of: of as number } : null,
+    skip: typeof window === "string" && Number.isInteger(of) && (of as number) > 0 ? { window, tapped: ids(tapped), of: of as number } : null,
   };
 }
 

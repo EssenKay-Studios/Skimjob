@@ -258,15 +258,16 @@ describe("game over", () => {
   });
 });
 
-describe("skipInfo (design §17.3, owner 20 Nov)", () => {
-  const control = { pausedAt: null, standIns: [], idle: [], skip: { tapped: ["p2"], of: 3 } };
+describe("skipInfo (design §17.3)", () => {
+  const control = { pausedAt: null, standIns: [], idle: [], skip: { window: "result:1", tapped: ["p2"], of: 3 } };
   it("hidden when there is nothing to skip, and for a seat a bot is playing", () => {
     expect(skipInfo({ ...control, skip: null }, "p1")).toBeNull();
     expect(skipInfo({ ...control, standIns: ["p1"] }, "p1")).toBeNull();
   });
   it("says the count and whether you have tapped; disabled while the host has paused", () => {
-    expect(skipInfo(control, "p1")).toEqual({ label: "Skip 1/3", name: "Skip the rest of the timer: 1 of 3 tapped", mine: false, disabled: false });
-    expect(skipInfo(control, "p2")).toEqual({ label: "Undo skip 1/3", name: "Skip the rest of the timer: 1 of 3 tapped, you included; tap again to take yours back", mine: true, disabled: false });
-    expect(skipInfo({ ...control, pausedAt: 5 }, "p1")).toMatchObject({ disabled: true, name: "Skip the rest of the timer: 1 of 3 tapped (paused)" });
+    // The accessible name starts with the visible label (WCAG 2.5.3).
+    expect(skipInfo(control, "p1")).toEqual({ window: "result:1", label: "Skip 1/3", name: "Skip 1/3, skip the rest of the timer: 1 of 3 tapped", mine: false, disabled: false });
+    expect(skipInfo(control, "p2")).toEqual({ window: "result:1", label: "Undo skip 1/3", name: "Undo skip 1/3, skip the rest of the timer: 1 of 3 tapped, yours included", mine: true, disabled: false });
+    expect(skipInfo({ ...control, pausedAt: 5 }, "p1")).toMatchObject({ disabled: true, name: "Skip 1/3, skip the rest of the timer: 1 of 3 tapped, paused" });
   });
 });
