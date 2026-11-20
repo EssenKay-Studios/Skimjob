@@ -51,14 +51,14 @@ export const ALIBI_WINDOW_MS = 20_000;
 
 /**
  * The most chat lines one bot posts in a window between two game events (a phase change starts
- * the next); whispers don't count (owner, 18 Nov, #383). A server number. design §16
+ * the next); whispers don't count (owner, #383). A server number. design §16
  */
 export const BOT_LINES_PER_WINDOW = 5;
 
 /**
  * A bot line is at most this many characters and words, slots filled (the phrase catalog's lines
  * all fit; a longer one is dropped, never cut), and a bot never says one of its last
- * `BOT_REPEAT_LINES` lines again (owner, 18 Nov, #386; people's limit is unchanged). design §16
+ * `BOT_REPEAT_LINES` lines again (owner, #386; people's limit is unchanged). design §16
  */
 export const BOT_LINE_MAX_CHARS = 80;
 export const BOT_LINE_MAX_WORDS = 5;
@@ -68,7 +68,7 @@ export const BOT_REPEAT_LINES = 5;
 export const BOT_ANSWERS_TO_ALL = 2;
 
 /**
- * Bots talk facts, never trash (owner, 18 Nov): no line of the phrase catalog contains one of
+ * Bots talk facts, never trash (owner): no line of the phrase catalog contains one of
  * these words. design §15.2
  */
 export const BOT_BANNED_WORDS: readonly string[] = [
