@@ -46,6 +46,16 @@ describe("readChat: one crew message as a note (design §19.3)", () => {
     for (const ask of ["suspect", "pocket", "other"] as const) expect(await readChat(provider(note({ kind: "question", ask })), "anyone?", TABLE)).toEqual({ kind: "question", ask, to: null });
   });
 
+  it("a plan is the writer's own room, with or without a number; a split offer is a room and a number each", async () => {
+    expect(await readChat(provider(note({ kind: "plan", room: "vault", coins: "2" })), "I'm hitting the Vault, taking 2", TABLE)).toEqual({ kind: "plan", room: "vault", coins: 2 });
+    expect(await readChat(provider(note({ kind: "plan", room: "lobby", coins: "" })), "Lobby for me", TABLE)).toEqual({ kind: "plan", room: "lobby", coins: null });
+    expect(await readChat(provider(note({ kind: "split", room: "vault", coins: "1" })), "1 each in the Vault?", TABLE)).toEqual({ kind: "split", room: "vault", coins: 1 });
+    // Held to this game's rooms and the form's numbers; an offer needs its number.
+    for (const bad of [note({ kind: "plan", room: "moon", coins: "2" }), note({ kind: "plan", room: "vault", coins: "9" }), note({ kind: "split", room: "vault", coins: "" }), note({ kind: "split", room: "vault", coins: "two" })]) {
+      expect(await readChat(provider(bad), "x", TABLE), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
   it("nothing relevant, a failed or late call, or a reply that isn't the form: no note", async () => {
     expect(await readChat(provider(note({})), "lol", TABLE)).toBeNull();
     expect(await readChat(provider(note({ kind: "sighting", player: "p1", room: "lobby" }), false), "I saw Ana in the Lobby", TABLE)).toBeNull();
