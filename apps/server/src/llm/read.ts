@@ -46,7 +46,7 @@ export function readPromptFor(text: string, table: ReadTable): LlmRequest {
     },
     required: ["kind", "player", "room", "ask"],
   };
-  return { system: SYSTEM, messages: [{ role: "user", text: JSON.stringify({ players, rooms: table.rooms, message: text }) }], schema: { name: "note", schema }, maxTokens: MAX_TOKENS };
+  return { system: SYSTEM, user: JSON.stringify({ players, rooms: table.rooms, message: text }), schema: { name: "note", schema }, maxTokens: MAX_TOKENS };
 }
 
 /**
@@ -56,7 +56,7 @@ export function readPromptFor(text: string, table: ReadTable): LlmRequest {
 export async function readChat(llm: LlmProvider, text: string, table: ReadTable): Promise<ChatNote | null> {
   const res = await llm.send(readPromptFor(text, table));
   if (!res.ok) return null;
-  const json = res.reply.json as Record<string, unknown> | null | undefined;
+  const json = res.reply.json as Record<string, unknown> | null;
   if (typeof json !== "object" || json === null) return null;
   const player = table.players.find((p) => p.id !== table.from && p.id === json.player)?.id;
   const room = table.rooms.find((r) => r.id === json.room)?.id;

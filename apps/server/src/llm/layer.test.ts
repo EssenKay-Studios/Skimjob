@@ -10,7 +10,7 @@ import { fakeAdapter, fakeReply } from "./fake";
 import { llmLayer } from "./layer";
 import { LlmHttpError, type LlmReply, type LlmRequest } from "./types";
 
-const ASK: LlmRequest = { messages: [{ role: "user", text: "Hi" }], maxTokens: 50 };
+const ASK: LlmRequest = { system: "Sys", user: "Hi", schema: { name: "x", schema: { type: "object" } }, maxTokens: 50 };
 const ANTHROPIC = { provider: "anthropic", model: "claude-haiku-5-5", apiKey: "k" } as const;
 const ON: LlmConfig = { off: false, model: ANTHROPIC };
 
@@ -67,7 +67,7 @@ describe("llmLayer", () => {
     const seen: string[] = [];
     const llm = llmLayer({ config: ON, db, adapterFor: (m) => fakeAdapter(() => (seen.push(m.model), fakeReply(m.model))) });
     const read = await llm(await newGame()).send(ASK);
-    expect(read.ok && read.reply.message.text).toBe("claude-haiku-5-5");
+    expect(read.ok && read.reply.json).toBe("claude-haiku-5-5");
     expect(seen).toEqual(["claude-haiku-5-5"]);
   });
 
@@ -101,7 +101,7 @@ describe("llmLayer", () => {
     });
     const llm = llmLayer({ config: ON, db, adapterFor: () => fake, retryDelayMs: 0 });
     const result = await llm(await newGame()).send(ASK);
-    expect(result.ok && result.reply.message.text).toBe("second time");
+    expect(result.ok && result.reply.json).toBe("second time");
     expect(fake.calls).toHaveLength(2);
   });
 

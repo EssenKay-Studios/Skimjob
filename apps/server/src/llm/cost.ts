@@ -7,15 +7,11 @@ import type { LlmUsage } from "./types";
 function dollarsFor(model: string, usage: LlmUsage): number {
   const price = PRICES[model];
   if (!price) throw new Error(`no price for model ${model}`);
-  // Only Anthropic reports cache tokens, and its models list both cache prices.
-  const { cacheReadTokens: read = 0, cacheWriteTokens: write = 0 } = usage;
-  return (usage.inputTokens * price.input + read * (price.cacheRead ?? price.input) + write * (price.cacheWrite ?? price.input) + usage.outputTokens * price.output) / 1_000_000;
+  return (usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000;
 }
 
 /** Adds one call to the game's running total (one row per game). */
 export async function addCost(db: Queryable, gameId: string, model: string, usage: LlmUsage): Promise<void> {
-  // Tokens in counts every prompt token, cached or not; the dollars price each kind.
-  const tokensIn = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
   await db.query(
     `insert into llm_costs (game_id, tokens_in, tokens_out, dollars) values ($1, $2, $3, $4)
      on conflict (game_id) do update set
@@ -23,7 +19,7 @@ export async function addCost(db: Queryable, gameId: string, model: string, usag
        tokens_out = llm_costs.tokens_out + excluded.tokens_out,
        dollars = llm_costs.dollars + excluded.dollars,
        updated_at = now()`,
-    [gameId, tokensIn, usage.outputTokens, dollarsFor(model, usage)],
+    [gameId, usage.inputTokens, usage.outputTokens, dollarsFor(model, usage)],
   );
 }
 

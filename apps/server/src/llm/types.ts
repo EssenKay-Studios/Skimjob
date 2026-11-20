@@ -2,71 +2,26 @@
 // sees only LlmProvider; the adapters (anthropic.ts, openai.ts, gemini.ts)
 // turn these into each provider's HTTP API.
 
-/** A JSON Schema object (tool parameters, structured output). */
+/** A JSON Schema object (structured output). */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
-export interface LlmToolCall {
-  readonly id: string;
-  readonly name: string;
-  readonly input: unknown;
-}
-
-export interface LlmToolResult {
-  /** The id of the tool call this answers. */
-  readonly id: string;
-  readonly name: string;
-  /** Plain text or JSON text. */
-  readonly content: string;
-}
-
-export type LlmMessage =
-  | { readonly role: "user"; readonly text: string }
-  /** An earlier reply (`LlmReply.message`), sent back as it came. */
-  | {
-      readonly role: "assistant";
-      readonly text: string;
-      readonly toolCalls: readonly LlmToolCall[];
-      /** The provider's own content (thinking blocks, thought signatures), sent back verbatim to the same provider only. */
-      readonly raw?: { readonly provider: string; readonly content: unknown };
-    }
-  /** Answers to every tool call of the assistant message just before it. */
-  | { readonly role: "tool"; readonly results: readonly LlmToolResult[] };
-
-export interface LlmTool {
-  readonly name: string;
-  readonly description: string;
-  readonly parameters: JsonSchema;
-}
-
+/** One structured call: a system text, one user message, and the schema the reply must match. */
 export interface LlmRequest {
-  readonly system?: string;
-  readonly messages: readonly LlmMessage[];
-  /** Tools the model may call (the model chooses; never forced). */
-  readonly tools?: readonly LlmTool[];
-  /** Structured output: the reply's text is JSON matching this schema, parsed into `LlmReply.json`. */
-  readonly schema?: { readonly name: string; readonly schema: JsonSchema };
+  readonly system: string;
+  readonly user: string;
+  /** The reply's text is JSON matching this schema, parsed into `LlmReply.json`. */
+  readonly schema: { readonly name: string; readonly schema: JsonSchema };
   readonly maxTokens: number;
-  /** The tools, system text and schema are the same on every call of this kind: providers that need it marked (Anthropic) cache them (#385). */
-  readonly cachePrefix?: boolean;
 }
 
 export interface LlmUsage {
-  /** Input tokens at the full price (with Anthropic caching: those not read from or written to the cache). */
   readonly inputTokens: number;
   readonly outputTokens: number;
-  /** Input tokens read from the provider's prompt cache (Anthropic). */
-  readonly cacheReadTokens?: number;
-  /** Input tokens written to the provider's prompt cache (Anthropic). */
-  readonly cacheWriteTokens?: number;
 }
 
-export type LlmAssistantMessage = Extract<LlmMessage, { role: "assistant" }>;
-
 export interface LlmReply {
-  /** The reply's text and tool calls; append it to the messages to continue the conversation. */
-  readonly message: LlmAssistantMessage;
-  /** The parsed structured output, when the request had a schema and the model answered in text. */
-  readonly json?: unknown;
+  /** The parsed structured output. */
+  readonly json: unknown;
   readonly usage: LlmUsage;
 }
 

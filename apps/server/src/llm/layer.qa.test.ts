@@ -18,10 +18,7 @@ import { llmLayer } from "./layer";
 import { LlmHttpError, type Fetch, type LlmRequest } from "./types";
 
 const KEY = "qa-secret-key-not-real";
-const ASK: LlmRequest = {
-  messages: [{ role: "user", text: "Hi" }],
-  maxTokens: 50,
-};
+const ASK: LlmRequest = { system: "Sys", user: "Hi", schema: { name: "x", schema: { type: "object" } }, maxTokens: 50 };
 const MODELS: Record<string, LlmModelConfig> = {
   anthropic: { provider: "anthropic", model: "claude-haiku-5-5", apiKey: KEY },
   openai: { provider: "openai", model: "gpt-5-mini", apiKey: KEY },
@@ -202,26 +199,23 @@ describe("no choice / no candidate (a safety block): a clean error, retried", ()
     expect(calls.n).toBe(2);
   });
 
-  it("anthropic: an empty content list is a valid, empty reply, and its cost is recorded", async () => {
+  it("anthropic: an empty content list has no JSON: a clean error, retried, no cost recorded", async () => {
     const body = {
       content: [],
       stop_reason: "end_turn",
       usage: { input_tokens: 1_000_000, output_tokens: 0 },
     };
+    const calls = { n: 0 };
     const llm = llmLayer({
       config: configFor(MODELS.anthropic!),
       db,
-      fetch: fixedFetch(200, JSON.stringify(body)),
+      fetch: fixedFetch(200, JSON.stringify(body), calls),
+      retryDelayMs: 0,
     });
     const gameId = await newGame();
-    const result = await llm(gameId).send(ASK);
-    expect(result.ok && result.reply.message).toMatchObject({
-      text: "",
-      toolCalls: [],
-    });
-    expect(await costs(gameId)).toEqual([
-      { tokens_in: 1_000_000, tokens_out: 0, dollars: 0.1 },
-    ]);
+    expect(await llm(gameId).send(ASK)).toEqual({ ok: false, error: "anthropic: reply is not valid JSON" });
+    expect(calls.n).toBe(2);
+    expect(await costs(gameId)).toEqual([]);
   });
 });
 

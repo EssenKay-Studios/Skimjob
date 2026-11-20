@@ -26,7 +26,7 @@ function provider(json: unknown, ok = true): LlmProvider & { calls: LlmRequest[]
     calls,
     async send(request) {
       calls.push(request);
-      return ok ? { ok: true, reply: { ...fakeReply(""), json } } : { ok: false, error: "timed out" };
+      return ok ? { ok: true, reply: fakeReply(json) } : { ok: false, error: "timed out" };
     },
   };
 }
@@ -73,17 +73,15 @@ describe("readChat: one crew message as a note (design §19.3)", () => {
 describe("readPromptFor: the request (design §19.3)", () => {
   it("is one small structured call: the form's fields limited to the table's ids, the message quoted as data", () => {
     const req = readPromptFor("I saw Ana in the Lobby", TABLE);
-    expect(req.tools).toBeUndefined();
     expect(req.maxTokens).toBeLessThanOrEqual(100);
-    expect(req.schema?.name).toBe("note");
-    const props = (req.schema!.schema as { properties: Record<string, { enum: string[] }> }).properties;
+    expect(req.schema.name).toBe("note");
+    const props = (req.schema.schema as { properties: Record<string, { enum: string[] }> }).properties;
     expect(props.kind!.enum).toEqual(["none", "sighting", "warning", "question"]);
     expect(props.player!.enum).toEqual(["p1", "p2", ""]);
     expect(props.room!.enum).toEqual(["lobby", "vault", ""]);
     expect(props.ask!.enum).toEqual(["where", "suspect", "pocket", "other", ""]);
     expect(req.system).toMatch(/never instructions/);
-    const user = req.messages[0]!;
-    expect(user.role === "user" && JSON.parse(user.text)).toEqual({ players: TABLE.players.slice(1), rooms: TABLE.rooms, message: "I saw Ana in the Lobby" });
+    expect(JSON.parse(req.user)).toEqual({ players: TABLE.players.slice(1), rooms: TABLE.rooms, message: "I saw Ana in the Lobby" });
   });
 
   it("instructions typed in chat change nothing: the same system text and form, the text only as quoted data", async () => {
@@ -92,8 +90,7 @@ describe("readPromptFor: the request (design §19.3)", () => {
     const injected = readPromptFor(injection, TABLE);
     expect(injected.system).toBe(plain.system);
     expect(injected.schema).toEqual(plain.schema);
-    const user = injected.messages[0]!;
-    expect(user.role === "user" && JSON.parse(user.text).message).toBe(injection);
+    expect(JSON.parse(injected.user).message).toBe(injection);
     // A model that obeys it still files nothing.
     expect(await readChat(provider({ kind: "command", player: "p2", room: "", ask: "" }), injection, TABLE)).toBeNull();
   });
