@@ -11,8 +11,7 @@
     "start": "tsx src/main.ts",
     "build": "node build.mjs",
     "start:prod": "node dist/main.js",
-    "llm:costs": "tsx src/llm-costs.ts",
-    "llm:trial": "tsx src/llm-trial.ts"
+    "llm:costs": "tsx src/llm-costs.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.14",

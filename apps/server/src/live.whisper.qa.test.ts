@@ -1,8 +1,8 @@
-// QA for bot-to-bot whispers in a live game (Talking bots 8/10, #352; design
-// §15.2, §19.3): a stand-in (a person's seat) never whispers or is whispered
-// to, a lone bot has nobody to whisper to, a person's DM is never a whisper
-// (chat.post refuses it to a bot that doesn't read DMs, and stores no
-// structure), and what a bot heard comes back oldest first.
+// QA for bot-to-bot whispers in a live game (design §15.2, §19.3): a stand-in
+// (a person's seat) never whispers or is whispered to, a lone bot has nobody
+// to whisper to, a person's DM is never a whisper (chat.post refuses a DM to a
+// bot), what a bot heard comes back oldest first, and a stored whisper of the
+// removed "room" kind is ignored.
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./auth";
@@ -34,10 +34,10 @@ const call = async (url: string, who: string | null, payload: Record<string, unk
   return { status: res.statusCode, body: res.json() as LobbyView, session: res.cookies.find((c) => c.name === SESSION_COOKIE)?.value ?? null };
 };
 
-/** A started game, Talking bots on: the host (p1), `people` - 1 invited people, then `bots` bots. */
+/** A started game: the host (p1), `people` - 1 invited people, then `bots` bots. */
 async function startGame(bots: number, people = 1) {
   const host = (await call("/auth/guest", null, { nickname: "Host" })).session!;
-  const game = (await call("/games", host, { settings: { talkingBots: true } })).body;
+  const game = (await call("/games", host)).body;
   for (let i = 1; i < people; i++) await call(`/invites/${game.inviteCode}/join`, null, { nickname: `Guest${i}` });
   for (let i = 0; i < bots; i++) await call(`/games/${game.id}/bots`, host, {});
   const started = (await call(`/games/${game.id}/start`, host)).body;
@@ -72,13 +72,12 @@ describe("bot-to-bot whispers: QA edges (design §15.2, §19.3)", () => {
     expect((await call(`/games/${id}/seats/${guest.seat}/stand-in`, host)).status).toBe(200);
     await app.live.settle(id);
     await app.live.botsIdle();
-    await toRound(id, 4);
+    await toRound(id, 6);
     const all = await whispers(id);
     for (const r of all) {
       expect(bots).toContain(r.from_player);
       expect(bots).toContain(r.to_player);
     }
-    expect(all.filter((r) => r.round === 3 || r.round === 4).map((r) => r.from_player).sort()).toEqual([...bots, ...bots].sort());
 
     // Two people, one bot, a stand-in: the stand-in doesn't count as a second bot.
     const lone = await startGame(1, 3);
@@ -87,28 +86,33 @@ describe("bot-to-bot whispers: QA edges (design §15.2, §19.3)", () => {
     expect((await call(`/games/${lone.id}/seats/${other.seat}/stand-in`, lone.host)).status).toBe(200);
     await app.live.settle(lone.id);
     await app.live.botsIdle();
-    await toRound(lone.id, 4);
+    await toRound(lone.id, 6);
     expect(await whispers(lone.id)).toEqual([]);
   });
 
-  it("with bots not reading DMs a person can't DM a bot; what a bot heard comes back oldest first, every bot whispering each round", async () => {
+  it("a person can't DM a bot; what a bot heard comes back oldest first, each bot whispering at most once a round; an old room whisper is ignored", async () => {
     const { id, bots } = await startGame(3);
     const chat = createChat(db, clock);
     const state = (await store.load(id))!;
-    const posted = await chat.post(id, state, "p1", { to: bots[0]!, text: "Don't trust p3." }, false);
-    expect(posted).toEqual({ ok: false, reason: "bots don't read messages" });
-    await toRound(id, 3);
+    const posted = await chat.post(id, state, "p1", { to: bots[0]!, text: "Don't trust p3." });
+    expect(posted).toEqual({ ok: false, reason: "DMs are not for bots" });
+    // A whisper stored before the "room" kind was removed.
+    await db.query("insert into chat_messages (game_id, from_player, to_player, sent_at, text, whisper) values ($1, $2, $3, now(), 'Try the Vault this round.', $4)", [id, bots[1], bots[0], JSON.stringify({ kind: "room", round: 1, room: "vault" })]);
+    await toRound(id, 6);
     const heard = await chat.heard(id, bots[0]!);
+    expect(heard.every((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust")).toBe(true);
     expect(heard.map((h) => h.whisper.round)).toEqual([...heard.map((h) => h.whisper.round)].sort((a, b) => a - b));
     const rows = await db.query<{ from_player: string }>(
-      "select from_player from chat_messages where game_id = $1 and to_player = $2 and whisper is not null order by n",
+      "select from_player from chat_messages where game_id = $1 and to_player = $2 and whisper is not null and whisper->>'kind' <> 'room' order by n",
       [id, bots[0]!],
     );
     expect(heard.map((h) => h.from)).toEqual(rows.map((r) => r.from_player));
-    const perRound = await db.query<{ round: number; n: number }>(
-      "select (whisper->>'round')::int as round, count(*)::int as n from chat_messages where game_id = $1 and whisper is not null group by 1 order by 1",
+    const perRound = await db.query<{ n: number }>(
+      "select count(*)::int as n from chat_messages where game_id = $1 and whisper is not null and whisper->>'kind' <> 'room' group by (whisper->>'round')::int, from_player",
       [id],
     );
-    expect(perRound).toEqual([1, 2, 3].map((round) => ({ round, n: bots.length })));
+    expect(perRound.every((r) => r.n === 1)).toBe(true);
+    // The game played on with the old whisper stored: no bot command was refused over it.
+    expect(app.live.botRefusals.filter((r) => r.gameId === id)).toEqual([]);
   });
 });

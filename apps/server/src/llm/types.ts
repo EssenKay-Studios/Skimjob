@@ -1,4 +1,4 @@
-// The LLM layer's plain data types (talking bots, #340; design §19.4). Bot code
+// The LLM layer's plain data types (design §19.4). The server's reader
 // sees only LlmProvider; the adapters (anthropic.ts, openai.ts, gemini.ts)
 // turn these into each provider's HTTP API.
 
@@ -70,13 +70,12 @@ export interface LlmReply {
   readonly usage: LlmUsage;
 }
 
-/** Never thrown: a failure is a value the caller falls back on (today's bot). */
+/** Never thrown: a failure is a value (the message just isn't read). */
 export type LlmResult = { readonly ok: true; readonly reply: LlmReply } | { readonly ok: false; readonly error: string };
 
-/** What bot code talks to: one game, one role (decision or talk). Never throws. */
+/** What the server's reader talks to, for one game. Never throws. */
 export interface LlmProvider {
-  /** An aborted `signal` stops the provider call (no retry) and gives an error result. */
-  send(request: LlmRequest, signal?: AbortSignal): Promise<LlmResult>;
+  send(request: LlmRequest): Promise<LlmResult>;
 }
 
 /** One provider's HTTP API. Throws LlmHttpError (or a network/abort error) on failure. */

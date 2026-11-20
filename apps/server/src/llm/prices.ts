@@ -1,5 +1,5 @@
 // Dollars per million tokens, per model, for the per-game cost estimate
-// (#345). A model must be listed here before LLM_MODEL / LLM_TALK_MODEL can
+// (#345). A model must be listed here before LLM_MODEL can
 // name it (config.ts refuses to start otherwise). List prices, standard tier,
 // short prompts; check them against the provider's page before a trial.
 // Anthropic's prompt cache (#385): reads and 5-minute writes have their own prices

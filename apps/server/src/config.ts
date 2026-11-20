@@ -36,14 +36,14 @@ export interface ServerConfig {
    * docs/deploy.md "Google sign-in".
    */
   readonly google: { readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string } | null;
-  /** Talking bots' LLM layer (#345, docs/deploy.md "Talking bots"). */
+  /** The LLM layer that reads crew chat for the bots (docs/deploy.md "The LLM reader"). */
   readonly llm: LlmConfig;
 }
 
 const LLM_PROVIDERS = ["anthropic", "openai", "gemini", "deepseek"] as const;
 type LlmProviderName = (typeof LLM_PROVIDERS)[number];
 
-/** One role's model. The key never leaves the server and is never logged. */
+/** The model. The key never leaves the server and is never logged. */
 export interface LlmModelConfig {
   readonly provider: LlmProviderName;
   readonly model: string;
@@ -53,10 +53,8 @@ export interface LlmModelConfig {
 export interface LlmConfig {
   /** LLM_OFF=1: the kill switch, no LLM call at all, server-wide. */
   readonly off: boolean;
-  /** LLM_PROVIDER + LLM_MODEL: bot decisions. Null: none (the bots play as today). */
-  readonly decision: LlmModelConfig | null;
-  /** LLM_TALK_PROVIDER + LLM_TALK_MODEL: bot chat. Null: none. */
-  readonly talk: LlmModelConfig | null;
+  /** LLM_PROVIDER + LLM_MODEL: reads what people type in crew chat. Null: none (bots don't read chat). */
+  readonly model: LlmModelConfig | null;
 }
 
 const LLM_KEYS: Readonly<Record<LlmProviderName, string>> = {
@@ -107,7 +105,7 @@ export function loadConfig(env: Env = process.env): ServerConfig {
     webDir: env.WEB_DIR?.trim() || null,
     timeScale,
     google: googleConfig(env, publicOrigin ?? (production ? null : DEV_ORIGINS[0]!)),
-    llm: { off: env.LLM_OFF === "1", decision: llmModel(env, "LLM_PROVIDER", "LLM_MODEL"), talk: llmModel(env, "LLM_TALK_PROVIDER", "LLM_TALK_MODEL") },
+    llm: { off: env.LLM_OFF === "1", model: llmModel(env) },
   };
 }
 
@@ -131,17 +129,17 @@ function googleConfig(env: Env, origin: string | null): ServerConfig["google"] {
   return { clientId, clientSecret, redirectUri: url.href };
 }
 
-/** One role's provider and model, both or neither; the provider's key must be set and the model priced. */
-function llmModel(env: Env, providerVar: string, modelVar: string): LlmModelConfig | null {
-  const provider = env[providerVar]?.trim() ?? "";
-  const model = env[modelVar]?.trim() ?? "";
+/** The provider and model, both or neither; the provider's key must be set and the model priced. */
+function llmModel(env: Env): LlmModelConfig | null {
+  const provider = env.LLM_PROVIDER?.trim() ?? "";
+  const model = env.LLM_MODEL?.trim() ?? "";
   if (!provider && !model) return null;
-  if (!provider || !model) throw new StartupError(`${providerVar} and ${modelVar} go together (set both or neither)`);
-  if (!(LLM_PROVIDERS as readonly string[]).includes(provider)) throw new StartupError(`${providerVar} must be one of ${LLM_PROVIDERS.join(", ")}, got ${JSON.stringify(provider)}`);
+  if (!provider || !model) throw new StartupError("LLM_PROVIDER and LLM_MODEL go together (set both or neither)");
+  if (!(LLM_PROVIDERS as readonly string[]).includes(provider)) throw new StartupError(`LLM_PROVIDER must be one of ${LLM_PROVIDERS.join(", ")}, got ${JSON.stringify(provider)}`);
   const name = provider as LlmProviderName;
-  if (!PRICES[model]) throw new StartupError(`${modelVar}=${model} has no price in apps/server/src/llm/prices.ts; add it there first`);
+  if (!PRICES[model]) throw new StartupError(`LLM_MODEL=${model} has no price in apps/server/src/llm/prices.ts; add it there first`);
   const apiKey = env[LLM_KEYS[name]]?.trim() ?? "";
-  if (!apiKey) throw new StartupError(`${providerVar}=${name} needs ${LLM_KEYS[name]}`);
+  if (!apiKey) throw new StartupError(`LLM_PROVIDER=${name} needs ${LLM_KEYS[name]}`);
   return { provider: name, model, apiKey };
 }
 

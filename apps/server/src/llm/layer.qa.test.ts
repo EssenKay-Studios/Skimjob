@@ -28,11 +28,7 @@ const MODELS: Record<string, LlmModelConfig> = {
   deepseek: { provider: "deepseek", model: "deepseek-chat", apiKey: KEY },
   gemini: { provider: "gemini", model: "gemini-2.5-flash", apiKey: KEY },
 };
-const configFor = (m: LlmModelConfig): LlmConfig => ({
-  off: false,
-  decision: m,
-  talk: m,
-});
+const configFor = (m: LlmModelConfig): LlmConfig => ({ off: false, model: m });
 
 let db: Db;
 let host: string;
@@ -83,7 +79,7 @@ describe("cost total under concurrent calls", () => {
     const gameId = await newGame();
     const results = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
-        llm(gameId, i % 2 ? "talk" : "decision").send(ASK),
+        llm(gameId).send(ASK),
       ),
     );
     expect(results.every((r) => r.ok)).toBe(true);
@@ -101,7 +97,7 @@ describe("cost total under concurrent calls", () => {
         fakeAdapter(() => fakeReply("ok", { inputTokens: 0, outputTokens: 0 })),
     });
     const gameId = await newGame();
-    await llm(gameId, "decision").send(ASK);
+    await llm(gameId).send(ASK);
     expect(await costs(gameId)).toEqual([
       { tokens_in: 0, tokens_out: 0, dollars: 0 },
     ]);
@@ -127,7 +123,7 @@ describe.each(Object.keys(MODELS))(
           retryDelayMs: 0,
         });
         const gameId = await newGame();
-        const result = await llm(gameId, "decision").send(ASK);
+        const result = await llm(gameId).send(ASK);
         expect(result.ok).toBe(false);
         expect(calls.n).toBe(2);
         expect(await costs(gameId)).toEqual([]);
@@ -141,10 +137,10 @@ describe.each(Object.keys(MODELS))(
         fetch: fixedFetch(401, JSON.stringify({ error: `bad key ${KEY}` })),
         retryDelayMs: 0,
       });
-      const result = await llm(await newGame(), "decision").send(ASK);
+      const result = await llm(await newGame()).send(ASK);
       expect(result).toEqual({
         ok: false,
-        error: `decision: ${name}: HTTP 401`,
+        error: `${name}: HTTP 401`,
       });
     });
 
@@ -166,9 +162,9 @@ describe.each(Object.keys(MODELS))(
         timeoutMs: 20,
         retryDelayMs: 0,
       });
-      expect(await llm(await newGame(), "talk").send(ASK)).toEqual({
+      expect(await llm(await newGame()).send(ASK)).toEqual({
         ok: false,
-        error: "talk: timed out",
+        error: "timed out",
       });
       expect(calls).toBe(2);
     });
@@ -201,7 +197,7 @@ describe("no choice / no candidate (a safety block): a clean error, retried", ()
       fetch: fixedFetch(200, JSON.stringify(body), calls),
       retryDelayMs: 0,
     });
-    const result = await llm(await newGame(), "decision").send(ASK);
+    const result = await llm(await newGame()).send(ASK);
     expect(result.ok).toBe(false);
     expect(calls.n).toBe(2);
   });
@@ -218,7 +214,7 @@ describe("no choice / no candidate (a safety block): a clean error, retried", ()
       fetch: fixedFetch(200, JSON.stringify(body)),
     });
     const gameId = await newGame();
-    const result = await llm(gameId, "decision").send(ASK);
+    const result = await llm(gameId).send(ASK);
     expect(result.ok && result.reply.message).toMatchObject({
       text: "",
       toolCalls: [],
@@ -240,9 +236,9 @@ describe("retry edges", () => {
       adapterFor: () => fake,
       retryDelayMs: 0,
     });
-    expect(await llm(await newGame(), "decision").send(ASK)).toEqual({
+    expect(await llm(await newGame()).send(ASK)).toEqual({
       ok: false,
-      error: "decision: anthropic: HTTP 400",
+      error: "anthropic: HTTP 400",
     });
     expect(fake.calls).toHaveLength(2);
   });
@@ -257,9 +253,9 @@ describe("retry edges", () => {
       adapterFor: () => fake,
       retryDelayMs: 0,
     });
-    expect(await llm(await newGame(), "decision").send(ASK)).toEqual({
+    expect(await llm(await newGame()).send(ASK)).toEqual({
       ok: false,
-      error: "decision: boom",
+      error: "boom",
     });
   });
 
@@ -273,7 +269,7 @@ describe("retry edges", () => {
       db,
       adapterFor: () => fakeAdapter(() => fakeReply("ok")),
     });
-    const result = await llm("not-a-uuid", "decision").send(ASK);
+    const result = await llm("not-a-uuid").send(ASK);
     expect(result.ok).toBe(true);
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain("not-a-uuid");
@@ -302,7 +298,7 @@ describe("kill switch boundaries (env)", () => {
       db,
       fetch: fixedFetch(200, "{}", calls),
     });
-    expect(await llm(await newGame(), "decision").send(ASK)).toEqual({
+    expect(await llm(await newGame()).send(ASK)).toEqual({
       ok: false,
       error: "LLM off",
     });
@@ -312,10 +308,10 @@ describe("kill switch boundaries (env)", () => {
   it("provider and model are trimmed; the key is trimmed too", () => {
     expect(
       loadConfig({
-        LLM_TALK_PROVIDER: " gemini ",
-        LLM_TALK_MODEL: " gemini-2.5-flash ",
+        LLM_PROVIDER: " gemini ",
+        LLM_MODEL: " gemini-2.5-flash ",
         GEMINI_API_KEY: ` ${KEY}\n`,
-      }).llm.talk,
+      }).llm.model,
     ).toEqual(MODELS.gemini);
   });
 });

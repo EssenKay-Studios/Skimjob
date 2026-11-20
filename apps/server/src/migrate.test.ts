@@ -23,7 +23,7 @@ const tables = async (db: Db) =>
   (await db.query<{ t: string }>("select table_name as t from information_schema.tables where table_schema = current_schema() order by 1")).map((r) => r.t);
 const versions = async (db: Db) => (await db.query<{ version: string }>("select version from schema_migrations order by 1")).map((r) => r.version);
 
-const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql"];
+const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql"];
 let real: Db;
 let scratch: Db;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("migrate (renumbered migrations)", () => {
         "004_bot_seen.sql": await sql("005_bot_seen.sql"),
       });
       await migrate(old, before);
-      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql"]);
+      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql"]);
       expect(await versions(old)).toEqual(ALL);
     } finally {
       await old.close();
@@ -101,7 +101,7 @@ describe("017_deadline_length (#361)", () => {
       const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE17') returning id", [host]);
       const id = game!.id;
       await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', now() + interval '1 hour', '{}'), ($1, 'round:2', now() - interval '1 hour', '{}')", [id]);
-      expect(await migrate(db)).toEqual(["017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql"]);
+      expect(await migrate(db)).toEqual(["017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql"]);
       const [soon, late] = await db.query<{ ms: string }>("select length_ms as ms from deadlines where game_id = $1 order by key", [id]);
       expect(Number(soon!.ms)).toBeGreaterThan(3_590_000);
       expect(Number(soon!.ms)).toBeLessThanOrEqual(3_600_000);

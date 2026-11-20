@@ -89,25 +89,10 @@ afterAll(() => db.close());
 describe.each(Object.keys(RECORDED))("%s adapter", (provider) => {
   const rec = RECORDED[provider]!;
 
-  it("passes the abort signal to fetch; an abort is an error result, not retried (design §19.4)", async () => {
-    const config = loadConfig({ LLM_PROVIDER: provider, LLM_MODEL: rec.model, [rec.keyVar]: KEY }).llm;
-    let calls = 0;
-    const hang: typeof fetch = (_url, init) =>
-      new Promise((_, reject) => {
-        calls++;
-        init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error));
-      });
-    const stop = new AbortController();
-    const pending = llmLayer({ config, db, fetch: hang, retryDelayMs: 0 })(gameId, "decision").send({ messages: [{ role: "user", text: "Hi" }], maxTokens: 50 }, stop.signal);
-    stop.abort();
-    expect((await pending).ok).toBe(false);
-    expect(calls).toBe(1);
-  });
-
   it("is chosen by LLM_PROVIDER alone, and does a tool call round trip and structured output", async () => {
     const config = loadConfig({ LLM_PROVIDER: provider, LLM_MODEL: rec.model, [rec.keyVar]: KEY }).llm;
     const sent: Sent[] = [];
-    const llm = llmLayer({ config, db, fetch: recordedFetch([rec.toolCall, rec.structured], sent) })(gameId, "decision");
+    const llm = llmLayer({ config, db, fetch: recordedFetch([rec.toolCall, rec.structured], sent) })(gameId);
 
     const ask: LlmRequest = { system: "You are a bot.", messages: [{ role: "user", text: "Pick a room." }], tools: TOOLS, maxTokens: 500 };
     const first = await llm.send(ask);
@@ -138,7 +123,7 @@ describe("request shapes", () => {
     const rec = RECORDED[provider]!;
     const config = loadConfig({ LLM_PROVIDER: provider, LLM_MODEL: rec.model, [rec.keyVar]: KEY }).llm;
     const sent: Sent[] = [];
-    const llm = llmLayer({ config, db, fetch: recordedFetch([rec.toolCall, rec.structured], sent) })(gameId, "decision");
+    const llm = llmLayer({ config, db, fetch: recordedFetch([rec.toolCall, rec.structured], sent) })(gameId);
     const ask: LlmRequest = { system: "Sys", messages: [{ role: "user", text: "Go" }], tools: TOOLS, maxTokens: 500 };
     const first = await llm.send(ask);
     if (!first.ok) throw new Error(first.error);
@@ -170,7 +155,7 @@ describe("request shapes", () => {
     const sent: Sent[] = [];
     const reply = { content: [{ type: "text", text: '{"room":"vault"}' }], usage: { input_tokens: 300, output_tokens: 10, cache_read_input_tokens: 2_000, cache_creation_input_tokens: 1_000 } };
     const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) select host_user_id, 'LLMCACHE' from games where id = $1 returning id", [gameId]);
-    const llm = llmLayer({ config, db, fetch: recordedFetch([reply, reply], sent) })(game!.id, "decision");
+    const llm = llmLayer({ config, db, fetch: recordedFetch([reply, reply], sent) })(game!.id);
     const res = await llm.send({ system: "Sys", messages: [{ role: "user", text: "Go" }], tools: TOOLS, schema: SCHEMA, maxTokens: 500, cachePrefix: true });
     expect(res.ok && res.reply.usage).toEqual({ inputTokens: 300, outputTokens: 10, cacheReadTokens: 2_000, cacheWriteTokens: 1_000 });
     // Tools render before the system text, so the one breakpoint caches both; the per-call user message comes after it.
@@ -189,7 +174,7 @@ describe("request shapes", () => {
     const sent: Sent[] = [];
     for (const model of ["claude-haiku-5-5", "claude-sonnet-5-5"]) {
       const config = loadConfig({ LLM_PROVIDER: "anthropic", LLM_MODEL: model, ANTHROPIC_API_KEY: KEY }).llm;
-      const llm = llmLayer({ config, db, fetch: recordedFetch([RECORDED.anthropic!.structured], sent) })(gameId, "decision");
+      const llm = llmLayer({ config, db, fetch: recordedFetch([RECORDED.anthropic!.structured], sent) })(gameId);
       await llm.send({ messages: [{ role: "user", text: "Go" }], maxTokens: 50 });
     }
     expect(sent[0]!.body.thinking).toEqual({ type: "disabled" });
@@ -236,7 +221,7 @@ describe("request shapes", () => {
   it("an assistant message from another provider is rebuilt from its text and tool calls", async () => {
     const config = loadConfig({ LLM_PROVIDER: "gemini", LLM_MODEL: "gemini-2.5-flash", GEMINI_API_KEY: KEY }).llm;
     const sent: Sent[] = [];
-    const llm = llmLayer({ config, db, fetch: recordedFetch([RECORDED.gemini!.structured], sent) })(gameId, "decision");
+    const llm = llmLayer({ config, db, fetch: recordedFetch([RECORDED.gemini!.structured], sent) })(gameId);
     const foreign: LlmMessage = { role: "assistant", text: "Hm.", toolCalls: [{ id: "toolu_1", name: "rule", input: { topic: "x" } }], raw: { provider: "anthropic", content: [] } };
     await llm.send({ messages: [{ role: "user", text: "Go" }, foreign], maxTokens: 50 });
     expect((sent[0]!.body.contents as unknown[])[1]).toEqual({ role: "model", parts: [{ text: "Hm." }, { functionCall: { name: "rule", args: { topic: "x" } } }] });
@@ -247,7 +232,7 @@ describe("bad replies", () => {
   it("structured output that isn't JSON is a clean error, not a throw", async () => {
     const config = loadConfig({ LLM_PROVIDER: "openai", LLM_MODEL: "gpt-5-mini", OPENAI_API_KEY: KEY }).llm;
     const notJson = { choices: [{ message: { content: "the vault" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
-    const llm = llmLayer({ config, db, fetch: recordedFetch([notJson, notJson], []), retryDelayMs: 0 })(gameId, "decision");
-    expect(await llm.send({ messages: [{ role: "user", text: "Go" }], schema: SCHEMA, maxTokens: 50 })).toEqual({ ok: false, error: "decision: openai: reply is not valid JSON" });
+    const llm = llmLayer({ config, db, fetch: recordedFetch([notJson, notJson], []), retryDelayMs: 0 })(gameId);
+    expect(await llm.send({ messages: [{ role: "user", text: "Go" }], schema: SCHEMA, maxTokens: 50 })).toEqual({ ok: false, error: "openai: reply is not valid JSON" });
   });
 });

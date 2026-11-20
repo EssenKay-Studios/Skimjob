@@ -224,8 +224,6 @@ export function createScheduler(deps: {
   readonly system: (gameId: string, command: SystemCommand, key: string) => Promise<unknown>;
   /** Re-runs the game's after-change step (`live.settle`), so `reconcile` re-plans its deadlines. */
   readonly resync: (gameId: string) => Promise<unknown>;
-  /** Runs first on every tick (`live.lastCalls`): bots holding off a move get their last call before its deadline. */
-  readonly lastCalls?: () => Promise<void>;
   /** TIME_SCALE (config.ts): multiplies every preset's wall times. Default 1. */
   readonly timeScale?: number;
 }): Scheduler {
@@ -353,7 +351,6 @@ export function createScheduler(deps: {
     },
 
     async tick() {
-      await deps.lastCalls?.().catch((err: unknown) => log.error({ err }, "bots' last calls failed"));
       let games: string[];
       try {
         const due = await db.query<{ game_id: string }>(
