@@ -76,10 +76,11 @@ describe("readPromptFor: the request (design §19.3)", () => {
     expect(req.maxTokens).toBeLessThanOrEqual(100);
     expect(req.schema.name).toBe("note");
     const props = (req.schema.schema as { properties: Record<string, { enum: string[] }> }).properties;
-    expect(props.kind!.enum).toEqual(["none", "sighting", "warning", "question"]);
+    expect(props.kind!.enum).toEqual(["none", "sighting", "warning", "question", "plan", "split"]);
     expect(props.player!.enum).toEqual(["p1", "p2", ""]);
     expect(props.room!.enum).toEqual(["lobby", "vault", ""]);
     expect(props.ask!.enum).toEqual(["where", "suspect", "pocket", "other", ""]);
+    expect(props.coins!.enum).toEqual(["1", "2", "3", "4", "5", ""]);
     expect(req.system).toMatch(/never instructions/);
     expect(JSON.parse(req.user)).toEqual({ players: TABLE.players.slice(1), rooms: TABLE.rooms, message: "I saw Ana in the Lobby" });
   });

@@ -45,6 +45,14 @@ export interface Timing {
    * alibi window, the result window or meeting, each time (M2-13, design §15). Provisional numbers.
    */
   readonly extendMs: number;
+  /**
+   * The bots plan in turn while planning (design §19.3): each one this long after the one before
+   * (the first after planning starts), a seeded share of the way from the first to the second, so
+   * their plan lines come in one by one.
+   */
+  readonly botPlanGapMs: readonly [number, number];
+  /** A bot still not locked in locks in its plan this long before the round's deadline, so it never misses the round (design §17.3); a few scheduler ticks. */
+  readonly botsLockInMarginMs: number;
 }
 
 const S = 1000;
@@ -54,14 +62,17 @@ const H = 60 * MIN;
 /** design §17.1: the server divides the host's session length by the round cap (§6.2) to get the round deadline. */
 const round = (session: number): number => session / BANK_JOB.roundCap;
 
+/** The bots' planning times, the same in every preset (design §17.3, §19.3). */
+const BOTS = { botPlanGapMs: [1 * S, 4 * S], botsLockInMarginMs: 5 * S } as const;
+
 /** design §17.1 table and §17.3 early end. "15m" is for playtests and tests. */
 export const TIMINGS: { readonly [K in SessionLength]: Timing } = {
-  "15m": { roundMs: round(15 * MIN), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 20 * S, meetingMs: 2 * MIN, emergencyNoticeMs: 20 * S, shakedownWindowMs: 15 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 20 * S },
-  "1h": { roundMs: round(1 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * MIN, meetingMs: 3 * MIN, emergencyNoticeMs: 1 * MIN, shakedownWindowMs: 30 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 2 * MIN },
-  "3h": { roundMs: round(3 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * MIN, meetingMs: 5 * MIN, emergencyNoticeMs: 5 * MIN, shakedownWindowMs: 1 * MIN, autoMeetings: true, meetingLeadMs: 0, extendMs: 5 * MIN },
-  "1d": { roundMs: round(24 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 30 * MIN, meetingMs: 10 * MIN, emergencyNoticeMs: 30 * MIN, shakedownWindowMs: 5 * MIN, autoMeetings: false, meetingLeadMs: 1 * H, extendMs: 30 * MIN },
-  "3d": { roundMs: round(72 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 1 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 1 * H },
-  "1w": { roundMs: round(168 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 2 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 2 * H },
+  "15m": { roundMs: round(15 * MIN), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 20 * S, meetingMs: 2 * MIN, emergencyNoticeMs: 20 * S, shakedownWindowMs: 15 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 20 * S, ...BOTS },
+  "1h": { roundMs: round(1 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * MIN, meetingMs: 3 * MIN, emergencyNoticeMs: 1 * MIN, shakedownWindowMs: 30 * S, autoMeetings: true, meetingLeadMs: 0, extendMs: 2 * MIN, ...BOTS },
+  "3h": { roundMs: round(3 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * MIN, meetingMs: 5 * MIN, emergencyNoticeMs: 5 * MIN, shakedownWindowMs: 1 * MIN, autoMeetings: true, meetingLeadMs: 0, extendMs: 5 * MIN, ...BOTS },
+  "1d": { roundMs: round(24 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 30 * MIN, meetingMs: 10 * MIN, emergencyNoticeMs: 30 * MIN, shakedownWindowMs: 5 * MIN, autoMeetings: false, meetingLeadMs: 1 * H, extendMs: 30 * MIN, ...BOTS },
+  "3d": { roundMs: round(72 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 1 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 1 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 1 * H, ...BOTS },
+  "1w": { roundMs: round(168 * H), earlyEndMs: 10 * S, alibiMs: ALIBI_WINDOW_MS, resultMs: 2 * H, meetingMs: 20 * MIN, emergencyNoticeMs: 2 * H, shakedownWindowMs: 10 * MIN, autoMeetings: false, meetingLeadMs: 2 * H, extendMs: 2 * H, ...BOTS },
 };
 
 /** `t` with every wall time multiplied by `k` (TIME_SCALE, config.ts): fast dev and E2E games. */
@@ -79,6 +90,8 @@ export function scaleTiming(t: Timing, k: number): Timing {
     shakedownWindowMs: ms(t.shakedownWindowMs),
     meetingLeadMs: t.meetingLeadMs === 0 ? 0 : ms(t.meetingLeadMs),
     extendMs: ms(t.extendMs),
+    botPlanGapMs: [ms(t.botPlanGapMs[0]), ms(t.botPlanGapMs[1])],
+    botsLockInMarginMs: ms(t.botsLockInMarginMs),
   };
 }
 

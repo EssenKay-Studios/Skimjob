@@ -7,11 +7,16 @@ import type { RoomId } from "@skimjob/content";
 import type { PlayerId } from "@skimjob/engine";
 import type { LlmProvider, LlmRequest } from "./types";
 
-/** What a crew message tells the bots. `to` null: the question is for everyone. */
+/**
+ * What a crew message tells the bots. `to` null: the question is for everyone. A plan is the
+ * writer's own for this round (`coins` null: no number); a split offer is `coins` each in `room`.
+ */
 export type ChatNote =
   | { readonly kind: "sighting"; readonly player: PlayerId; readonly room: RoomId }
   | { readonly kind: "warning"; readonly player: PlayerId }
-  | { readonly kind: "question"; readonly ask: Ask; readonly to: PlayerId | null };
+  | { readonly kind: "question"; readonly ask: Ask; readonly to: PlayerId | null }
+  | { readonly kind: "plan"; readonly room: RoomId; readonly coins: number | null }
+  | { readonly kind: "split"; readonly room: RoomId; readonly coins: number };
 
 /** The public table a message is read against: who wrote it, the players and this game's rooms, each by id and name. */
 export interface ReadTable {
@@ -21,6 +26,8 @@ export interface ReadTable {
 }
 
 const ASKS: readonly Ask[] = ["where", "suspect", "pocket", "other"];
+/** The coin counts a plan or an offer may name: 1 up to the most any room offers a visitor (design §3.1, with an event's surge). */
+const COINS = ["1", "2", "3", "4", "5"] as const;
 const MAX_TOKENS = 80;
 
 const SYSTEM = [
@@ -29,6 +36,8 @@ const SYSTEM = [
   '- "sighting": the writer says they saw another player in a room ("I saw Ana in the Lobby"). Set player and room.',
   '- "warning": the writer tells the crew not to trust another player, or calls them a liar or a thief ("don\'t trust Ben"). Set player.',
   '- "question": the writer asks one player, or everyone, a question. Set ask: "where" (where are you going, where were you), "suspect" (who do you suspect), "pocket" (did you pocket or keep any coins), "other" (any other question). Set player to the one player asked, or "" when it is for everyone or nobody in particular.',
+  '- "plan": the writer says which room they are going to this round, and maybe how many coins they will take ("I\'m hitting the Vault, taking 2"). Set room, and coins if they gave a number.',
+  '- "split": the writer offers that everyone in one room takes the same number of coins ("2 each in the Office?"). Set room and coins (the number each).',
   '- "none": anything else.',
   'Use only the ids listed. Leave every field the note does not use as "".',
 ].join("\n");
@@ -39,12 +48,13 @@ export function readPromptFor(text: string, table: ReadTable): LlmRequest {
   const schema = {
     type: "object",
     properties: {
-      kind: { type: "string", enum: ["none", "sighting", "warning", "question"] },
+      kind: { type: "string", enum: ["none", "sighting", "warning", "question", "plan", "split"] },
       player: { type: "string", enum: [...players.map((p) => p.id), ""] },
       room: { type: "string", enum: [...table.rooms.map((r) => r.id), ""] },
       ask: { type: "string", enum: [...ASKS, ""] },
+      coins: { type: "string", enum: [...COINS, ""] },
     },
-    required: ["kind", "player", "room", "ask"],
+    required: ["kind", "player", "room", "ask", "coins"],
   };
   return { system: SYSTEM, user: JSON.stringify({ players, rooms: table.rooms, message: text }), schema: { name: "note", schema }, maxTokens: MAX_TOKENS };
 }
@@ -62,6 +72,9 @@ export async function readChat(llm: LlmProvider, text: string, table: ReadTable)
   const room = table.rooms.find((r) => r.id === json.room)?.id;
   if (json.kind === "sighting") return player !== undefined && room !== undefined ? { kind: "sighting", player, room } : null;
   if (json.kind === "warning") return player !== undefined ? { kind: "warning", player } : null;
+  const coins = COINS.find((c) => c === json.coins);
+  if (json.kind === "plan") return room !== undefined && (coins !== undefined || json.coins === "") ? { kind: "plan", room, coins: coins === undefined ? null : Number(coins) } : null;
+  if (json.kind === "split") return room !== undefined && coins !== undefined ? { kind: "split", room, coins: Number(coins) } : null;
   if (json.kind !== "question") return null;
   const ask = ASKS.find((a) => a === json.ask);
   // A question naming someone who isn't at the table is for nobody.

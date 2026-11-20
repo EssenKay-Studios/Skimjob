@@ -294,12 +294,13 @@ describe("early round end once the whole crew has locked in (owner decision, 2 N
     const t = TIMINGS["15m"];
     let s = await load(id);
     const hostId = s.playerOrder[0]!;
-    // The bots locked in at the start; the host hasn't, so only the full-length round is planned.
-    expect(s.playerOrder.slice(1).every((p) => Object.hasOwn(s.moves, p))).toBe(true);
-    const [round1] = await deadlines(id);
-    expect((await deadlines(id)).map((d) => d.key)).toEqual(["round:1"]);
+    // design §17.3: the bots wait for the host, so only the full-length round is planned, with the bots' first turn and their hard stop.
+    expect(s.moves).toEqual({});
+    const round1 = (await deadlines(id)).find((d) => d.key === "round:1")!;
+    expect((await deadlines(id)).map((d) => d.key).sort()).toEqual(["botPlan:1:0", "botsLockIn:1", "round:1"]);
     clock.advance(10_000);
-    const room = viewFor(s, hostId).rooms.find((r) => r !== "security")!;
+    // The Rooftop: the host's silent move can't share a bell with the bots (they can't know it in round 1), so no raid's briefing follows.
+    const room = "rooftop";
     expect(await send(id, host, { type: "submitMove", move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0 } })).toMatchObject({ ok: true });
     const early = { key: "roundEarly:1", due: clock.now() + t.earlyEndMs, paused: false };
     expect(await byDue(id)).toEqual([early, round1]);

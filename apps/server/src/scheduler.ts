@@ -19,6 +19,11 @@
 // - The engine refuses a deadline that isn't pending (rounds are named), so
 //   even a stale row can't resolve anything twice. A refused row is dropped
 //   and the game re-planned; any other failure keeps the row for a retry.
+// - The bots' planning has rows of its own (design §17.3, §19.3), from what
+//   live.ts says they still need (`BotWaits`): the next bot's turn to plan
+//   (`botPlan:<round>:<turn>`) and the hard stop before the round's deadline
+//   (`botsLockIn:<round>`). They wake the bots, change no engine state and are
+//   left out of the clients' timers.
 import { alibisIn, isOver, lockedIn, rulesetOf, voted, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
 import type { FastifyBaseLogger } from "fastify";
 import type { Clock } from "./clock";
@@ -27,10 +32,25 @@ import { SystemRefused } from "./live";
 import type { SessionLength } from "./settings";
 import { scaleTiming, TIMINGS, type Timing } from "./timing";
 
+/** Wakes the bots (live.ts): to plan up to `turn` in the round's plan order, or with `turn` null to lock every bot in now (design §17.3, §19.3). */
+export interface BotsWake {
+  readonly type: "wakeBots";
+  readonly round: number;
+  readonly turn: number | null;
+}
+export type ScheduledCommand = SystemCommand | BotsWake;
+
+/** What the bots still need this round's planning (live.ts): the next turn to plan (null: all have), its seeded gap share in [0, 1), and whether a bot seat has yet to lock in. */
+export interface BotWaits {
+  readonly turn: number | null;
+  readonly gap: number;
+  readonly unlocked: boolean;
+}
+
 export interface PlannedDeadline {
   /** Unique per game and never reused once fired, e.g. `round:3`, `openMeeting:meeting-1`. */
   readonly key: string;
-  readonly command: SystemCommand;
+  readonly command: ScheduledCommand;
   /** When it falls due, if it is new now (an existing row keeps its own). */
   readonly dueAt: number;
 }
@@ -45,7 +65,7 @@ const advance = (deadline: Deadline): SystemCommand => ({ type: "advance", deadl
 export function extendKeys(s: GameState): readonly string[] {
   switch (s.phase.kind) {
     case "planning":
-      return [`round:${s.phase.round}`, `roundEarly:${s.phase.round}`];
+      return [`round:${s.phase.round}`, `roundEarly:${s.phase.round}`, `botsLockIn:${s.phase.round}`];
     case "alibi":
       return [`alibi:${s.phase.round}`, `alibiEarly:${s.phase.round}`];
     case "result":
@@ -158,9 +178,28 @@ export function planDeadlines(s: GameState, t: Timing, now: number): PlannedDead
   return Object.values(DEADLINE_RULES).flatMap((rule) => rule(s, t, now));
 }
 
+/**
+ * The bots' rows while planning (design §17.3, §19.3): the next bot's turn to plan, a gap of
+ * `botPlanGapMs` after it is planned (so after the turn before it, or after planning starts); and,
+ * while a bot seat has not locked in, the hard stop `botsLockInMarginMs` before the round's deadline,
+ * set with it (none in an untimed ruleset, whose round has no deadline: the bots wait for the person).
+ */
+export function botDeadlines(s: GameState, t: Timing, now: number, w: BotWaits): PlannedDeadline[] {
+  if (s.phase.kind !== "planning") return [];
+  const { round } = s.phase;
+  const [min, max] = t.botPlanGapMs;
+  const out: PlannedDeadline[] = [];
+  if (w.turn !== null) out.push({ key: `botPlan:${round}:${w.turn}`, command: { type: "wakeBots", round, turn: w.turn }, dueAt: now + min + Math.floor(w.gap * (max - min)) });
+  if (w.unlocked && !untimed(s)) out.push({ key: `botsLockIn:${round}`, command: { type: "wakeBots", round, turn: null }, dueAt: now + Math.max(0, t.roundMs - t.botsLockInMarginMs) });
+  return out;
+}
+
+/** The bots' rows wake the bots only: no client counts down to them. */
+const forClients = (ts: readonly Timer[]): Timer[] => ts.filter((t) => !t.key.startsWith("bot"));
+
 export interface Scheduler {
-  /** Makes the game's `deadlines` rows match its state. Call inside the game's lock, after every change. */
-  reconcile(gameId: string, state: GameState): Promise<void>;
+  /** Makes the game's `deadlines` rows match its state and what its bots still need. Call inside the game's lock, after every change. */
+  reconcile(gameId: string, state: GameState, bots: BotWaits): Promise<void>;
   /** Sends every due deadline (oldest first). Returns how many were sent. */
   tick(): Promise<number>;
   /**
@@ -221,7 +260,7 @@ export function createScheduler(deps: {
    * game's lock that the row is still due and nothing is paused (else `DEADLINE_SKIPPED`);
    * throws `SystemRefused` when the engine refuses it.
    */
-  readonly system: (gameId: string, command: SystemCommand, key: string) => Promise<unknown>;
+  readonly system: (gameId: string, command: ScheduledCommand, key: string) => Promise<unknown>;
   /** Re-runs the game's after-change step (`live.settle`), so `reconcile` re-plans its deadlines. */
   readonly resync: (gameId: string) => Promise<unknown>;
   /** TIME_SCALE (config.ts): multiplies every preset's wall times. Default 1. */
@@ -254,7 +293,7 @@ export function createScheduler(deps: {
     try {
       for (let i = 0; i < MAX_PER_TICK; i++) {
         const now = clock.now();
-        const rows = await db.query<{ game_id: string; key: string; command: SystemCommand }>(
+        const rows = await db.query<{ game_id: string; key: string; command: ScheduledCommand }>(
           `select game_id, key, command from deadlines
            where game_id = $1 and paused_at is null and due_at <= to_timestamp($2::float8 / 1000)
            order by due_at, key limit $3`,
@@ -297,9 +336,10 @@ export function createScheduler(deps: {
   };
 
   const scheduler: Scheduler = {
-    async reconcile(gameId, state) {
+    async reconcile(gameId, state, bots) {
       const now = clock.now();
-      const planned = new Map(planDeadlines(state, await timingOf(gameId), now).map((d) => [d.key, d]));
+      const timing = await timingOf(gameId);
+      const planned = new Map([...planDeadlines(state, timing, now), ...botDeadlines(state, timing, now, bots)].map((d) => [d.key, d]));
       if (isOver(state.phase)) timings.delete(gameId);
       const timers = await db.transaction(async (tx) => {
         // The host's pause stops every row, whatever its kind. M2-13
@@ -347,7 +387,7 @@ export function createScheduler(deps: {
         return after;
       });
       if (isOver(state.phase)) known.delete(gameId);
-      else known.set(gameId, sortTimers(timers));
+      else known.set(gameId, sortTimers(forClients(timers)));
     },
 
     async tick() {
@@ -392,7 +432,7 @@ export function createScheduler(deps: {
          from deadlines where game_id = $1 order by due_at, key`,
         [gameId],
       );
-      return sortTimers(rows.map((r) => ({ key: r.key, dueAt: Math.round(Number(r.due)), lengthMs: Number(r.length_ms), pausedAt: r.paused === null ? null : Math.round(Number(r.paused)) })));
+      return sortTimers(forClients(rows.map((r) => ({ key: r.key, dueAt: Math.round(Number(r.due)), lengthMs: Number(r.length_ms), pausedAt: r.paused === null ? null : Math.round(Number(r.paused)) }))));
     },
 
     start(intervalMs) {

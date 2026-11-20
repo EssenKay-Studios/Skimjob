@@ -327,9 +327,13 @@ describe("QA: mixed games", () => {
     let botMoved = false; // rebuilt bots still move
     for (let s = await loadVia(id); s.phase.kind !== "ended"; s = await loadVia(id)) {
       expect(++steps).toBeLessThan(200);
-      await runDeadlines(id, s);
-      const now = await loadVia(id);
-      if (now.phase.kind === "planning") botMoved ||= now.playerOrder.some((p) => p !== humans[0]!.player && now.moves[p] !== undefined);
+      // design §17.3: the bots lock in once the person has.
+      if (s.phase.kind === "planning" && s.moves[humans[0]!.player] === undefined) {
+        await again.send({ type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } });
+        const now = await loadVia(id);
+        botMoved ||= now.playerOrder.some((p) => p !== humans[0]!.player && now.moves[p] !== undefined);
+      }
+      await runDeadlines(id, await loadVia(id));
     }
     expect(botMoved).toBe(true);
     expect(app.live.botRefusals.slice(refusals)).toEqual([]);

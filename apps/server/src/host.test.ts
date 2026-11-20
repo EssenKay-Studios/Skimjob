@@ -320,9 +320,13 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect((await req("POST", standIn, host.who)).status).toBe(409);
     await hc.barrier();
     expect(hc.control().standIns).toEqual([guest.player]);
+    // design §17.3: the stand-in locks in with the bots, after every person (the absent third seat never does, so at the bots' hard stop).
+    expect((await load(id)).moves[guest.player]).toBeUndefined();
+    while (!(await load(id)).moves[guest.player]) await step(id);
     // The bot has played the guest's move for this round (a public lock-in mark), so the guest is no longer idle.
     const s = await load(id);
-    expect(s.moves[guest.player]).toBeDefined();
+    expect(s.phase).toMatchObject({ kind: "planning", round: REPLACE_AFTER_MISSED_ROUNDS + 1 });
+    await hc.barrier();
     expect(hc.control().idle).toEqual([seats[2]!.player]);
     expect((await req("GET", `/games/${id}`, host.who)).body.seats.find((x) => x.seat === guest.seat)!.standIn).toBe(true);
     // The round it took over is kept, so its voice can be drawn again when it talks (#349, migration 019).

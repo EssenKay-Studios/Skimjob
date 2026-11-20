@@ -102,15 +102,16 @@ describe("bot-to-bot whispers: QA edges (design §15.2, §19.3)", () => {
     await db.query("insert into chat_messages (game_id, from_player, to_player, sent_at, text, whisper) values ($1, $2, $3, now(), 'Try the Vault this round.', $4)", [id, bots[1], bots[0], JSON.stringify({ kind: "room", round: 1, room: "vault" })]);
     await toRound(id, 6);
     const heard = await chat.heard(id, bots[0]!);
-    expect(heard.every((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust")).toBe(true);
+    expect(heard.every((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust" || h.whisper.kind === "plan")).toBe(true);
     expect(heard.map((h) => h.whisper.round)).toEqual([...heard.map((h) => h.whisper.round)].sort((a, b) => a - b));
     const rows = await db.query<{ from_player: string }>(
       "select from_player from chat_messages where game_id = $1 and to_player = $2 and whisper is not null and whisper->>'kind' <> 'room' order by n",
       [id, bots[0]!],
     );
     expect(heard.map((h) => h.from)).toEqual(rows.map((r) => r.from_player));
+    // A sighting or a warning at most once a round (a plan goes to every other bot, design §19.3).
     const perRound = await db.query<{ n: number }>(
-      "select count(*)::int as n from chat_messages where game_id = $1 and whisper is not null and whisper->>'kind' <> 'room' group by (whisper->>'round')::int, from_player",
+      "select count(*)::int as n from chat_messages where game_id = $1 and whisper->>'kind' in ('seen', 'distrust') group by (whisper->>'round')::int, from_player",
       [id],
     );
     expect(perRound.every((r) => r.n === 1)).toBe(true);

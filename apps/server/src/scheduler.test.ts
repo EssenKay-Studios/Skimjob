@@ -225,9 +225,9 @@ describe("failures (PR #22 review)", () => {
       db,
       clock,
       log: app.log,
-      system: async (gameId, command) => {
+      system: async (gameId, command, key) => {
         if (failures-- > 0) throw new Error("database went away");
-        return app.live.system(gameId, command);
+        return app.live.deadline(gameId, key, command);
       },
       resync: (gameId) => app.live.settle(gameId),
     });
@@ -369,7 +369,8 @@ describe("planDeadlines", () => {
 describe("extendKeys (M2-13, design §15, §17.3)", () => {
   it("the host's extend moves each window's early end with it", () => {
     const at = (phase: GameState["phase"]) => extendKeys({ phase } as GameState);
-    expect(at({ kind: "planning", round: 2 })).toEqual(["round:2", "roundEarly:2"]);
+    // design §17.3: the bots' hard stop moves with the round's deadline.
+    expect(at({ kind: "planning", round: 2 })).toEqual(["round:2", "roundEarly:2", "botsLockIn:2"]);
     expect(at({ kind: "alibi", round: 2 })).toEqual(["alibi:2", "alibiEarly:2"]);
     expect(at({ kind: "meeting", meetingId: "m1" })).toEqual(["closeMeeting:m1", "closeMeetingEarly:m1"]);
     expect(at({ kind: "result", round: 2 })).toEqual(["result:2"]);

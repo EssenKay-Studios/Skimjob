@@ -18,7 +18,8 @@
 //   text, never as HTML.
 // - A bot-to-bot whisper is a DM like any other: its two seats (both bots) get
 //   the text line, everyone else only the notice. Its structure (`whisper`
-//   column) is server-only, read by the receiving bot.
+//   column) is server-only, read by the receiving bot: a sighting, a warning,
+//   or a plan (design §19.3).
 // - DMs are not for bots (design §15.2): a person can't DM a bot seat and a bot
 //   never DMs a person. What a person types in crew chat may be read as a note
 //   for the bots (llm/read.ts), kept in the same server-only `whisper` column.
@@ -211,7 +212,7 @@ export function createChat(db: Db, clock: Clock): Chat {
       return rows
         .map((r) => ({ from: r.from_player, whisper: typeof r.whisper === "string" ? (JSON.parse(r.whisper) as Whisper) : r.whisper }))
         // A stored whisper of a kind bots no longer send (a room to try) is ignored.
-        .filter((h) => h.whisper.kind === "seen" || h.whisper.kind === "distrust");
+        .filter((h) => ["seen", "distrust", "plan", "split"].includes(h.whisper.kind));
     },
     async post(gameId, state, from, request) {
       if (request.to !== null) {
