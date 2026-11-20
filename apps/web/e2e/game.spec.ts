@@ -216,8 +216,8 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await idle.close();
 });
 
-test("the bank board: tap a room to pick it, see who you saw and the alibi claims; claim a role (M2-9, R4b) @board", async ({ page, browser }) => {
-  test.setTimeout(150_000);
+test("the bank board: tap a room to pick it, see who you saw and the alibi claims; claim a role (M2-9, R4b); the bells cool when the next round starts @board", async ({ page, browser }) => {
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   // The 1-hour preset: 30 s rounds and 6 s result windows at TIME_SCALE 0.1.
@@ -266,6 +266,22 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   await expect(board.getByText(/as you saw it/)).toBeVisible();
   await expect(board.locator(".bank-room.is-selected[data-room=office]")).toBeVisible();
   await expect(card.getByText("You claimed to be the Lookout. One claim between meetings")).toBeVisible();
+
+  // Between rounds the bells show the round's rings; they drop to the cooled bulbs when round 2's planning starts
+  // (design §5.6). Your 2 Office coins rang it twice, so it shows at least 2 lit unless it was raided.
+  const lit = async () =>
+    Object.fromEntries(
+      (await board.locator("[data-bell]").evaluateAll((els) => els.map((e) => [(e as HTMLElement).dataset.bell!, e.querySelector(".bell")?.getAttribute("aria-label") ?? ""])))
+        .flatMap(([room, label]) => (/^Bell: (\d+) of/.test(label!) ? [[room!, Number(/^Bell: (\d+)/.exec(label!)![1])]] : [])),
+    ) as Record<string, number>;
+  const rung = await lit();
+  if (rung.office !== undefined) expect(rung.office).toBeGreaterThanOrEqual(2);
+  await expect(board.getByText("Round 2: tap a room to pick it.")).toBeVisible({ timeout: 90_000 });
+  const cooled = await lit();
+  const both = Object.keys(rung).filter((room) => room in cooled);
+  expect(both.length).toBeGreaterThan(0);
+  // Every room turns off a bulb (the Rooftop cools one more), so no bell is above its rung count less one.
+  for (const room of both) expect(cooled[room], room).toBeLessThanOrEqual(Math.max(0, rung[room]! - 1));
   expect(errors).toEqual([]);
   await idle.close();
 });

@@ -215,6 +215,164 @@ describe("board scene (M2-9 wiring)", () => {
     });
   });
 
+  describe("the bells between rounds: the cooling shows when the next planning starts (design §4.1, §4.2 step 6, §5.6)", () => {
+    type Cmd = PlayerCommand | SystemCommand;
+    const grab = (player: string, room: string, ability?: object): PlayerCommand =>
+      ({ type: "submitMove", player, move: { room, duffel: BANK_JOB.rooms[room]?.coins ?? 0, pocket: 0, ...(ability ? { ability } : {}) } }) as PlayerCommand;
+    /** The phase's deadline (an awaited meeting is scheduled first), or null while planning or once the game is over. */
+    const next = (s: GameState): Cmd[] | null => {
+      const p = s.phase;
+      if (p.kind === "alibi" || p.kind === "result") return [{ type: "advance", deadline: { kind: p.kind, round: p.round } }];
+      if (p.kind === "awaitingMeeting")
+        return [...(s.scheduledMeeting ? [] : [{ type: "scheduleMeeting", meetingId: p.meetingId, slot: `s-${p.meetingId}` } as SystemCommand]), { type: "advance", deadline: { kind: "openMeeting", meetingId: p.meetingId } }];
+      if (p.kind === "meeting") return [{ type: "advance", deadline: { kind: "closeMeeting", meetingId: p.meetingId } }];
+      if (p.kind === "shakedownPending") return [{ type: "advance", deadline: { kind: "resolveShakedown", meetingId: p.meetingId } }];
+      return null;
+    };
+    /** Every state from `s` up to the next planning (or the end), and that last one. */
+    const between = (s: GameState): { states: GameState[]; last: GameState } => {
+      const states: GameState[] = [];
+      for (let cmds = next(s); cmds; cmds = next(s)) {
+        states.push(s);
+        s = run(s, ...cmds);
+      }
+      return { states, last: s };
+    };
+    const rungOf = (v: PlayerView) => v.ledger.flatMap(({ event: e }) => (e.type === "bellsRung" ? [e] : [])).at(-1)!;
+    const lit = (v: PlayerView, room: string) => boardScene(v).bells[room]?.lit;
+
+    it("alibi window and result window show the round's rung bulbs; the next planning shows them cooled (3 and 12 players)", () => {
+      for (const n of [3, 12]) {
+        // The Vault rings 3, the Office 2, the Lobby 1; the rest lie low on the Rooftop.
+        const moves = Array.from({ length: n }, (_, i) => grab(`p${i + 1}`, ["vault", "office", "lobby"][i] ?? "rooftop"));
+        const { states, last } = between(run(createGame(config(n)), ...moves, round(1)));
+        expect(states.map((s) => s.phase.kind), `${n}`).toEqual(["alibi", "result"]);
+        for (const s of states) {
+          const v = viewFor(s, "p1");
+          const rung = rungOf(v);
+          expect(rung.bells).toMatchObject({ vault: 3, office: 2, lobby: 1 });
+          for (const room of ["vault", "office", "lobby"]) expect(lit(v, room), `${n} ${s.phase.kind} ${room}`).toBe(rung.bells[room]);
+          // The view itself already holds the cooled bells (§4.2 step 6); only the board waits.
+          expect(v.bells.vault).toBeLessThan(3);
+          // A reload: the board is a function of the view alone.
+          expect(boardScene(JSON.parse(JSON.stringify(v)) as PlayerView)).toEqual(boardScene(v));
+        }
+        const planning = viewFor(last, "p1");
+        expect(planning.phase).toEqual({ kind: "planning", round: 2 });
+        for (const room of ["vault", "office", "lobby"]) expect(lit(planning, room), `${n} planning ${room}`).toBe(planning.bells[room]);
+        expect(lit(planning, "vault")).toBeLessThan(3);
+        // The Rooftop and Security keep their icons throughout.
+        expect(boardScene(viewFor(states[0]!, "p1")).bells.rooftop).toEqual({ lit: 0, quiet: "cools" });
+        expect(boardScene(viewFor(states[0]!, "p1")).bells.security).toEqual({ lit: 0, quiet: "silent" });
+      }
+    });
+
+    it("a raided room stays CLOSED with no bell through the briefing; the other rooms show their rings (design §5.3, §9.2)", () => {
+      // The Vault is rung 6 times (raided); the Office twice, the Lobby once.
+      const { states, last } = between(run(createGame(config()), grab("p1", "vault"), grab("p2", "vault"), grab("p3", "office"), grab("p4", "lobby"), round(1)));
+      expect(states.map((s) => s.phase.kind)).toEqual(expect.arrayContaining(["alibi", "awaitingMeeting", "meeting"]));
+      for (const s of states) {
+        const scene = boardScene(viewFor(s, "p1"));
+        expect(scene.bells, s.phase.kind).not.toHaveProperty("vault");
+        expect(scene.closed).toContain("vault");
+        expect(scene.bells.office, s.phase.kind).toEqual({ lit: 2 });
+        expect(scene.bells.lobby, s.phase.kind).toEqual({ lit: 1 });
+      }
+      const planning = boardScene(viewFor(last, "p1"));
+      expect(planning.bells).not.toHaveProperty("vault");
+      expect(planning.bells.office).toEqual({ lit: 1 });
+    });
+
+    it("game over: the final board shows the last round's rung bulbs, not the cooled ones (design §6.2)", () => {
+      // A 4-coin bank: the Vault (3) and the Lobby (1) empty it in round 1, the rest cool on the Rooftop.
+      const s = run(createGame({ ...config(), contentOverrides: { bank: { coinsPerPlayer: 1 } } }), grab("p1", "vault"), grab("p2", "lobby"), grab("p3", "rooftop"), grab("p4", "rooftop"), round(1));
+      const v = viewFor(s, "p1");
+      expect(v.phase.kind).toBe("ended");
+      expect(v.ledger.some(({ event: e }) => e.type === "bellsCooled")).toBe(true);
+      expect(v.bells.vault).toBe(0);
+      expect(lit(v, "vault")).toBe(3);
+      expect(lit(v, "lobby")).toBe(1);
+    });
+
+    it("a bell the Hacker hid: '?' to everyone else until the next round; the Hacker sees the real bulbs it learned (design §5.1, §11.1)", () => {
+      // p1 (Hacker) hides the Office, which p2 and p3 ring twice each: 4 lit, 3 once cooled.
+      const start = run(createGame(config(), ["hacker"]), grab("p1", "vault", { kind: "hide", room: "office" }), grab("p2", "office"), grab("p3", "office"), grab("p4", "lobby"), round(1));
+      const { states, last } = between(start);
+      for (const s of states) {
+        expect(boardScene(viewFor(s, "p2")).bells.office, s.phase.kind).toEqual({ lit: 0, hidden: true });
+        const hacker = viewFor(s, "p1");
+        expect(boardScene(hacker).bells.office, s.phase.kind).toEqual({ lit: 3 });
+        expect(lit(viewFor(s, "p2"), "vault")).toBe(3);
+      }
+      // The next round it reappears, cooled, for everyone.
+      for (const p of ["p1", "p2"]) expect(boardScene(viewFor(last, p)).bells.office, p).toEqual({ lit: 3 });
+    });
+
+    it("a called emergency, its meeting and a pending shakedown all show the rung bulbs; the next planning cools them (design §9.3, §9.6, §12)", () => {
+      // Bail on the market, so a passed shakedown opens its Bail choice window (shakedownPending).
+      let s: GameState = { ...createGame(config(5)), shop: ["bail", "tail", "softShoes"] };
+      s = run(s, grab("p1", "vault"), grab("p2", "office"), grab("p3", "lobby"), grab("p4", "rooftop"), grab("p5", "rooftop"), round(1));
+      while (s.phase.kind !== "result") s = run(s, ...next(s)!);
+      const vote = (player: string): PlayerCommand => ({ type: "castVote", player, vote: { kind: "shakedown", target: "p2" } }) as PlayerCommand;
+      const seen: GameState[] = [];
+      s = run(s, { type: "callEmergency", player: "p3" } as PlayerCommand);
+      expect(s.phase.kind).toBe("result");
+      expect(s.pendingEmergency).not.toBeNull();
+      seen.push(s);
+      s = run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId: "emergency-1" } }, vote("p1"), vote("p3"), vote("p4"), vote("p5"));
+      expect(s.phase.kind).toBe("meeting");
+      seen.push(s);
+      s = run(s, { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } });
+      expect(s.phase.kind).toBe("shakedownPending");
+      seen.push(s);
+      for (const st of seen) {
+        const v = viewFor(st, "p2");
+        for (const room of ["vault", "office", "lobby"]) expect(lit(v, room), `${st.phase.kind} ${room}`).toBe(rungOf(v).bells[room]);
+        expect(lit(v, "vault"), st.phase.kind).toBe(3);
+      }
+      const planning = viewFor(between(s).last, "p2");
+      expect(planning.phase).toEqual({ kind: "planning", round: 2 });
+      for (const room of ["vault", "office", "lobby"]) expect(lit(planning, room), room).toBe(planning.bells[room]);
+      expect(lit(planning, "vault")).toBeLessThan(3);
+    });
+
+    it("a room shut by Lockdown: closed while planned; between rounds open as today (the card ends with the round) with its bell as the round left it; cooled next round (design §13)", () => {
+      // Round 1 lights the Office twice (1 once cooled, nobody on the Rooftop); round 2 a Lockdown shuts it, so nothing rings it.
+      let s = between(run(createGame(config()), grab("p1", "office"), grab("p2", "vault"), grab("p3", "lobby"), grab("p4", "lobby"), round(1))).last;
+      expect(s.bells.office).toBe(1);
+      s = { ...s, card: { round: 2, id: "lockdown", room: "office" } };
+      expect(boardScene(viewFor(s, "p1")).closed).toContain("office");
+      s = run(s, grab("p1", "lobby"), grab("p2", "rooftop"), grab("p3", "rooftop"), grab("p4", "rooftop"), round(2));
+      const { states, last } = between(s);
+      for (const st of states) {
+        const v = viewFor(st, "p1");
+        const scene = boardScene(v);
+        expect(scene.closed, st.phase.kind).not.toContain("office");
+        // Not rung in round 2: its bulb from round 1, not yet cooled to 0.
+        expect(scene.bells.office, st.phase.kind).toEqual({ lit: 1 });
+        expect(v.bells.office).toBe(0);
+        expect(scene.bells.lobby, st.phase.kind).toEqual({ lit: rungOf(v).bells.lobby });
+      }
+      const planning = boardScene(viewFor(last, "p1"));
+      expect(planning.closed).not.toContain("office");
+      expect(planning.bells.office).toEqual({ lit: 0 });
+      expect(planning.bells.lobby).toEqual({ lit: viewFor(last, "p1").bells.lobby });
+    });
+
+    it("a room the Fixer reopened comes back at 0 from the end of its round (design §5.3, §11.1)", () => {
+      // Round 1: the Vault is raided. Round 2: the Fixer (p1) tears its tape off.
+      let s = between(run(createGame(config(), ["fixer"]), grab("p1", "lobby"), grab("p2", "vault"), grab("p3", "vault"), grab("p4", "rooftop"), round(1))).last;
+      s = run(s, grab("p1", "lobby", { kind: "reopen", room: "vault" }), grab("p2", "rooftop"), grab("p3", "rooftop"), grab("p4", "rooftop"), round(2));
+      const { states, last } = between(s);
+      for (const st of states) {
+        const scene = boardScene(viewFor(st, "p2"));
+        expect(scene.bells.vault, st.phase.kind).toEqual({ lit: 0 });
+        expect(scene.closed).not.toContain("vault");
+      }
+      expect(boardScene(viewFor(last, "p2")).bells.vault).toEqual({ lit: 0 });
+    });
+  });
+
   it("lights the bank by thirds of the round cap: day, dusk, night (ui-style, design §6.2)", () => {
     expect([1, 4, 5, 8, 9, 12].map((r) => timeOfRound(r, 12))).toEqual(["day", "day", "dusk", "dusk", "night", "night"]);
     // A 6-round Learn the game crew sees dusk and night too. design §14
