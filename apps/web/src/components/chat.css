@@ -37,14 +37,17 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+.chat__picker,
+.chat__bot-note {
+  border: 1.3px dashed var(--rule);
+  border-radius: 10px 12px 9px 11px;
+  background: var(--paper2);
+}
 .chat__picker {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 10px;
-  border: 1.3px dashed var(--rule);
-  border-radius: 10px 12px 9px 11px;
-  background: var(--paper2);
 }
 .chat__person .btn__label {
   display: inline-flex;
@@ -69,6 +72,18 @@
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+}
+.chat__feed-wrap[hidden] {
+  display: none;
+}
+/* design §15.2: a bot's DM thread is this note, on the picker's dashed paper (above). */
+.chat__bot-note {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.chat__bot-note-title {
+  font-size: 17px;
 }
 .chat__feed {
   list-style: none;

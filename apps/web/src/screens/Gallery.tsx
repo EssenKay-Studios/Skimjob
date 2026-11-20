@@ -1,7 +1,7 @@
 // /dev/gallery: every component and token on one page, for eyeballing the
 // style against docs/ui-style.md and for screenshots.
 import { useCallback, useReducer, useState, type ReactNode } from "react";
-import { ChatPanel, EvidenceCardView, type ChatDrafts } from "../components/Chat";
+import { ChatPanel, EvidenceCardView, NotForBots, type ChatDrafts } from "../components/Chat";
 import { chatReducer, EMPTY_CHAT, markRead, type ChatMessage, type ChatRequest, type ReadState, type ThreadId } from "../game/chat";
 import { useChatPlace } from "./GameChat";
 import { Avatar } from "../components/Avatar";
@@ -319,7 +319,7 @@ export function Gallery() {
               </SketchFrame>
             </Section>
 
-            <Section id="chat" title="Chat" note="M2-8b · crew + DMs, DM notices, evidence cards, limits">
+            <Section id="chat" title="Chat" note="M2-8b · crew + DMs, DM notices, evidence cards, limits, DMs not for bots">
               <ChatSamples />
             </Section>
 
@@ -522,6 +522,8 @@ function ChatSamples() {
       />
       <div className="g-col">
         <EvidenceCardView card={G_SIGHTING} from="dez" ctx={{ me: "me", name: (p) => G_PEOPLE.find((x) => x.id === p)?.name ?? p }} seed="g-ev-card" />
+        {/* design §15.2: what a bot's DM thread shows. */}
+        <NotForBots name="RexB" />
       </div>
     </div>
   );
