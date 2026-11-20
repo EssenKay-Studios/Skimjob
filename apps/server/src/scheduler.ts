@@ -374,8 +374,11 @@ export function createScheduler(deps: {
             after.push({ key: row.key, dueAt, lengthMs, pausedAt });
           }
         }
-        for (const d of planned.values()) {
-          if (have.has(d.key)) continue;
+        for (const want of planned.values()) {
+          if (have.has(want.key)) continue;
+          // design §17.3: a hard stop planned after its round's deadline was set (a stand-in late in the round) is due by it, not after.
+          const round = want.key.startsWith("botsLockIn:") ? rows.find((r) => r.key === `round:${want.key.slice("botsLockIn:".length)}`) : undefined;
+          const d = round ? { ...want, dueAt: Math.max(now, Math.min(want.dueAt, Math.round(Number(round.due)) - timing.botsLockInMarginMs)) } : want;
           const pausedAt = hostPaused ? now : null;
           const lengthMs = Math.max(1, Math.round(d.dueAt - now));
           await tx.query(
