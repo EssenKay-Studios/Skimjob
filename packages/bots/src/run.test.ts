@@ -193,10 +193,13 @@ describe("personalities behave as design §19.3 describes", () => {
     // 0.4 (was 0.8, then 0.6): R7's raids and busts (S3a.2) end some honest games too, until the S5 balance pass tunes them;
     // about half of honest 5-player games succeed (200 seeds, before and after the #294 alibi window), so 20 games at 0.6 was seed luck.
     expect(stats(["honest"], 5, 60).success).toBeGreaterThanOrEqual(0.4);
-    expect(all.shakedowns).toBeGreaterThan(0);
+    // Shakedowns are rarer since the bots plan together (design §19.3: fewer raids and briefings, and a liar keeps to its story),
+    // so this part counts over 200 mixed games (60 held one or two).
+    const mixed = stats(["honest", "opportunist", "greedy", "cautious"], 8, 200);
+    expect(mixed.shakedowns).toBeGreaterThan(0);
     // 0.15 (was 0.5): raids seize whole grabs, pockets included (S3a.2); a shakedown catches anything above the share (design §9.6).
-    expect(all.dirty / all.shakedowns).toBeGreaterThan(0.15);
-  }, 20_000); // whole bot games, longer now that bots plan together (design §19.3): slow under a full parallel run
+    expect(mixed.dirty / mixed.shakedowns).toBeGreaterThan(0.15);
+  }, 60_000); // 200 whole bot games: slow under a full parallel run
 });
 
 describe("role powers in bot games — design §11.1, §19.3", () => {

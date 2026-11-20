@@ -1,8 +1,9 @@
 // Planning together (design §15.2, §19.3): every round the bots settle their
 // rooms one after another, in an order drawn from the crew's hidden seed, each
-// knowing the plans told before it, and fit around what people say they will
-// do. Every visitor's rings count against a room's bell: it takes `ringsLeft`
-// more before a raid, from everyone there together (design §5.2, §5.3).
+// picking its room knowing the rooms told before it, then split each room's
+// budget evenly among the bots there, and fit around what people say they
+// will do. Every visitor's rings count against a room's bell: it takes
+// `ringsLeft` more before a raid, from everyone there together (design §5.2, §5.3).
 //
 // A bot reads only its own view and what was told to it: other bots' plan
 // whispers and people's plan notes (`Heard`). No LLM decides anything here.
@@ -34,16 +35,20 @@ interface Visitor {
   readonly id: PlayerId;
   readonly room: RoomId;
   readonly coins: number | null;
-  /** How far the bot goes by it: its trust in the teller, or how sure the guess is. */
+  /** How far the bot goes by a person's word: its trust in them, or how sure the guess is. */
   readonly weight: number;
   /** They told it (a plan or an offer), rather than being guessed. */
   readonly told: boolean;
+  /** A bot: it takes its even share, whatever number it told. */
+  readonly bot: boolean;
 }
 
 /** One raid from a bust, a bot that rates itself ahead closes this much of the gap between its caution and always lying low (bot setting). design §5.5 */
 const AHEAD_LIES_LOW = 0.1;
 /** How sure a bot is that a silent person goes back to last round's room: after it went well there, and after it was raided (bot settings). design §19.3 */
 const GUESS_STAYS = { well: 1, raided: 0.5 } as const;
+/** When a bot lies in its plan, its chance of lying about its room rather than its coins, where nobody could witness it (bot setting). design §19.3 */
+const ROOM_LIE = 0.06;
 
 /**
  * The order the bots plan in this round (design §19.3): reshuffled every round from the crew's hidden
@@ -55,14 +60,32 @@ export function planOrder(crewSeed: string, round: number, players: readonly Pla
 }
 
 /**
- * What a bot planning `round` may hear from the others when it plans: every plan told to it, but no
- * plan of a bot later in the order (design §19.3: each plans knowing the bots before it). Its own and
- * other rounds' plans are kept.
+ * The bots' plan round (design §19.3): each bot in `order` plans hearing the plans told so far (`planOf`
+ * gets them), then all plan again with everyone's, until nobody's plan changes: its room comes from the
+ * bots before it, its grab from the even split among every bot in its room. Every bot reads only its own
+ * view and these plans, which it is told. Returns what each told.
  */
-export function heardBefore(heard: readonly Heard[], order: readonly PlayerId[], me: PlayerId, round: number): Heard[] {
-  const later = new Set(order.slice(order.indexOf(me) + 1));
-  return heard.filter((h) => !(h.whisper.kind === "plan" && h.whisper.round === round && later.has(h.from)));
+export function settlePlans(order: readonly PlayerId[], planOf: (player: PlayerId, told: ReadonlyMap<PlayerId, Plan>) => Plan | null): Map<PlayerId, Plan> {
+  const told = new Map<PlayerId, Plan>();
+  for (let pass = 0; pass <= order.length; pass++) {
+    let changed = false;
+    for (const player of order) {
+      const plan = planOf(player, told);
+      const was = told.get(player);
+      if (!plan || (was?.room === plan.room && was.coins === plan.coins)) continue;
+      told.set(player, plan);
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return told;
 }
+
+/** The plans in `told`, as the whispers a bot heard for the round being planned. */
+export const toldHeard = (round: number, told: ReadonlyMap<PlayerId, Plan>): Heard[] => [...told].map(([from, plan]) => ({ from, whisper: { kind: "plan", round, ...plan } }));
+
+/** The round's plan order as a bot works it out from its view: every bot seat, itself included (design §19.3). */
+export const botOrder = (view: PlayerView, crewSeed: string): PlayerId[] => planOrder(crewSeed, view.round, [...new Set([view.me.id, ...view.players.filter((o) => o.isBot).map((o) => o.id)])]);
 
 /** The bot's own random numbers for planning `round`: the same at the plan step and at lock-in, so nothing new heard means the same plan. */
 export const planRandom = (crewSeed: string, player: PlayerId, round: number): Random => botRandom(`plan/${round}/${player}/crew:${crewSeed}`);
@@ -81,19 +104,18 @@ function offerOf(view: PlayerView, heard: readonly Heard[]): Offer | null {
 
 /**
  * Everyone else the bot expects somewhere this round (design §19.3): each one's latest told plan (a
- * bot's whisper, a person's plan or split offer), weighed by its trust in them; and for a person who
- * has said nothing, a guess from where its own view last placed them: the same room again after it
- * went well, an even chance after it was raided.
+ * bot's whisper, a person's plan or split offer; a person's weighed by its trust in them); and for a
+ * person who has said nothing, a guess from where its own view last placed them: the same room again
+ * after it went well, an even chance after it was raided.
  */
 function visitors(view: PlayerView, heard: readonly Heard[]): Visitor[] {
   const me = view.me.id;
-  // The board's scores only when someone told it something: they are the costly part.
-  let scores: Map<PlayerId, number> | undefined;
+  const isBot = new Set(view.players.filter((o) => o.isBot).map((o) => o.id));
   const told = new Map<PlayerId, Visitor>();
   for (const { from, whisper: w } of heard) {
     if (from === me || w.round !== view.round || (w.kind !== "plan" && w.kind !== "split")) continue;
-    scores ??= suspicion(view);
-    told.set(from, { id: from, room: w.room, coins: w.coins, weight: 1 / (1 + Math.max(0, scores.get(from) ?? 0)), told: true });
+    const bot = isBot.has(from);
+    told.set(from, { id: from, room: w.room, coins: w.coins, weight: bot ? 1 : 1 / (1 + Math.max(0, suspicion(view).get(from) ?? 0)), told: true, bot });
   }
   const last = lastResolvedRound(view);
   const mine = ofType(view.caseFile, "roomSighting").find((e) => e.round === last);
@@ -103,26 +125,31 @@ function visitors(view: PlayerView, heard: readonly Heard[]): Visitor[] {
   for (const o of view.players) {
     if (o.id === me || o.isBot || told.has(o.id) || last === 0) continue;
     const room = mine?.others.includes(o.id) ? mine.room : placed?.get(o.id);
-    if (room !== undefined) guesses.push({ id: o.id, room, coins: null, weight: raided.has(room) ? GUESS_STAYS.raided : GUESS_STAYS.well, told: false });
+    if (room !== undefined) guesses.push({ id: o.id, room, coins: null, weight: raided.has(room) ? GUESS_STAYS.raided : GUESS_STAYS.well, told: false, bot: false });
   }
   return [...told.values(), ...guesses];
 }
 
 /**
- * The coins the bot can grab in `room` with the others there staying within its bell (design §19.3):
- * a told number comes off first (a distrusted teller's padded toward the room's limit), everyone
- * else there is taken to grab an even share, and the bot takes what is left, up to its limit and the
- * bank. Its own rings are the engine's (`myRings`: the Locksmith's one fewer, none in Soft shoes), so
- * such a bot fits in more. 0 if not even one coin fits.
+ * The coins the bot grabs in `room`, with everyone there staying within its bell (design §19.3): a
+ * person's number comes off first (one it distrusts padded toward the room's limit); a person with no
+ * number, or guessed there, counts as one more even share; the bots there (it included) split the
+ * rest as evenly as it goes, any remainder to the bots earlier in the round's `order`, so the latest
+ * get nothing when there isn't 1 each. It takes its rings' worth up to its limit and the bank; its
+ * rings are the engine's (`myRings`: the Locksmith's one fewer, none in Soft shoes), so such a bot
+ * grabs more for the same share. 0 if not even one coin fits.
  */
-export function shareIn(view: PlayerView, job: JobDef, room: RoomId, others: readonly Visitor[]): number {
+export function shareIn(view: PlayerView, job: JobDef, room: RoomId, others: readonly Visitor[], order: readonly PlayerId[]): number {
   const def = roomDef(job, room);
   if (def.coins === 0) return 0;
   const here = others.filter((v) => v.room === room);
-  let left = ringsLeft(view, job, room);
-  for (const v of here) if (v.coins !== null) left -= ringsOf(def, Math.ceil(v.coins + (1 - v.weight) * (def.coins - v.coins)));
-  const even = here.filter((v) => v.coins === null).reduce((n, v) => n + v.weight, 0);
-  const rings = Math.floor(left / (even + 1) + 1e-9);
+  let rest = ringsLeft(view, job, room);
+  for (const v of here) if (!v.bot && v.coins !== null) rest -= ringsOf(def, Math.ceil(v.coins + (1 - v.weight) * (def.coins - v.coins)));
+  const people = here.filter((v) => !v.bot && v.coins === null).reduce((n, v) => n + v.weight, 0);
+  const rank = (id: PlayerId) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const bots = [view.me.id, ...here.filter((v) => v.bot).map((v) => v.id)].sort((a, b) => rank(a) - rank(b));
+  const forBots = Math.floor((Math.max(0, rest) * bots.length) / (bots.length + people) + 1e-9);
+  const rings = Math.floor(forBots / bots.length) + (bots.indexOf(view.me.id) < forBots % bots.length ? 1 : 0);
   for (let c = Math.min(def.coins, view.bank); c >= 1; c--) if (myRings(view, job, room, c) <= rings) return c;
   return 0;
 }
@@ -174,34 +201,45 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, share: (ro
 
 /**
  * The bot's plan for the round being planned (design §19.3): `move` is what it will lock in, `told`
- * what it tells the others. It plans its room and grab around everyone it expects there (`shareIn`)
- * and keeps to a split offer that fits its room (a deal it took keeps it there). Its personality
- * decides when it lies: by default about its coins (it names its true room but grabs more than it
- * says); about its room only when nobody else has a plan for either room, and then it claims a room
- * with no coins. An Honest bot always tells its move. Null outside planning.
+ * what it tells the others. It picks its room around the people and the bots before it in `order`, and
+ * grabs its even share there with every bot told in the room (`shareIn`); with nothing left for it, it
+ * goes elsewhere. It keeps to a split offer that fits its room (a deal it took keeps it there). Its
+ * personality decides when it lies: about its coins (it names its true room but grabs more than it
+ * says), and only rarely, when nobody else is heading to either room, about its room, claiming one with
+ * no coins. An Honest bot always tells its move. Null outside planning.
  */
-export function planFor(view: PlayerView, p: Personality, random: Random, heard: readonly Heard[]): { move: Plan; told: Plan } | null {
+export function planFor(view: PlayerView, p: Personality, random: Random, heard: readonly Heard[], order: readonly PlayerId[]): { move: Plan; told: Plan } | null {
   if (view.phase.kind !== "planning") return null;
   const job = jobThisRound(view);
   const others = visitors(view, heard);
-  const share = (r: RoomId) => shareIn(view, job, r, others);
+  const rank = (id: PlayerId) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const before = others.filter((v) => !v.bot || rank(v.id) < rank(view.me.id));
+  const share = (r: RoomId) => shareIn(view, job, r, others, order);
   // design §3.2, §5.3: never more than the bank holds, and never a grab whose own rings raid the room when a smaller one doesn't.
   const alone = (r: RoomId) => Math.min(quietGrab(view, job, r, roomDef(job, r).coins), view.bank);
   const offer = offerOf(view, heard);
   // A deal it took (it told the offer's room and number) keeps its room; a random slip (`noise`) can pick any open room, and it still says where it went.
   const mine = toldPlan(view, heard);
   const kept = offer && mine?.room === offer.room && mine.coins === offer.coins ? offer.room : null;
+  // Its rolls first, so what it hears from bots after it (which can change how many it needs for its room) never shifts them.
   const slip = random() < p.noise;
-  const room = slip ? openRooms(view)[Math.floor(random() * openRooms(view).length)]! : (kept ?? chooseRoom(view, p, random, share));
+  const lies = random() < lieChance(p);
+  const roomLie = random() < ROOM_LIE;
+  const claimRoll = random();
+  let room = slip ? openRooms(view)[Math.floor(random() * openRooms(view).length)]! : (kept ?? chooseRoom(view, p, random, (r) => shareIn(view, job, r, before, order)));
+  // The latest bots in a room with not 1 each left go elsewhere (the Rooftop if nothing else fits).
+  if (!slip && roomDef(job, room).coins > 0 && share(room) === 0) room = chooseRoom(view, p, random, (r) => (r === room ? 0 : share(r)));
   const max = roomDef(job, room).coins === 0 ? 0 : alone(room);
   let coins = roomDef(job, room).coins === 0 ? 0 : share(room) || max;
   if (offer && offer.room === room && offer.coins <= max && offerFits(view, offer, heard).fits) coins = offer.coins;
   const move = { room, coins };
-  const planned = new Set(others.filter((v) => v.told).map((v) => v.room));
-  if (coins === 0 || random() >= lieChance(p) || (p.lieOnlyWhenAlone && planned.has(room))) return { move, told: move };
-  // design §19.3: a room lie needs no witness either way; else it understates its grab. It claims a room
-  // with no coins, whose bell never rings, so its alibi there can't be caught too quiet (§15.4).
-  const free = openRooms(view).filter((r) => roomDef(job, r).coins === 0 && !planned.has(r));
-  if (!planned.has(room) && free.length > 0) return { move, told: { room: free[Math.floor(random() * free.length)]!, coins: 0 } };
+  // Who could see it are those it plans after (people, and the bots before it), as for its room: it can't know later ones.
+  const seen = new Set(before.map((v) => v.room));
+  if (coins === 0 || !lies || (p.lieOnlyWhenAlone && seen.has(room))) return { move, told: move };
+  // design §19.3: a lie is about coins: it says its share and grabs more. Rarely, and only when nobody
+  // else is heading to either room, it lies about its room instead, claiming one with no coins, whose
+  // bell never rings, so its alibi there can't be caught too quiet (§15.4).
+  const free = openRooms(view).filter((r) => roomDef(job, r).coins === 0 && !seen.has(r));
+  if (!seen.has(room) && free.length > 0 && roomLie) return { move, told: { room: free[Math.floor(claimRoll * free.length)]!, coins: 0 } };
   return { move: { room, coins: max }, told: move };
 }

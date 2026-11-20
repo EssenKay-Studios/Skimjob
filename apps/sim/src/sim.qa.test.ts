@@ -112,7 +112,8 @@ describe("design §17.4 outputs — same seed, same files; files only in the out
 
 // Hand-check: rebuild each record from the engine's state and recompute the headline metrics straight from the logs.
 describe("design §17.4 metrics — hand-checked against the engine on a fixed set", () => {
-  const o = opts(["-n", "4", "-p", "3,8,12", "-s", "qa-hand"]);
+  // Seed re-picked when the bots started planning together (design §19.3), so the set still holds a failure and shakedowns.
+  const o = opts(["-n", "4", "-p", "3,8,12", "-s", "qa-hand-4"]);
   const games: { state: GameState; rejections: number; n: number; i: number }[] = [];
   for (const n of o.playerCounts) {
     for (let i = 0; i < o.games; i++) {

@@ -18,7 +18,7 @@ import {
 } from "@skimjob/engine";
 import { createBot, type Agent } from "./bot";
 import type { Personality } from "./personalities";
-import { heardBefore, planOrder } from "./plan";
+import { planOrder, settlePlans, toldHeard } from "./plan";
 import type { Heard } from "./whisper";
 
 export interface Rejection {
@@ -59,9 +59,9 @@ const crewSeedOf = (seed: string) => `${seed}/crew`;
 
 /**
  * Run a game to the end. A round's planning starts with the plan step (design
- * §19.3): the agents that plan, in the round's order, each tell the others
- * where they are heading (a whisper, kept in memory here) knowing the plans
- * told before them; with no people to wait for they lock in at once. Each
+ * §19.3): the agents that plan settle their rooms and even shares in the
+ * round's order (`settlePlans`) and tell each other (whispers, kept in memory
+ * here); with no people to wait for they lock in at once. Each
  * step, every agent (in seat order) sees its view and what was told to it,
  * and sends its commands; then one deadline passes: an open meeting closes, a
  * pending shakedown's window ends, a called emergency opens, the round resolves,
@@ -87,19 +87,17 @@ export function runBotGame(config: GameConfig, agents: readonly Agent[], options
   for (let steps = 0; ; steps++) {
     if (isOver(state.phase)) return { state, rejections, steps };
     if (steps >= maxSteps) throw new Error(`game not over after ${maxSteps} steps`);
-    const order = state.phase.kind === "planning" ? planOrder(crewSeedOf(config.seed), state.phase.round, agents.filter((a) => a.plan).map((a) => a.player)) : [];
     if (state.phase.kind === "planning" && planned < state.phase.round) {
-      planned = state.phase.round;
+      const round = (planned = state.phase.round);
+      const order = planOrder(crewSeedOf(config.seed), round, agents.filter((a) => a.plan).map((a) => a.player));
+      const plan = (id: PlayerId) => agents.find((a) => a.player === id)!.plan!;
       // Older rounds' plans are done with (the last one's alibi is in).
-      for (const [id, h] of heard) heard.set(id, h.filter((x) => x.whisper.kind !== "plan" || x.whisper.round >= planned));
-      for (const id of order) {
-        const plan = agents.find((a) => a.player === id)!.plan!(viewFor(state, id), heard.get(id)!);
-        if (plan) for (const a of agents) heard.get(a.player)!.push({ from: id, whisper: { kind: "plan", round: planned, ...plan } });
-      }
+      for (const [id, h] of heard) heard.set(id, h.filter((x) => x.whisper.kind !== "plan" || x.whisper.round >= round));
+      const told = settlePlans(order, (id, so) => plan(id)(viewFor(state, id), [...heard.get(id)!, ...toldHeard(round, so)]));
+      for (const a of agents) heard.get(a.player)!.push(...toldHeard(round, told));
     }
     for (const agent of agents) {
-      const told = state.phase.kind === "planning" ? heardBefore(heard.get(agent.player)!, order, agent.player, state.phase.round) : heard.get(agent.player)!;
-      for (const command of agent.act(viewFor(state, agent.player), told)) {
+      for (const command of agent.act(viewFor(state, agent.player), heard.get(agent.player)!)) {
         if (isOver(state.phase)) break;
         const r = handleCommand(state, command);
         if (r.ok) state = r.state;

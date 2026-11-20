@@ -26,7 +26,7 @@ import { claimCommands, meetingTime } from "./claims";
 import { bailChoice, buyPerk } from "./perks";
 import { jobInRound, jobThisRound, myBlackout, openRooms, richestOpen } from "./alarm";
 import { crewWinOn, lastRound, leaning } from "./forecast";
-import { planFor, planRandom, type Plan } from "./plan";
+import { botOrder, planFor, planRandom, type Plan } from "./plan";
 import { NO_OPINION, opinionOf, type Heard, type Opinion } from "./whisper";
 
 /**
@@ -80,7 +80,7 @@ export function createBot({ player, personality, seed, crewSeed }: BotOptions): 
     player,
     personality,
     act: (view, heard = [], lockIn = true) => (mine(view), decide(view, personality, random, crewSeed, heard, lockIn)),
-    plan: (view, heard) => (mine(view), view.me.move === null ? (planFor(view, personality, planRandom(crewSeed, player, view.round), heard)?.told ?? null) : null),
+    plan: (view, heard) => (mine(view), view.me.move === null ? (planFor(view, personality, planRandom(crewSeed, player, view.round), heard, botOrder(view, crewSeed))?.told ?? null) : null),
   };
 }
 
@@ -129,7 +129,7 @@ export function decide(view: PlayerView, p: Personality, random: Random, crewSee
   if (phase.kind === "result" && wantsEmergency(view, p, random, opinion)) out.push({ type: "callEmergency", player });
   if (phase.kind === "planning" && view.me.move === null && lockIn) {
     // design §12: a perk, if any, is bought with the round's move. Safe only because the engine holds its notices until planning closes.
-    const move = chooseMove(view, p, random, planFor(view, p, planRandom(crewSeed, player, phase.round), heard)!.move);
+    const move = chooseMove(view, p, random, planFor(view, p, planRandom(crewSeed, player, phase.round), heard, botOrder(view, crewSeed))!.move);
     out.push({ type: "submitMove", player, move }, ...buyPerk(view, p, random, move));
   }
   return out;
@@ -165,7 +165,7 @@ function crewPowers(view: PlayerView): PlayerCommand[] {
 // ---------------------------------------------------------------- moves (§3.2)
 
 /** Room, grab, split and role power for this round: the room and grab are its plan (design §19.3; alone when it heard none). design §3.2, §11 */
-export function chooseMove(view: PlayerView, p: Personality, random: Random, plan: Plan = planFor(view, p, random, [])!.move): Move {
+export function chooseMove(view: PlayerView, p: Personality, random: Random, plan: Plan = planFor(view, p, random, [], [])!.move): Move {
   const job = jobThisRound(view);
   const coinRooms = roomsWhere(view, job, (d) => d.coins > 0);
   const byCoins = (rooms: readonly RoomId[]) => rooms.map((r) => [r, roomDef(job, r).coins] as const);

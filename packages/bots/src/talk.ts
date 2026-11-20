@@ -110,7 +110,8 @@ export function lineFor(view: PlayerView, p: Personality, random: Random, trigge
     if (view.wanted > 0 && view.wanted >= job.alarm.bustStars - 1) options.push([{ kind: "wanted", n: view.wanted }, 2]);
     if (blame && top && top.score >= p.voteAt) options.push([blame, 1]);
     if (was) options.push([{ kind: "was", room: was }, 1]);
-    if (going) options.push([{ kind: "going", room: going }, 1]);
+    // A told plan has its own line (`planLine`), so the moment doesn't say it again.
+    if (going && !told) options.push([{ kind: "going", room: going }, 1]);
   }
   return weighted(options, random) ?? null;
 }

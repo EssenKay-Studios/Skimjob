@@ -4,7 +4,7 @@ import { replay, setupEvents, viewFor, type GameState, type PlayerId } from "@sk
 import { describe, expect, it } from "vitest";
 import { botRandom, chooseAlibi, createBot, decide } from "./bot";
 import { PERSONALITIES, type Personality, type PersonalityId } from "./personalities";
-import { heardBefore, offerFits, planFor, planOrder, shareIn, toldPlan } from "./plan";
+import { offerFits, planFor, planOrder, settlePlans, shareIn, toldHeard, toldPlan } from "./plan";
 import { createBots, runBotGame } from "./run";
 import { lineFor, offerAnswer, planLine } from "./talk";
 import { config, run } from "./testkit";
@@ -21,8 +21,10 @@ const plan = (from: PlayerId, room: string, coins: number | null, round = 1): He
 const split = (from: PlayerId, room: string, coins: number, round = 1): Heard => ({ from, whisper: { kind: "split", round, room, coins } });
 const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, watch: 0, ...change });
 const ALL = Object.keys(PERSONALITIES) as PersonalityId[];
-/** `ana`'s plans for 40 seeds. */
-const plans = (s: GameState, p: Personality, heard: readonly Heard[] = [], who = "ana") => Array.from({ length: 40 }, (_, i) => planFor(viewFor(s, who), p, botRandom(`p${i}`), heard)!);
+/** The game with `ids` as people's seats (the testkit's are all bots). */
+const people = (s: GameState, ...ids: PlayerId[]): GameState => ({ ...s, config: { ...s.config, players: s.config.players.map((p) => (ids.includes(p.id) ? { ...p, isBot: false } : p)) } });
+/** `ana`'s plans for `n` seeds, planning in `order`. */
+const plans = (s: GameState, p: Personality, heard: readonly Heard[] = [], order: readonly PlayerId[] = [], n = 40) => Array.from({ length: n }, (_, i) => planFor(viewFor(s, "ana"), p, botRandom(`p${i}`), heard, order)!);
 
 describe("the plan order — design §19.3", () => {
   it("is every bot once, the same for the same seed and round, and reshuffled every round so no bot always goes last", () => {
@@ -34,47 +36,84 @@ describe("the plan order — design §19.3", () => {
     expect(planOrder("crew", 1, ids)).not.toEqual(planOrder("other-crew", 1, ids));
   });
 
-  it("a bot plans hearing only the bots before it in the order (its own plan and other rounds' kept)", () => {
-    const heard = [plan("a", "vault", 2), plan("c", "office", 2), plan("b", "lobby", 1), plan("c", "vault", 1, 0)];
-    expect(heardBefore(heard, ["a", "b", "c"], "b", 1)).toEqual([plan("a", "vault", 2), plan("b", "lobby", 1), plan("c", "vault", 1, 0)]);
+  it("the bots settle their plans in the order: each hearing the plans told so far, then all again until nothing changes", () => {
+    const calls: string[] = [];
+    const told = settlePlans(["b", "a"], (id, so) => {
+      calls.push(`${id}:${[...so.keys()].join("")}`);
+      return { room: "vault", coins: Math.min(2, so.size + 1) };
+    });
+    expect(calls).toEqual(["b:", "a:b", "b:ba", "a:ba", "b:ba", "a:ba"]);
+    expect(told).toEqual(new Map([["b", { room: "vault", coins: 2 }], ["a", { room: "vault", coins: 2 }]]));
   });
 });
 
 describe("a room's rings are shared by everyone heading there — design §19.3, §5.2, §5.3", () => {
-  const s = withBells(real(), { vault: 1 });
-  const share = (st: GameState, heard: readonly Heard[], room = "vault") => {
+  /** What `ana` grabs in the Vault with these others told there, planning in `order`. */
+  const share = (st: GameState, others: readonly { id: string; coins: number | null; bot: boolean; weight?: number }[], order: readonly PlayerId[] = ["ana", "ben", "carl"]) => {
     const view = viewFor(st, "ana");
-    const others = heard.map((h) => ({ id: h.from, room: (h.whisper as { room: string }).room, coins: (h.whisper as { coins: number | null }).coins, weight: 1, told: true }));
-    return shareIn(view, jobThisRound(view), room, others);
+    return shareIn(view, jobThisRound(view), "vault", others.map((o) => ({ room: "vault", weight: 1, told: true, ...o })), order);
   };
+  const bot = (id: string) => ({ id, coins: 3, bot: true });
+  /** `ana`'s share first and second in the order, with Ben the other bot there. */
+  const both = (st: GameState) => [share(st, [bot("ben")]), share(st, [bot("ben")], ["ben", "ana"])];
 
-  it("a told number comes off first; the bot takes what is left, up to its limit", () => {
-    expect(share(s, [])).toBe(3); // 4 rings left, the Vault's limit is 3
-    expect(share(s, [plan("ben", "vault", 3)])).toBe(1);
-    expect(share(s, [plan("ben", "vault", 2), plan("carl", "vault", 2)])).toBe(0);
+  it("the bots in a room split what is left as evenly as it goes, any remainder to the earlier in the order; with not 1 each, the latest get nothing", () => {
+    // The owner's cases: 4 rings left and 2 bots, 2 each; 5 rings, 3 and 2; 1 ring, 1 and none.
+    expect(both(withBells(real(), { vault: 1 }))).toEqual([2, 2]);
+    expect(both(real())).toEqual([3, 2]);
+    expect(both(withBells(real(), { vault: 4 }))).toEqual([1, 0]);
+    // The number a bot told doesn't change the split; alone, a bot takes its limit.
+    expect(share(real(), [{ id: "ben", coins: 1, bot: true }], ["ben", "ana"])).toBe(2);
+    expect(share(real(), [])).toBe(3);
   });
 
-  it("a person who named the room with no number is taken to grab an even share", () => {
-    expect(share(s, [plan("ben", "vault", null)])).toBe(2); // 4 rings, two visitors
-    expect(share(s, [plan("ben", "vault", null), plan("carl", "vault", null)])).toBe(1);
+  it("a person's number comes off first; a person who named the room with no number counts as one more even share", () => {
+    const s = withBells(people(real(), "ben", "carl"), { vault: 1 }); // 4 rings left
+    expect(share(s, [{ id: "ben", coins: 3, bot: false }])).toBe(1);
+    expect(share(s, [{ id: "ben", coins: null, bot: false }])).toBe(2);
+    expect(share(s, [{ id: "ben", coins: null, bot: false }, { id: "carl", coins: null, bot: false }])).toBe(1);
+    // A person it distrusts is taken to grab more, toward the room's limit.
+    expect(share(s, [{ id: "ben", coins: 1, bot: false, weight: 0.5 }])).toBe(2);
   });
 
-  it("the Locksmith's grab rings one fewer, through the engine's ringsOf, so it fits one more coin", () => {
+  it("the Locksmith's grab rings one fewer, through the engine's ringsOf, so its share buys one more coin", () => {
+    const s = withBells(real(), { vault: 3 }); // 2 rings left: 1 each
     const locksmith = { ...s, players: { ...s.players, ana: { ...s.players.ana!, role: "locksmith" } } } satisfies GameState;
-    expect(share(locksmith, [plan("ben", "vault", 3)])).toBe(2);
+    expect([share(s, [bot("ben")]), share(locksmith, [bot("ben")])]).toEqual([1, 2]);
+  });
+
+  it("two bots heading to one room settle on an even split, the earlier taking the remainder; with too little, the later goes elsewhere", () => {
+    const settle = (st: GameState) => {
+      const order = planOrder("crew-v", 1, ["ana", "ben"]);
+      const greedy = exact(PERSONALITIES.greedy);
+      const told = settlePlans(order, (id, so) => planFor(viewFor(st, id), greedy, botRandom(`v/${id}`), toldHeard(1, so), order)!.told);
+      return order.map((id) => told.get(id)!);
+    };
+    // Only the Vault has room: the Office's and the Lobby's bells are full.
+    const only = (vault: number) => withBells(people(real(), "carl", "dee"), { vault, office: 5, lobby: 5 });
+    expect(settle(only(1))).toEqual([{ room: "vault", coins: 2 }, { room: "vault", coins: 2 }]);
+    expect(settle(only(0))).toEqual([{ room: "vault", coins: 3 }, { room: "vault", coins: 2 }]);
+    const tight = settle(only(4));
+    expect(tight[0]).toEqual({ room: "vault", coins: 1 });
+    expect(["rooftop", "security"]).toContain(tight[1]!.room);
   });
 
   it("a room whose bell is spoken for is never picked; the Rooftop if nothing else fits", () => {
-    const full = withBells(real(), { vault: 2, office: 3, lobby: 4 });
+    const full = people(withBells(real(), { vault: 2, office: 3, lobby: 4 }), "ben", "carl", "dee");
     const heard = [plan("ben", "vault", 3), plan("carl", "office", 2), plan("dee", "lobby", 1)];
     for (const p of plans(full, exact(PERSONALITIES.greedy), heard)) expect(["rooftop", "security"]).toContain(p.move.room);
     // With the Office free again, it goes there rather than up.
     expect(plans(full, exact(PERSONALITIES.greedy), heard.slice(0, 1).concat(heard.slice(2))).some((p) => p.move.room === "office")).toBe(true);
   });
 
+  it("a bot picks its room around the bots before it in the order, not those after", () => {
+    const vault = (order: readonly PlayerId[]) => plans(real(), exact(PERSONALITIES.greedy), [plan("ben", "vault", 3)], order).filter((p) => p.move.room === "vault").length;
+    expect(vault(["ben", "ana"])).toBeLessThan(vault(["ana", "ben"]));
+  });
+
   it("rooms with more spare budget are likelier", () => {
     const heard = [plan("ben", "vault", 3)];
-    const inVault = (h: readonly Heard[]) => plans(real(), exact(PERSONALITIES.greedy), h).filter((p) => p.move.room === "vault").length;
+    const inVault = (h: readonly Heard[]) => plans(real(), exact(PERSONALITIES.greedy), h, ["ben", "ana"]).filter((p) => p.move.room === "vault").length;
     expect(inVault(heard)).toBeLessThan(inVault([]));
   });
 
@@ -93,7 +132,7 @@ describe("a room's rings are shared by everyone heading there — design §19.3,
     expect(st.phase.kind).toBe("planning");
     const person = { ...st, config: { ...st.config, players: st.config.players.map((p) => (p.id === "ben" ? { ...p, isBot: false } : p)) } } satisfies GameState;
     const view = viewFor(person, "ana");
-    const left = shareIn(view, jobThisRound(view), "vault", []);
+    const left = shareIn(view, jobThisRound(view), "vault", [], []);
     const vault = (s2: GameState, heard: readonly Heard[] = []) => plans(s2, exact(PERSONALITIES.honest), heard).filter((p) => p.move.room === "vault").map((p) => p.move.coins);
     // Ben said nothing: guessed in the Vault again, he takes an even share.
     for (const c of vault(person)) expect(c).toBeLessThan(Math.min(3, left));
@@ -125,7 +164,7 @@ describe("lying by personality, decided by the engine — design §19.3", () => 
     const s = withBells(real(), { vault: 2 });
     // Every no-coin room is someone's: no witness-free room lie.
     const heard = [plan("ben", "vault", 2), plan("carl", "rooftop", 0), plan("dee", "security", 0)];
-    const lies = plans(s, liar, heard).filter((p) => p.told.coins !== p.move.coins);
+    const lies = plans(s, liar, heard, ["ben", "carl", "dee", "ana"]).filter((p) => p.told.coins !== p.move.coins);
     expect(lies.length).toBeGreaterThan(0);
     for (const p of lies) {
       expect(p.told.room).toBe(p.move.room);
@@ -133,20 +172,23 @@ describe("lying by personality, decided by the engine — design §19.3", () => 
     }
   });
 
-  it("it lies about its room only with no witness either way, and then claims a room with no coins", () => {
+  it("only rarely does it lie about its room, only with no witness either way, and then it claims a room with no coins", () => {
     const liar = exact(PERSONALITIES.greedy, { lie: 1, teamSpirit: 0, lieOnlyWhenAlone: false });
-    const roomLies = (heard: readonly Heard[]) => plans(real(), liar, heard).filter((p) => p.told.room !== p.move.room);
+    const all = plans(real(), liar, [], [], 400);
+    const roomLies = (heard: readonly Heard[]) => plans(real(), liar, heard, ["ben", "carl", "dee", "ana"], 400).filter((p) => p.told.room !== p.move.room);
     const lies = roomLies([]);
     expect(lies.length).toBeGreaterThan(0);
+    // Even lying every round with nobody to see it (where its share is its whole limit, so no coin lie is left), a room lie is rare.
+    expect(lies.length).toBeLessThan(all.length / 5);
     for (const p of lies) expect(["rooftop", "security"]).toContain(p.told.room);
     // Someone plans every room it could claim, or the room it goes to: no room lie.
     expect(roomLies([plan("ben", "rooftop", 0), plan("carl", "security", 0)])).toEqual([]);
-    for (const p of plans(real(), liar, [plan("ben", "vault", 1), plan("carl", "office", 1), plan("dee", "lobby", 1)])) if (p.move.room !== "rooftop" && p.move.room !== "security") expect(p.told.room).toBe(p.move.room);
+    for (const p of plans(real(), liar, [plan("ben", "vault", 1), plan("carl", "office", 1), plan("dee", "lobby", 1)], ["ben", "carl", "dee", "ana"], 400)) if (p.move.room !== "rooftop" && p.move.room !== "security") expect(p.told.room).toBe(p.move.room);
   });
 
   it("a bot that lies only when alone never lies in a room someone else plans", () => {
     const opportunist = exact(PERSONALITIES.opportunist, { lie: 1, teamSpirit: 0 });
-    for (const p of plans(real(), opportunist, [plan("ben", "vault", 1), plan("carl", "office", 1), plan("dee", "lobby", 1)])) expect(p.told).toEqual(p.move);
+    for (const p of plans(real(), opportunist, [plan("ben", "vault", 1), plan("carl", "office", 1), plan("dee", "lobby", 1)], ["ben", "carl", "dee", "ana"])) expect(p.told).toEqual(p.move);
   });
 
   it("its alibi and its going line keep to the story it told", () => {
@@ -167,6 +209,46 @@ describe("lying by personality, decided by the engine — design §19.3", () => 
     expect(planLine({ room: "vault", coins: 2 })).toEqual({ kind: "plan", room: "vault", n: 2 });
     expect(planLine({ room: "rooftop", coins: 0 })).toEqual({ kind: "going", room: "rooftop" });
   });
+});
+
+describe("lies in plans, over whole games — design §19.3", () => {
+  it("coin lies clearly outnumber room lies for every personality that lies, and no room lie has a witness", () => {
+    const count = { coin: 0, room: 0 };
+    for (let g = 0; g < 12; g++) {
+      const cfg = { ...config(5, `lies-${g}`), contentOverrides: null };
+      const bots = createBots(cfg.players, (_, i) => PERSONALITIES[(["opportunist", "greedy", "opportunist", "greedy", "honest"] as const)[i]!], cfg.seed);
+      const told = new Map<string, { room: string; coins: number }>();
+      const heardBy = new Map<string, readonly Heard[]>();
+      const agents = bots.map((b) => ({
+        ...b,
+        plan: (v: Parameters<NonNullable<typeof b.plan>>[0], h: readonly Heard[]) => {
+          const p = b.plan!(v, h);
+          if (p) told.set(`${v.round}/${b.player}`, p);
+          heardBy.set(`${v.round}/${b.player}`, h);
+          return p;
+        },
+        act: (v: Parameters<typeof b.act>[0], h?: readonly Heard[]) => {
+          const out = b.act(v, h);
+          for (const c of out) {
+            if (c.type !== "submitMove") continue;
+            const t = told.get(`${v.round}/${b.player}`)!;
+            if (t.room !== c.move.room) {
+              count.room++;
+              // design §19.3: no bot it planned after told a plan for the room it went to or the room it claimed.
+              const order = planOrder(`${cfg.seed}/crew`, v.round, cfg.players.map((p) => p.id));
+              const before = new Set(order.slice(0, order.indexOf(b.player)));
+              const others = (heardBy.get(`${v.round}/${b.player}`) ?? []).filter((x) => before.has(x.from) && x.whisper.round === v.round && x.whisper.kind === "plan");
+              for (const x of others) expect([c.move.room, t.room]).not.toContain((x.whisper as { room: string }).room);
+            } else if (t.coins < c.move.duffel + c.move.pocket) count.coin++;
+          }
+          return out;
+        },
+      }));
+      expect(runBotGame(cfg, agents).rejections).toEqual([]);
+    }
+    expect(count.coin).toBeGreaterThan(0);
+    expect(count.room * 4).toBeLessThan(count.coin);
+  }, 30_000);
 });
 
 describe("a person's split offer — design §19.3", () => {
@@ -204,7 +286,8 @@ describe("the simulator's plan step — design §19.3", () => {
     const moves = state.log.flatMap((e) => (e.type === "moveSubmitted" && e.player === honest ? [e] : []));
     expect(moves.length).toBeGreaterThan(0);
     for (const m of moves) {
-      const t = told.find((x) => x.round === m.round && x.player === honest);
+      // Its plan as the plan round settled it (the last one it told).
+      const t = told.filter((x) => x.round === m.round && x.player === honest).at(-1);
       expect(t?.plan).toEqual({ room: m.move.room, coins: m.move.duffel + m.move.pocket });
     }
   });
