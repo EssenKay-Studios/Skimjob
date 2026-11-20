@@ -327,7 +327,7 @@ describe("replace with a bot, then hand back (design §15)", () => {
     expect(at).toBeGreaterThan(0);
     const view = viewFor(replay(after.config, after.log.slice(0, at)), guest.player);
     const sha = (t: string) => createHash("sha256").update(t).digest("hex");
-    const agent = createBot({ player: guest.player, personality: PERSONALITIES[drawBotIdentity(before.config.seed, guest.seat, before.round).personality], seed: sha(`bot\0${before.config.seed}\0${guest.player}\0lock\0${before.round}`), crewSeed: sha(`crew\0${before.config.seed}`) });
+    const agent = createBot({ player: guest.player, personality: PERSONALITIES[drawBotIdentity(before.config.seed, guest.seat, before.round).personality], seed: sha(`bot\0${before.config.seed}\0${guest.player}\0lock\0${before.round}`), crewSeed: sha(`crew\0${before.config.seed}`), standIn: true });
     let expected = before;
     for (const command of agent.act(view, [], true).filter((c) => c.type === "submitMove")) {
       const r = handleCommand(expected, { ...command, player: guest.player });

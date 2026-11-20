@@ -520,7 +520,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     /** What each bot hears besides the other bots' plans this round, which the plan round passes itself. */
     const base = new Map<PlayerId, Heard[]>();
     for (const p of order) base.set(p, (await heardBy(gameId, seatOf(p))).filter((h) => !(h.whisper.kind === "plan" && h.whisper.round === round && h.from !== p && isBot.has(h.from))));
-    const heardOf = (p: PlayerId, so: ReadonlyMap<PlayerId, Plan>) => [...base.get(p)!, ...toldHeard(round, new Map([...so].filter(([id]) => id !== p)))];
+    // Its own plan from the plan round too (the last one wins), so a lie it dropped stays dropped.
+    const heardOf = (p: PlayerId, so: ReadonlyMap<PlayerId, Plan>) => [...base.get(p)!, ...toldHeard(round, so)];
     const settle = () =>
       settlePlans(order, (p, so) => planFor(viewFor(state, p), PERSONALITIES[seatOf(p).personality], planRandom(seed, p, round), heardOf(p, so), order)?.told ?? null);
     // The plan round, once (again if a restart cut it short).
@@ -544,7 +545,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       if (isOver(state.phase) || state.phase.kind !== "planning" || lockedIn(state).includes(seat.player)) continue;
       // A bot hears the settled plans; a stand-in the bots' plans as they said them in crew chat.
       const heard = isBot.has(seat.player) ? heardOf(seat.player, plans) : [...(await heardBy(gameId, seat)), ...toldHeard(round, plans)];
-      const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, `lock\0${round}`), crewSeed: seed });
+      const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, `lock\0${round}`), crewSeed: seed, standIn: !isBot.has(seat.player) });
       // Its move and the perk bought with it (design §12); everything else it does when its view changes.
       for (const command of agent.act(viewFor(state, seat.player), heard, true).filter((c) => c.type === "submitMove" || c.type === "buyPerk")) {
         const r = await apply(gameId, state, command);
