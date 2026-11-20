@@ -446,7 +446,7 @@ describe("role habits — design §11.1, §19.3", () => {
     expect(moves(spent).every((m) => m.ability === undefined)).toBe(true);
   });
 
-  it("the Electrician cuts the power in the richest open room next round when it skims, never a taped-off one", () => {
+  it("the Electrician cuts the power in the richest open room next round when it skims, never a taped-off one — design §5.3, §11.1", () => {
     const s = game(4, { ana: "electrician" });
     expect(moves(s).some((m) => m.pocket > 0)).toBe(true);
     for (const m of moves(s)) expect(m.ability).toEqual(m.pocket > 0 ? { kind: "blackout", room: "vault" } : undefined);
