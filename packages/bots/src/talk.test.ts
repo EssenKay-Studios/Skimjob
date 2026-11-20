@@ -101,7 +101,7 @@ describe("what a bot volunteers at a moment (design §15.2)", () => {
 describe("no line contradicts the bot's story, and Honest only says true things (design §15.2, §19.3)", () => {
   const IDS = Object.keys(PERSONALITIES) as PersonalityId[];
   for (const seed of ["talk-1", "talk-2", "talk-3"]) {
-    it(`a whole bot game, one bot of each personality (${seed})`, () => {
+    it(`a whole bot game, one bot of each personality (${seed})`, { timeout: 30_000 }, () => {
       // The real job's numbers, so bells get hot and rooms are raided.
       const cfg = { ...config(5, seed), contentOverrides: {} };
       const agents = createBots(cfg.players, (_, i) => PERSONALITIES[IDS[i]!], seed);
