@@ -1,5 +1,5 @@
 // QA (PR #37): bot role claims, bluffs and meeting-proposal timing in whole games.
-// design §9.4, §11.3, §15.4, §19.3; docs/roles-v2.md §4
+// design §9.4, §11.3, §15.4, §19.3
 import { ROLES } from "@skimjob/content";
 import { replay, viewFor, type GameConfig, type GameEvent, type PlayerCommand, type PlayerView, type Statement, type VoteVisibility } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
@@ -137,7 +137,7 @@ describe("meeting proposals with a human seat — QA PR #37, design §11.1", () 
   });
 });
 
-describe("double claims in the suspicion model — QA PR #37, v2 §4", () => {
+describe("double claims in the suspicion model — QA PR #37, design §11.3", () => {
   it("a second claimant of a role dealt once raises suspicion of the first one too, privately and publicly — design §15.4", () => {
     const base = game(5, { ana: "auditor", ben: "hacker", carl: "priest", dee: "lookout", eve: "mole" });
     const one = run(base, { type: "claimRole", player: "ben", role: "lookout" });
