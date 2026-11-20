@@ -210,8 +210,10 @@ describe("QA: history on reconnect", () => {
     a = await Client.open(g1.id, g1.humans[1]!);
     await a.chat({ text: "g1-4" });
     x = await Client.open(g2.id, g2.humans[1]!);
-    expect(texts((await Client.open(g1.id, g1.humans[0]!)).history()!.messages)).toEqual(["g1-1", "g1-2", "g1-3", "g1-4"]);
-    expect(texts(x.history()!.messages)).toEqual(["g2-1", "g2-2", "g2-3"]);
+    // The people's messages (each game's bot may have had its say from the catalog too, design §15.2).
+    const people = (g: { botIds: readonly string[] }, ms: readonly ChatMessage[]) => texts(ms.filter((m) => !g.botIds.includes(m.from)));
+    expect(people(g1, (await Client.open(g1.id, g1.humans[0]!)).history()!.messages)).toEqual(["g1-1", "g1-2", "g1-3", "g1-4"]);
+    expect(people(g2, x.history()!.messages)).toEqual(["g2-1", "g2-2", "g2-3"]);
     closeAll(a, x);
   }, 30_000);
 });

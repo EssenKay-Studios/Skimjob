@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, PHRASE_KINDS, PHRASES, VOICES } from "@skimjob/content";
 import { createGame, handleCommand, isOver, viewFor, type GameState, type PlayerView } from "@skimjob/engine";
 import { botRandom } from "./bot";
+import { accused } from "./claims";
 import { PERSONALITIES, type Personality, type PersonalityId } from "./personalities";
 import { lastResolvedRound, ofType, saidRooms } from "./read";
 import { createBots, deadlinesDue } from "./run";
@@ -62,12 +63,14 @@ describe("a bot's answers come from its own view (design §15.2)", () => {
 });
 
 describe("what a bot volunteers at a moment (design §15.2)", () => {
-  it("while planning: last round's missing coins, where it was, its suspect; about half the time nothing", () => {
+  it("while planning: last round's missing coins, where it was, its suspect, a defence when the crew suspects it; about half the time nothing", () => {
     const view = viewFor(liar(), "ana");
     const said = lines(view, exact(PERSONALITIES.honest), { kind: "moment" });
     expect(said.length).toBeGreaterThan(8);
     expect(said.length).toBeLessThan(32);
-    for (const l of said) expect([{ kind: "missing", n: 3 }, { kind: "was", room: "vault" }, { kind: "accuseSeen", player: "ben" }, { kind: "trust", player: "carl" }]).toContainEqual(l);
+    // Ana shared the Vault with the pocketing Ben, so the crew's public suspicion of the missing coins is on her too: she may defend her alibi.
+    expect(accused(view)).toBe("suspected");
+    for (const l of said) expect([{ kind: "missing", n: 3 }, { kind: "was", room: "vault" }, { kind: "accuseSeen", player: "ben" }, { kind: "trust", player: "carl" }, { kind: "defend" }]).toContainEqual(l);
     expect(new Set(said.map((l) => l.kind)).size).toBeGreaterThan(1);
   });
 
