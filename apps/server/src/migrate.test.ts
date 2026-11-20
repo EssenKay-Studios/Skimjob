@@ -112,6 +112,16 @@ describe("017_deadline_length (#361)", () => {
   });
 });
 
+describe("migrate (023: the bots' LLM notes and cost sub-totals go, design §19.3, §19.4)", () => {
+  it("leaves seats without bot_notes and llm_costs with only its total", async () => {
+    await migrate(real);
+    const columns = async (table: string) =>
+      (await real.query<{ c: string }>("select column_name as c from information_schema.columns where table_schema = current_schema() and table_name = $1 order by 1", [table])).map((r) => r.c);
+    expect(await columns("seats")).not.toContain("bot_notes");
+    expect(await columns("llm_costs")).toEqual(["created_at", "dollars", "game_id", "tokens_in", "tokens_out", "updated_at"]);
+  });
+});
+
 describe("migrate (runner rules)", () => {
   it("refuses two migrations with the same number, before touching the database", async () => {
     const dir = await tempMigrations({ "001_a.sql": "create table a (x int);", "001_b.sql": "select 1;" });
