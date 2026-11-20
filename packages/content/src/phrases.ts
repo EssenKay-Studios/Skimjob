@@ -18,11 +18,13 @@ import type { VoiceId } from "./voices";
  * - defend: it stands by its alibi; trust: {name} is who it trusts;
  * - vote: its ballot is a shakedown of {name}; skip: its ballot is Skip;
  * - deny: it says it pocketed nothing last round; admit: it pocketed {n};
- * - deflect: it has no answer to the question.
+ * - deflect: it has no answer to the question;
+ * - plan: the room it is heading to this round and the {n} coins it says it grabs there (design §15.2);
+ * - deal: it takes a person's split offer, {n} each in {room}; nodeal: the offer doesn't fit, {n} each in {room} does.
  */
 export const PHRASE_KINDS = [
   "bell", "raid", "missing", "wanted", "going", "was", "accuseSeen", "accuseQuiet", "accuseRole", "accuse",
-  "defend", "trust", "vote", "skip", "deny", "admit", "deflect",
+  "defend", "trust", "vote", "skip", "deny", "admit", "deflect", "plan", "deal", "nodeal",
 ] as const;
 export type PhraseKind = (typeof PHRASE_KINDS)[number];
 
@@ -46,6 +48,9 @@ const deadpan: Sheet = {
   deny: ["All in the duffel.", "Pocketed nothing.", "Duffel got all of it.", "Nothing in my pocket.", "Zero pocketed. Noted.", "Handed it all in."],
   admit: ["Pocketed {n}.", "Kept {n}. Noted."],
   deflect: ["Can't say. Check Leads.", "No answer. Anyway.", "Ask the case board.", "Nothing to add."],
+  plan: ["{room}, {n} for me.", "{room}: {n} coins.", "Me: {room}, {n}.", "{n} from {room}. Noted.", "Taking {n}, {room}.", "{room}. Grabbing {n}.", "Plan: {room}, {n}.", "{room} for {n}. Anyway."],
+  deal: ["Deal. {room}, {n} each.", "{room}, {n} each. Noted.", "Fine. {n} each, {room}."],
+  nodeal: ["{room} fits {n} each.", "No. {room}: {n} each.", "Only {n} each, {room}."],
 };
 
 const hothead: Sheet = {
@@ -66,6 +71,9 @@ const hothead: Sheet = {
   deny: ["ALL in the duffel!", "Pocketed NOTHING!", "Nothing in my pocket!", "Duffel got ALL of it!", "ZERO pocketed! Seriously!", "I handed it ALL in!"],
   admit: ["Pocketed {n}! Fine!", "Kept {n}. FINE."],
   deflect: ["No idea! Seriously!", "Can't say! Check Leads!", "Ask the case BOARD!", "Nothing to add! Fine?"],
+  plan: ["{room}! {n} for ME!", "{room}! Taking {n}!", "{n} from {room}! MINE!", "Me! {room}! {n}!", "{room}, {n}. FINE.", "Grabbing {n}! {room}!", "{room}! {n}! NOW!", "{n} in {room}! Seriously!"],
+  deal: ["DEAL! {room}, {n} each!", "Fine! {n} each, {room}!", "{room}, {n} each! DONE!"],
+  nodeal: ["NO! {room} fits {n}!", "{room}? {n} each, MAX!", "Max {n} each, {room}!"],
 };
 
 const smoothie: Sheet = {
@@ -86,6 +94,9 @@ const smoothie: Sheet = {
   deny: ["Friend, all in duffel.", "Every coin's in duffel.", "Pocketed nothing, friend.", "Nothing in my pocket, friends.", "Duffel got it all.", "Not one pocketed, friend."],
   admit: ["Between us, pocketed {n}.", "Friend, I kept {n}."],
   deflect: ["Couldn't say, friend.", "No idea, friends. Leads?", "Ask the case board.", "Nothing to add, friend."],
+  plan: ["{room}, {n}, kindly.", "Friend: {room}, {n}.", "{n} from {room}, friends.", "Between us: {room}, {n}.", "Kindly: {room}, {n}.", "{room}, {n}, friend.", "Taking {n} in {room}.", "My plan: {room}, {n}."],
+  deal: ["Deal: {room}, {n} each.", "Lovely: {n} each, {room}.", "Agreed, {room}: {n} each."],
+  nodeal: ["Friend, {room} fits {n}.", "Sorry, {room}: {n} each.", "Gently: {n} each, {room}."],
 };
 
 const nervous: Sheet = {
@@ -106,6 +117,9 @@ const nervous: Sheet = {
   deny: ["Um, all in duffel.", "Pocketed nothing! Promise!", "Nothing in my pocket. Sorry.", "Duffel got everything. Um.", "I handed it in!", "Zero pocketed. Honest!"],
   admit: ["Sorry. Pocketed {n}.", "Um, I kept {n}."],
   deflect: ["Um, no idea. Sorry.", "Sorry, can't say.", "Oh no. Check Leads?", "Um, ask the board?"],
+  plan: ["Um, {room}, {n}.", "{room}, {n}? Okay?", "Sorry, {room}: {n}.", "Um, {n} in {room}.", "{n} from {room}. Okay?", "Me? {room}, {n}.", "I'll try {room}, {n}.", "{room}, {n}. Sorry."],
+  deal: ["Okay! {room}, {n} each.", "Um, deal. {room}, {n}.", "Phew. {room}, {n} each."],
+  nodeal: ["Um, {room} fits {n}.", "Sorry, {room}: {n} each.", "Um, {n} each? {room}."],
 };
 
 const oldtimer: Sheet = {
@@ -126,6 +140,9 @@ const oldtimer: Sheet = {
   deny: ["All in the duffel, kid.", "Pocketed nothing.", "Nothing in my pocket.", "Duffel got it all.", "Handed it all in.", "Not a coin, kid."],
   admit: ["Kept {n}, kid.", "Pocketed {n}. There."],
   deflect: ["Couldn't tell you, kid.", "No idea. Check Leads.", "Ask the board, kid.", "Nothing to add."],
+  plan: ["Kid, {room}, {n}.", "{room}, {n} for me.", "Working {room}, {n}.", "{n} from {room}, kid.", "{room}. {n}. Old habit.", "Taking {n}, {room}.", "Me: {room}, {n} coins.", "{room}, {n}. Mark it."],
+  deal: ["Deal, kid. {room}, {n}.", "{room}: {n} each. Done.", "Fair. {n} each, {room}."],
+  nodeal: ["Kid, {room} fits {n}.", "{room} takes {n} each.", "No. {n} each, {room}."],
 };
 
 const showbiz: Sheet = {
@@ -146,6 +163,9 @@ const showbiz: Sheet = {
   deny: ["All in the duffel, folks!", "Folks, I pocketed nothing!", "Nothing in my pocket!", "Duffel got it all!", "Every coin handed in!", "Zero pocketed tonight!"],
   admit: ["Confession: pocketed {n}!", "Folks, I kept {n}!"],
   deflect: ["No idea, folks!", "Can't say! Check Leads!", "Ask the case board!", "Nothing to add tonight!"],
+  plan: ["Folks: {room}, {n}!", "{room}, {n} for me!", "Tonight: {room}, {n}!", "{n} from {room}, folks!", "Starring {room}: {n}!", "Me! {room}! {n} coins!", "{room}, {n}. Encore!", "Taking {n} in {room}!"],
+  deal: ["Deal! {room}, {n} each!", "Bravo! {n} each, {room}!", "{room}, {n} each, folks!"],
+  nodeal: ["Folks, {room} fits {n}!", "{room}? {n} each, tops!", "No! {n} each, {room}!"],
 };
 
 const scholar: Sheet = {
@@ -166,6 +186,9 @@ const scholar: Sheet = {
   deny: ["Everything went to duffel.", "I pocketed nothing.", "Pocket: zero. Observe.", "Duffel received it all.", "Handed in, in full.", "Nothing pocketed. Fact."],
   admit: ["Admittedly, I pocketed {n}.", "Fact: I kept {n}."],
   deflect: ["Insufficient evidence.", "Unknown. Consult the Leads.", "The case board knows.", "No data on that."],
+  plan: ["Plan: {room}, {n}.", "Observe: {room}, {n}.", "{room}, {n}. Precisely.", "I take {n}, {room}.", "Note: {n} from {room}.", "Hypothesis: {room}, {n}.", "{room}: {n} coins.", "Recorded: {room}, {n}."],
+  deal: ["Agreed: {room}, {n} each.", "Logical. {n} each, {room}.", "Accepted: {room}, {n} each."],
+  nodeal: ["{room} fits {n} each.", "Math: {room}, {n} each.", "Incorrect. {n} each, {room}."],
 };
 
 const sunny: Sheet = {
@@ -186,6 +209,9 @@ const sunny: Sheet = {
   deny: ["All in the duffel!", "Pocketed nothing, team!", "Nothing in my pocket!", "Duffel got everything! Yay!", "Handed it all in!", "Zero pocketed, promise!"],
   admit: ["Oops! Pocketed {n}!", "I kept {n}. Sorry, team!"],
   deflect: ["No idea! Check Leads!", "Can't say, team!", "Ask the case board!", "Nothing to add! Onward!"],
+  plan: ["{room}, {n} for me!", "Yay! {room}, {n}!", "{n} from {room}, team!", "Taking {n} in {room}!", "{room}! {n}! Fun!", "Me: {room}, {n}!", "{room}, {n}. Woo!", "Plan: {room}, {n}! Yay!"],
+  deal: ["Deal! {room}, {n} each!", "Yay! {n} each, {room}!", "Great! {room}, {n} each!"],
+  nodeal: ["Oops! {room} fits {n}!", "{room}: {n} each, team!", "Hmm! {n} each, {room}!"],
 };
 
 /** Every bot line, by voice and kind. design §15.2 */
