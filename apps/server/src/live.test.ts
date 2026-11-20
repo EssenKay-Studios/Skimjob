@@ -352,7 +352,7 @@ describe("pushing views", () => {
     b.ws.close();
   }, 15_000); // heavy: slow under a full parallel run (QA, PR #31)
 
-  it("a person's public lock-in makes no bot act while another person has yet to lock in (bots don't use lock-in marks; owner decision 2 Nov)", async () => {
+  it("a person's public lock-in makes no bot act while another person has yet to lock in (bots don't use lock-in marks: an owner decision)", async () => {
     // Random bots call an emergency on 5% of the views they act on, so acting on every lock-in would show.
     // design §17.3: the last person's lock-in is the one that locks the bots in.
     for (let g = 0; g < 5; g++) {

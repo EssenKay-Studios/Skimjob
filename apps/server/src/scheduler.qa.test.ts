@@ -427,7 +427,8 @@ describe("transient database errors on a deadline (30c9f9e retry/backoff)", () =
 describe("the alibi and vote windows end 10 s after the whole crew has acted (owner, 18 Nov; design §17.3)", () => {
   it("every alibi in: alibiEarly ends the window; every vote in: closeMeetingEarly ends the meeting; neither restarts", { timeout: 60_000 }, async () => {
     await fresh();
-    forcedSeed = "qa-early-end";
+    // Seed re-picked when the bots started planning together (design §19.3): no bot spends an emergency at random here.
+    forcedSeed = "qa-early-end-2";
     const t = TIMINGS["1h"];
     const { id, host } = await startGame(2, { sessionLength: "1h" });
     expect(await send(id, host, { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } })).toMatchObject({ ok: true });

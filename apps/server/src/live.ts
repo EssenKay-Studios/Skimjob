@@ -69,7 +69,6 @@ import {
   botRandom,
   createBot,
   drawBotIdentity,
-  heardBefore,
   lineFor,
   lineText,
   offerAnswer,
@@ -78,7 +77,9 @@ import {
   planLine,
   planOrder,
   planRandom,
+  settlePlans,
   suspicion,
+  toldHeard,
   whisperFor,
   whisperText,
   type Heard,
@@ -89,7 +90,7 @@ import {
   type Rejection,
   type Whisper,
 } from "@skimjob/bots";
-import { BOT_ANSWERS_TO_ALL, BOT_LINES_PER_WINDOW, BOT_REPEAT_LINES, REPLACE_AFTER_MISSED_ROUNDS, type VoiceId } from "@skimjob/content";
+import { BOT_ANSWERS_TO_ALL, BOT_LINES_PER_WINDOW, BOT_REPEAT_LINES, EVENTS, REPLACE_AFTER_MISSED_ROUNDS, type VoiceId } from "@skimjob/content";
 import {
   isOver,
   handleCommand,
@@ -353,7 +354,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
   /** Per game, the view text each bot last acted on. */
   const botSeen = new Map<string, Map<PlayerId, string>>();
   /** Per game, the plan each bot seat last told (stored in `seats.bot_plan`). */
-  const botTold = new Map<string, Map<PlayerId, Plan & { readonly round: number }>>();
+  const botTold = new Map<string, Map<PlayerId, Plan & { readonly round: number; readonly said: boolean }>>();
   const botRefusals: (Rejection & { gameId: string })[] = [];
   const seatOf = new WeakMap<FastifyRequest, { player: PlayerId; expiresAt: number }>();
   /** Per game, the host's pause and the seats bots are standing in for (server-only rows), read once. */
@@ -383,7 +384,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const known = bots.get(gameId);
     if (known) return known;
     // A bot seat, or a human seat a bot is standing in for (M2-13).
-    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null; bot_plan: (Plan & { round: number }) | string | null }>(
+    const rows = await db.query<{ player_id: string; seat_no: number; bot_personality: PersonalityId; stand_in_round: number | null; bot_seen: string | null; bot_plan: (Plan & { round: number; said: boolean }) | string | null }>(
       `select player_id, seat_no, coalesce(bot_personality, stand_in) as bot_personality, stand_in_round, bot_seen, bot_plan from seats
        where game_id = $1 and (bot_personality is not null or stand_in is not null) and player_id is not null order by seat_no`,
       [gameId],
@@ -466,30 +467,42 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     }
   };
   /**
-   * A bot tells its plan (design §15.2, §19.3): kept on its seat, whispered to every other bot (people
-   * get the DM notice) and, once per plan, said in crew chat from the catalog (not in Learn the game).
+   * A bot tells its plan (design §15.2, §19.3): kept on its seat (with whether its plan line is out) and,
+   * when new or changed, whispered to every other bot (people get the DM notice).
    */
-  const tell = async (gameId: string, state: GameState, seat: BotSeat, plan: Plan, line = true) => {
+  const tell = async (gameId: string, state: GameState, seat: BotSeat, plan: Plan, said: boolean) => {
     const round = state.round;
-    botTold.get(gameId)!.set(seat.player, { round, ...plan });
-    await db.query("update seats set bot_plan = $3 where game_id = $1 and player_id = $2", [gameId, seat.player, JSON.stringify({ round, ...plan })]);
+    const was = botTold.get(gameId)!.get(seat.player);
+    const changed = was?.round !== round || was.room !== plan.room || was.coins !== plan.coins;
+    if (!changed && was.said === said) return;
+    const entry = { round, room: plan.room, coins: plan.coins, said };
+    botTold.get(gameId)!.set(seat.player, entry);
+    await db.query("update seats set bot_plan = $3 where game_id = $1 and player_id = $2", [gameId, seat.player, JSON.stringify(entry)]);
+    if (!changed) return;
     const view = viewFor(state, seat.player);
     const whisper: Whisper = { kind: "plan", round, ...plan };
     for (const to of state.config.players.filter((p) => p.isBot && p.id !== seat.player)) {
       const r = await chat.whisper(gameId, seat.player, to.id, whisper, whisperText(view, whisper));
       deliver(gameId, r.message, r.notice);
     }
-    if (line) await say(gameId, state, seat, () => planLine(plan), `plan\0${round}\0${plan.room}\0${plan.coins}`);
+  };
+  /** A bot says its told plan in crew chat, once (none in Learn the game: `say` refuses there). design §15.2 */
+  const sayPlan = async (gameId: string, state: GameState, seat: BotSeat) => {
+    const plan = botTold.get(gameId)!.get(seat.player)!;
+    await say(gameId, state, seat, () => planLine(plan), `plan\0${plan.round}\0${plan.room}\0${plan.coins}`);
+    await tell(gameId, state, seat, plan, true);
   };
 
   /**
-   * The bots' planning (design §17.3, §19.3). The plan step: the bot seats (stand-ins aside) plan in
-   * the round's order, each on its turn (`wake`: the scheduler's `botPlan` row) knowing the plans
-   * told before it, and tell theirs. The lock-in: once every human seat has locked in (with none,
-   * once every bot has planned), or at the hard stop (`wake.turn` null), every bot seat still to lock
-   * in plans again with all it has heard, tells a plan that changed, and locks it in; the bots in the
-   * plan order, then the stand-ins. Never waits on another bot. Idempotent, so a restart just
-   * carries on from what is stored.
+   * The bots' planning (design §17.3, §19.3).
+   * - The plan round, as planning starts: the bot seats (stand-ins aside) settle their rooms and even
+   *   shares among themselves (`settlePlans`, in the round's order) and whisper them; then they say them
+   *   in crew chat one by one, a turn each (`wake`: the scheduler's `botPlan` rows).
+   * - The lock-in: once every human seat has locked in (with none, once every bot has said its plan),
+   *   or at the hard stop (`wake.turn` null), the bots settle again with all that people said by then,
+   *   tell (and say) what changed, say what they haven't, and lock in; then the stand-ins, with what is
+   *   told to them and the bots' plans (said in crew chat). Never waits on another bot. Idempotent, so a
+   *   restart carries on from what is stored.
    */
   const planBots = async (gameId: string, start: GameState, seats: readonly BotSeat[], wake?: BotsWake): Promise<GameState> => {
     let state = start;
@@ -498,32 +511,39 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const seed = crewSeed(state.config.seed);
     const isBot = new Set(state.config.players.filter((p) => p.isBot).map((p) => p.id));
     const order = planOrder(seed, round, seats.filter((s) => isBot.has(s.player)).map((s) => s.player));
+    const seatOf = (player: PlayerId) => seats.find((s) => s.player === player)!;
     const told = botTold.get(gameId)!;
-    const planned = (player: PlayerId) => told.get(player)?.round === round;
+    const now = (player: PlayerId) => (told.get(player)?.round === round ? told.get(player) : undefined);
     const standIns = (await controlRows(gameId)).standIns;
     const humans = state.config.players.filter((p) => !p.isBot && !standIns.includes(p.id)).map((p) => p.id);
-    const lockNow = () => wake?.turn === null || (humans.every((h) => lockedIn(state).includes(h)) && (humans.length > 0 || order.every(planned)));
-    const planOf = async (seat: BotSeat) => {
-      const heard = heardBefore(await heardBy(gameId, seat), order, seat.player, round);
-      return { heard, plan: planFor(viewFor(state, seat.player), PERSONALITIES[seat.personality], planRandom(seed, seat.player, round), heard) };
-    };
-    const through = lockNow() ? order.length - 1 : (wake?.turn ?? -1);
-    for (const [i, player] of order.entries()) {
-      const seat = seats.find((s) => s.player === player)!;
-      if (i > through || planned(player) || lockedIn(state).includes(player)) continue;
-      const { plan } = await planOf(seat);
-      if (plan) await tell(gameId, state, seat, plan.told);
+    const lockNow = () => wake?.turn === null || (humans.every((h) => lockedIn(state).includes(h)) && (humans.length > 0 || order.every((p) => now(p)?.said)));
+    /** What each bot hears besides the other bots' plans this round, which the plan round passes itself. */
+    const base = new Map<PlayerId, Heard[]>();
+    for (const p of order) base.set(p, (await heardBy(gameId, seatOf(p))).filter((h) => !(h.whisper.kind === "plan" && h.whisper.round === round && h.from !== p && isBot.has(h.from))));
+    const heardOf = (p: PlayerId, so: ReadonlyMap<PlayerId, Plan>) => [...base.get(p)!, ...toldHeard(round, new Map([...so].filter(([id]) => id !== p)))];
+    const settle = () =>
+      settlePlans(order, (p, so) => planFor(viewFor(state, p), PERSONALITIES[seatOf(p).personality], planRandom(seed, p, round), heardOf(p, so), order)?.told ?? null);
+    // The plan round, once (again if a restart cut it short).
+    if (order.some((p) => !now(p) && !lockedIn(state).includes(p))) {
+      const settled = settle();
+      for (const p of order) if (settled.has(p)) await tell(gameId, state, seatOf(p), settled.get(p)!, now(p)?.said ?? false);
     }
+    // design §15.2: the plan lines, one turn each.
+    if (wake?.turn != null) for (const p of order.slice(0, wake.turn + 1)) if (now(p) && !now(p)!.said) await sayPlan(gameId, state, seatOf(p));
     if (!lockNow()) return state;
-    for (const seat of [...order.map((p) => seats.find((s) => s.player === p)!), ...seats.filter((s) => !isBot.has(s.player))]) {
+    const settled = settle();
+    for (const p of order) {
+      if (lockedIn(state).includes(p) || !settled.has(p)) continue;
+      const was = now(p);
+      const changed = !was || was.room !== settled.get(p)!.room || was.coins !== settled.get(p)!.coins;
+      await tell(gameId, state, seatOf(p), settled.get(p)!, (was?.said ?? false) && !changed);
+      if (!now(p)!.said) await sayPlan(gameId, state, seatOf(p));
+    }
+    const plans = new Map(order.flatMap((p) => (now(p) ? [[p, { room: now(p)!.room, coins: now(p)!.coins }] as const] : [])));
+    for (const seat of [...order.map(seatOf), ...seats.filter((s) => !isBot.has(s.player))]) {
       if (isOver(state.phase) || state.phase.kind !== "planning" || lockedIn(state).includes(seat.player)) continue;
-      let heard = await heardBy(gameId, seat);
-      if (isBot.has(seat.player)) {
-        const again = await planOf(seat);
-        const was = told.get(seat.player);
-        if (again.plan && (!planned(seat.player) || was?.room !== again.plan.told.room || was.coins !== again.plan.told.coins)) await tell(gameId, state, seat, again.plan.told);
-        heard = heardBefore(await heardBy(gameId, seat), order, seat.player, round);
-      }
+      // A bot hears the settled plans; a stand-in the bots' plans as they said them in crew chat.
+      const heard = isBot.has(seat.player) ? heardOf(seat.player, plans) : [...(await heardBy(gameId, seat)), ...toldHeard(round, plans)];
       const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, `lock\0${round}`), crewSeed: seed });
       // Its move and the perk bought with it (design §12); everything else it does when its view changes.
       for (const command of agent.act(viewFor(state, seat.player), heard, true).filter((c) => c.type === "submitMove" || c.type === "buyPerk")) {
@@ -543,7 +563,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const isBot = new Set(state.config.players.filter((p) => p.isBot).map((p) => p.id));
     const order = planOrder(crewSeed(state.config.seed), round, seats.filter((s) => isBot.has(s.player)).map((s) => s.player));
     const locked = lockedIn(state);
-    const next = order.findIndex((p) => botTold.get(gameId)?.get(p)?.round !== round && !locked.includes(p));
+    // The next plan line to say (design §15.2).
+    const next = order.findIndex((p) => botTold.get(gameId)?.get(p)?.round === round && !botTold.get(gameId)!.get(p)!.said);
     const turn = next < 0 ? null : next;
     return { turn, gap: botRandom(botSeed(state.config.seed, "plan-gap", `${round}\0${turn}`))(), unlocked: seats.some((s) => !locked.includes(s.player)) };
   };
@@ -699,7 +720,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     // A whisper sent while planning round N is about round N − 1 (bots' `Whisper`): the last resolved round then.
     const round = viewFor(read, message.from).ledger.reduce((r, { event: e }) => (e.type === "roundResolved" ? Math.max(r, e.round) : r), 0) + 1;
     const rooms = viewFor(read, message.from).rooms.map((id) => ({ id, name: jobFor(read.config).rooms[id]?.name ?? id }));
-    const note = await readChat(options.read(gameId), message.text, { from: message.from, players: read.config.players.map((p) => ({ id: p.id, name: p.name })), rooms });
+    // design §3.1, §13: the most coins a visitor can grab, a room's limit with an event's surge.
+    const surge = Math.max(0, ...Object.values(EVENTS).map((e) => (e.effect.kind === "roomSurge" ? e.effect.extraCoins : 0)));
+    const maxCoins = Math.max(...Object.values(jobFor(read.config).rooms).map((r) => r.coins)) + surge;
+    const note = await readChat(options.read(gameId), message.text, { from: message.from, players: read.config.players.map((p) => ({ id: p.id, name: p.name })), rooms, maxCoins });
     if (!note) return;
     await store.withGameLock(gameId, async () => {
       const state = await store.load(gameId);
@@ -738,7 +762,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
           const answer = offerAnswer(viewFor(state, seat.player), offer, await heardBy(gameId, seat));
           if (!answer) continue;
           await say(gameId, state, seat, () => answer, message.id);
-          if (answer.kind === "deal") await tell(gameId, state, seat, { room: offer.room, coins: offer.coins }, false);
+          if (answer.kind === "deal") await tell(gameId, state, seat, { room: offer.room, coins: offer.coins }, true);
         }
       }
     });

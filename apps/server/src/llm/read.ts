@@ -18,16 +18,17 @@ export type ChatNote =
   | { readonly kind: "plan"; readonly room: RoomId; readonly coins: number | null }
   | { readonly kind: "split"; readonly room: RoomId; readonly coins: number };
 
-/** The public table a message is read against: who wrote it, the players and this game's rooms, each by id and name. */
+/** The public table a message is read against: who wrote it, the players and this game's rooms, each by id and name, and the most coins a visitor can grab in any of them (design §3.1, with an event's surge). */
 export interface ReadTable {
   readonly from: PlayerId;
   readonly players: readonly { readonly id: PlayerId; readonly name: string }[];
   readonly rooms: readonly { readonly id: RoomId; readonly name: string }[];
+  readonly maxCoins: number;
 }
 
 const ASKS: readonly Ask[] = ["where", "suspect", "pocket", "other"];
-/** The coin counts a plan or an offer may name: 1 up to the most any room offers a visitor (design §3.1, with an event's surge). */
-const COINS = ["1", "2", "3", "4", "5"] as const;
+/** The coin counts a plan or an offer may name: 1 up to the table's most. */
+const coinsOf = (table: ReadTable): string[] => Array.from({ length: table.maxCoins }, (_, i) => String(i + 1));
 const MAX_TOKENS = 80;
 
 const SYSTEM = [
@@ -52,7 +53,7 @@ export function readPromptFor(text: string, table: ReadTable): LlmRequest {
       player: { type: "string", enum: [...players.map((p) => p.id), ""] },
       room: { type: "string", enum: [...table.rooms.map((r) => r.id), ""] },
       ask: { type: "string", enum: [...ASKS, ""] },
-      coins: { type: "string", enum: [...COINS, ""] },
+      coins: { type: "string", enum: [...coinsOf(table), ""] },
     },
     required: ["kind", "player", "room", "ask", "coins"],
   };
@@ -72,7 +73,7 @@ export async function readChat(llm: LlmProvider, text: string, table: ReadTable)
   const room = table.rooms.find((r) => r.id === json.room)?.id;
   if (json.kind === "sighting") return player !== undefined && room !== undefined ? { kind: "sighting", player, room } : null;
   if (json.kind === "warning") return player !== undefined ? { kind: "warning", player } : null;
-  const coins = COINS.find((c) => c === json.coins);
+  const coins = coinsOf(table).find((c) => c === json.coins);
   if (json.kind === "plan") return room !== undefined && (coins !== undefined || json.coins === "") ? { kind: "plan", room, coins: coins === undefined ? null : Number(coins) } : null;
   if (json.kind === "split") return room !== undefined && coins !== undefined ? { kind: "split", room, coins: Number(coins) } : null;
   if (json.kind !== "question") return null;

@@ -95,7 +95,7 @@ type Msg = { from_player: string; to_player: string | null; text: string | null;
 const messages = (id: string) => db.query<Msg>("select from_player, to_player, text, whisper from chat_messages where game_id = $1 order by n", [id]);
 const planWhispers = async (id: string, round = 1) => (await messages(id)).filter((m) => m.to_player !== null && m.whisper?.kind === "plan" && m.whisper.round === round);
 const told = async (id: string) =>
-  new Map((await db.query<{ player_id: string; bot_plan: { round: number; room: string; coins: number } | null }>("select player_id, bot_plan from seats where game_id = $1", [id])).filter((r) => r.bot_plan).map((r) => [r.player_id, r.bot_plan!]));
+  new Map((await db.query<{ player_id: string; bot_plan: { round: number; room: string; coins: number; said: boolean } | null }>("select player_id, bot_plan from seats where game_id = $1", [id])).filter((r) => r.bot_plan).map((r) => [r.player_id, r.bot_plan!]));
 const rows = async (id: string) => db.query<{ key: string; due: number }>("select key, (extract(epoch from due_at) * 1000)::float8 as due from deadlines where game_id = $1 order by due_at, key", [id]);
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 /** Runs every row due by `at` (the clock moves there). */
@@ -125,12 +125,15 @@ async function send(server: FastifyInstance, id: string, who: string, cmd: unkno
 /** The catalog's lines of `kind` in every voice, as patterns, slots as wildcards. */
 const linesOf = (kind: "plan" | "going" | "deal" | "nodeal") => VOICES.flatMap((v) => PHRASES[v.id][kind]).map((l) => new RegExp(`^${l.replace(/[.*+?^$()|[\]\\!]/g, "\\$&").replace(/\{room\}|\{n\}/g, ".+")}$`));
 
-describe("the plan step: one bot after another (design §19.3)", () => {
-  it("each bot plans 1–4 s after the one before, in the round's order, whispers its plan to every other bot and says it in crew chat; none locks in", async () => {
+describe("the plan round: the bots settle first, then say their plans one after another (design §19.3)", () => {
+  it("as planning starts every bot's plan is settled and whispered to every other bot; each says it in crew chat 1–4 s after the one before, in the round's order; none locks in", async () => {
     const { id, bots } = await startGame(app, 0, 3);
     const s = await load(id);
     const order = planOrder(sha(`crew\0${s.config.seed}`), 1, bots);
-    expect(await told(id)).toEqual(new Map());
+    const plans = await told(id);
+    expect([...plans.keys()].sort()).toEqual([...bots].sort());
+    const said = async () => (await messages(id)).filter((m) => m.to_player === null && bots.includes(m.from_player) && [...linesOf("plan"), ...linesOf("going")].some((r) => r.test(m.text ?? ""))).map((m) => m.from_player);
+    expect(await said()).toEqual([]);
     let last = clock.now();
     for (let k = 0; k < bots.length; k++) {
       const turn = (await rows(id)).find((r) => r.key.startsWith("botPlan:"))!;
@@ -139,12 +142,13 @@ describe("the plan step: one bot after another (design §19.3)", () => {
       expect(due - last).toBeGreaterThanOrEqual(T.botPlanGapMs[0]);
       expect(due - last).toBeLessThanOrEqual(T.botPlanGapMs[1]);
       await until(app, due - 1);
-      expect((await told(id)).size).toBe(k);
+      expect(await said()).toEqual(order.slice(0, k));
       await until(app, due);
       last = due;
-      expect([...(await told(id)).keys()].sort()).toEqual(order.slice(0, k + 1).sort());
+      expect(await said()).toEqual(order.slice(0, k + 1));
     }
-    const plans = await told(id);
+    // The lines said the settled plans: nothing was told twice.
+    expect(await told(id)).toEqual(new Map([...plans].map(([p, x]) => [p, { ...x, said: true }])));
     const whispers = await planWhispers(id);
     for (const bot of bots) {
       const mine = whispers.filter((w) => w.from_player === bot);
@@ -190,6 +194,20 @@ describe("lock-in order: the bots go after the people (design §17.3)", () => {
     const after = await load(id);
     expect(after.phase).toMatchObject({ kind: "alibi", round: 1 });
     expect(after.log.filter((e) => e.type === "defaultMoveAssigned").map((e) => (e as { player: string }).player)).toEqual(after.playerOrder.filter((p) => !bots.includes(p)));
+  });
+
+  it("a hard stop planned late in the round (a stand-in, a deploy) is due by the round's deadline, not after it", async () => {
+    const { id, bots } = await startGame(app, 0, 3);
+    const start = clock.now();
+    await db.query("delete from deadlines where game_id = $1 and key = 'botsLockIn:1'", [id]);
+    clock.advance(T.roundMs - 2_000);
+    await app.live.settle(id);
+    const stop = (await rows(id)).find((r) => r.key === "botsLockIn:1")!;
+    expect(Math.round(Number(stop.due))).toBe(clock.now());
+    await until(app, clock.now());
+    expect(lockedIn(await load(id)).sort()).toEqual([...bots].sort());
+    expect((await load(id)).phase).toMatchObject({ kind: "planning", round: 1 });
+    expect(clock.now()).toBeLessThan(start + T.roundMs);
   });
 
   it("untimed (Learn the game): no hard stop; the bots whisper their plans, say none in crew chat, wait for the person and lock in as soon as they have", async () => {
@@ -242,14 +260,16 @@ describe("lock-in order: the bots go after the people (design §17.3)", () => {
     await server.ready();
     const { id, bots } = await startGame(server, 0, 3);
     const start = clock.now();
+    const said = async () => [...(await told(id)).values()].filter((p) => p.said).length;
+    expect((await told(id)).size).toBe(bots.length);
     const first = (await rows(id)).find((r) => r.key === "botPlan:1:0")!;
     await until(server, Math.round(Number(first.due)));
-    expect((await told(id)).size).toBe(1);
+    expect(await said()).toBe(1);
     await server.close();
     server = boot();
     await server.ready();
     await server.live.botsIdle();
-    expect((await told(id)).size).toBe(1);
+    expect(await said()).toBe(1);
     await planAll(server, id);
     await until(server, start + T.roundMs - T.botsLockInMarginMs);
     const s = await load(id);
@@ -271,7 +291,10 @@ describe("leak test: plans reach people only as DM notices and crew lines (desig
     const whispers = await planWhispers(id);
     expect(whispers.length).toBe(bots.length * (bots.length - 1));
     const frames = raw.map((t) => JSON.parse(t) as ServerMessage);
-    await vi.waitFor(() => expect(raw.map((t) => JSON.parse(t) as ServerMessage).filter((m) => "dmNotice" in m)).toHaveLength(whispers.length), quick);
+    // The plans were whispered as planning started: their notices came in the chat history, any later ones live.
+    const notices = () => raw.map((t) => JSON.parse(t) as ServerMessage).flatMap((m) => ("dmNotice" in m ? [m.dmNotice] : "chatHistory" in m ? m.chatHistory.dmNotices : []));
+    const dms = (await messages(id)).filter((m) => m.to_player !== null);
+    await vi.waitFor(() => expect(notices()).toHaveLength(dms.length), quick);
     const all = raw.join("\n");
     expect(all).not.toContain('"whisper"');
     expect(all).not.toContain("bot_plan");
@@ -303,8 +326,9 @@ describe("reading people's plans and split offers (design §19.3)", () => {
     const filed = (await messages(id)).filter((m) => m.from_player === humans[0]!.player && m.whisper);
     expect(filed.map((m) => m.whisper)).toEqual([{ kind: "plan", round: 1, room: plan.room, coins: 1 }]);
     const before = (await messages(id)).length;
-    answer = () => note({ kind: "split", room: plan.room, coins: "5" });
-    await say("5 each?");
+    // 4 each: past any room's limit (the most a plan can name, a Vault with an event's surge).
+    answer = () => note({ kind: "split", room: plan.room, coins: "4" });
+    await say("4 each?");
     const nodeal = (await messages(id)).slice(before).filter((m) => m.from_player === bot && m.to_player === null);
     expect(nodeal.some((m) => linesOf("nodeal").some((r) => r.test(m.text ?? "")))).toBe(true);
     const mid = (await messages(id)).length;
@@ -312,7 +336,7 @@ describe("reading people's plans and split offers (design §19.3)", () => {
     await say("1 each?");
     const deal = (await messages(id)).slice(mid).filter((m) => m.from_player === bot && m.to_player === null);
     expect(deal.some((m) => linesOf("deal").some((r) => r.test(m.text ?? "")))).toBe(true);
-    expect((await told(id)).get(bot)).toEqual({ round: 1, room: plan.room, coins: 1 });
+    expect((await told(id)).get(bot)).toMatchObject({ round: 1, room: plan.room, coins: 1 });
     ws.close();
     expect(bots).toContain(bot);
   }, 30_000);

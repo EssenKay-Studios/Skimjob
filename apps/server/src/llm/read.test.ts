@@ -17,6 +17,7 @@ const TABLE: ReadTable = {
     { id: "lobby", name: "Lobby" },
     { id: "vault", name: "Vault" },
   ],
+  maxCoins: 5,
 };
 
 /** A provider that answers every call with `json` (or fails), and keeps the requests. */
