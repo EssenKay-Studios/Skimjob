@@ -7,7 +7,7 @@
 //                                    balanced by apps/web/e2e/shard-weights.json; warns for a test without a weight
 //   node scripts/scope.mjs --weights <report.json>   write shard-weights.json from the Playwright JSON report of a full run
 // unit: "all", "" (none) or package dirs ("scripts" for the runner's tests); tags: "all", "" (none) or a Playwright --grep regex;
-// sim: games; pipeline: run the pipeline checks (gate.qa.test.sh, shellcheck, actionlint).
+// sim: games; pipeline: the change touches repo tooling (scripts/ or .github/), so the scripts unit tests run.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
@@ -233,7 +233,6 @@ function main(mode) {
   if (s.unit) run("pnpm", ["test", ...(s.unit === "all" ? [] : s.unit.split(" "))]);
   if (s.tags) run("npx", ["playwright", "test", "--pass-with-no-tests", ...(s.tags === "all" ? [] : ["--grep", s.tags])], join(root, "apps/web"));
   if (s.sim) run("bash", ["scripts/sim-smoke.sh", String(s.sim)]);
-  if (s.pipeline) run("bash", ["docs/pipeline/gate.qa.test.sh"]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv[2]);
