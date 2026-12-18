@@ -280,30 +280,9 @@ Three cleanup rules hold from start to finish:
 
 ---
 
-## How to run it: orchestrator and agents
+## How to run it
 
-### Roles and models
-
-| Agent | Model | Does |
-|---|---|---|
-| **Orchestrator (PM)** | Opus 5.5 | Plans, writes briefs, folds `## Decisions` into `docs/decisions.md`, turns `## Follow-ups` into GitHub issues and keeps the R7 board current, reports to the owner. Never writes code. |
-| **Developer** | the issue's Effort field | Builds one task per PR (`docs/pipeline/builder.md`). |
-| **Reviewer** | Opus | The one reviewer, posting as karthik24iyer (`reviewer.md`). Never merges, never pushes. |
-| **QA** | Opus | Adversarial tests, pushes once, posts the verdict (`qa.md`). Never merges. |
-
-Each step runs on the account and host the ticket's labels choose; the builder's model comes from the issue's Effort field, and review and QA run on Opus (`docs/pipeline/agents.md`). The runner rebases branches onto `main` itself, with no agent. The order and the rules are in `docs/pipeline/common.md`.
-
-### Kickoff prompt for the new chat
-
-> You are the PM/orchestrator for Skimjob (github.com/EssenKay-Studios/Skimjob, Project "Heist And Coop"), running milestone **R7 Simplified** from `docs/simplified.md`. Don't write code yourself. The runner builds, reviews, QAs and merges each ticket (build → CI → review → QA → merge, `docs/pipeline/common.md`); you fold `## Decisions`, file `## Follow-ups`, and keep the board and STATUS current (`docs/pipeline/HANDOFF.md`).
->
-> Start by cloning the repo and reading CLAUDE.md, docs/simplified.md, docs/STATUS.md, docs/decisions.md, docs/pipeline/HANDOFF.md and the briefs in docs/pipeline/ ("Where you run" in common.md). Rebuild the live state from GitHub: list open PRs and run `bash docs/pipeline/verdicts.sh <PR>` on each. Treat agents from earlier sessions as dead.
->
-> Continue from where `docs/STATUS.md` says things stand. Build straight on main: no downtime concerns, no R6 code kept alive. Owner checkpoints in the plan are hard stops: don't pass one without my approval.
->
-> Start a ticket only when I have added exactly one account label and one host label, and the Effort field set, and run each step where and on what they say (`docs/pipeline/agents.md`). When `docs/pipeline/verdicts.sh <PR>` says mergeable, the runner merges it with `merge.sh`. Commits are authored as karthik24iyer <karthik24iyer@gmail.com>, with no Claude co-author or session lines.
->
-> Send me a short update about every 15 minutes, and ask me only for real decisions, as multiple-choice questions with a recommended option.
+Since 18 Nov 2026 work runs by hand from the owner's Mac: a Claude Code session builds one change, runs the local checks (`docs/testing.md`), gets an independent agent review, and squash-merges it into `main`. The agent pipeline (runner, merge gate, cloud jobs) and GitHub Actions are shut down (owner, 18 Dec); the old pipeline is in `docs/archive/pipeline/`. Ticket tracking is moving to Notion. Decisions and follow-ups still go into the repo docs: `docs/decisions.md` and `docs/STATUS.md`.
 
 ### Step by step
 
@@ -389,9 +368,9 @@ How tests run is in `docs/testing.md`; CI runs the full suite on every PR. For R
 - Bot games in e2e use the fastest timing preset and a fixed seed.
 - Every bug fix adds a test that would have caught it.
 
-### Briefs
+### Before a database change
 
-The pipeline rules are in `docs/pipeline/`. Every brief also gets a hard time limit (builder 30–50 min, reviewer 10–30, QA 15–35). Before any database change on Lightsail, take a `pg_dump`.
+Take a `pg_dump` on Lightsail first.
 
 ## Out of scope for R7
 

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 
-// docs/pipeline/common.md: `bg.sh wait` returns inside the terminal tool's 60 s limit, measured against a deadline.
+// `bg.sh wait` returns inside the terminal tool's 60 s limit, measured against a deadline.
 const dir = mkdtempSync(join(process.cwd(), "..", ".skimjob-bg-test-"));
 const bg = (...args: string[]) => execFileSync("bash", ["scripts/bg.sh", ...args], { env: { ...process.env, BG_DIR: dir }, encoding: "utf8" });
 afterAll(() => {

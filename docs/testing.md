@@ -12,8 +12,8 @@ All tests are seeded and deterministic. Nothing reads the wall clock (the server
 | QA tests | `*.qa.test.ts` | Adversarial and edge cases per feature (written by QA for each PR). | `pnpm test` |
 | Engine properties | `packages/engine/src/invariants.prop.test.ts` | Invariants under random configs and command streams (below). | `pnpm test` or `npx vitest run packages/engine/src/invariants.prop.test.ts` |
 | Server scenarios | `apps/server/src/scenarios.int.test.ts` | Named end-to-end stories over the real HTTP + WebSocket API on PGlite. | `pnpm test` (`pnpm test:pg` for real Postgres) |
-| Web e2e | `apps/web/e2e/*.spec.ts` | User journeys in Chromium at phone and desktop sizes, responsive rules; every test title carries one feature tag. Size checks wait for the entrance animations to finish first: a box measured mid-animation can come out at 43.99 px. | `pnpm test:e2e` (CI: 6 shards by test, `node scripts/scope.mjs --shard i/6`, see "Shards" below; ports and clock via `E2E_*` env, see `playwright.config.ts`) |
-| Simulation suite | `apps/sim/src/suite/` | The balance targets and role parity over the whole settings matrix, with confidence intervals (below). Manual: long. | `pnpm sim:suite`, or the "Sim suite" workflow |
+| Web e2e | `apps/web/e2e/*.spec.ts` | User journeys in Chromium at phone and desktop sizes, responsive rules; every test title carries one feature tag. Size checks wait for the entrance animations to finish first: a box measured mid-animation can come out at 43.99 px. | `pnpm test:e2e` (ports and clock via `E2E_*` env, see `playwright.config.ts`; "Shards" below splits a run across machines) |
+| Simulation suite | `apps/sim/src/suite/` | The balance targets and role parity over the whole settings matrix, with confidence intervals (below). Manual: long. | `pnpm sim:suite` |
 | Simulator smoke | `scripts/sim-smoke.sh` | 200 all-bot games each at 3/6/12 players (events on, the standard deal) end with no refused bot command. | `bash scripts/sim-smoke.sh [games]` |
 | Typecheck | every workspace | Strict TS. New event or command types must fail exhaustive switches. | `pnpm typecheck` |
 | Dead code | every workspace | `knip` fails on unused files, exports and dependencies (`knip.json`; zero today, keep it so). | `pnpm knip` |
@@ -22,43 +22,41 @@ All tests are seeded and deterministic. Nothing reads the wall clock (the server
 
 ## Scoped tests
 
-CI (`.github/workflows/ci.yml`) and, locally, `pnpm test:scoped` and `pnpm precheck` run only what a diff needs, decided by `scripts/scope.mjs`. On a PR, CI's first job (Scope) feeds the PR's changed paths to it; the other jobs run or skip on its answer. Every push to `main` and the nightly run have no diff, so they run everything: all unit tests, all e2e on 6 shards, the 200-game sim smoke and the pipeline checks. Once QA has passed on a PR, the runner dispatches the same full run on its branch; its `Full suite` check is the merge-time run the gate needs (`docs/pipeline/common.md` "The merge gate"). Nothing deploys from CI; releases go to Lightsail by hand (`docs/deploy.md`).
+`pnpm test:scoped` and `pnpm precheck` run only what a diff needs, decided by `scripts/scope.mjs`. There is no CI on GitHub (Actions was shut down on 18 Dec 2026), so these local runs and a full `pnpm test` plus the e2e suite before a merge are the checks. Nothing deploys from CI; releases go to Lightsail by hand (`docs/deploy.md`).
 
 **Feature tags and `features.json`.** Every e2e test title carries exactly one feature tag (`@board`, `@move`, `@meeting`, `@chat`, `@shop`, `@reveal`, `@lobby`, `@auth`, `@host`, `@caseboard`; new ones arrive with their feature). `apps/web/e2e/features.json` maps only **entry points** to tags: the web screens and top-level panels, and the engine and server modules that implement a feature (`packages/engine/src/meeting.ts` is `@meeting`, `apps/server/src/chat.ts` is `@chat`). An entry can list several tags, or `"*"` for a shared module (`live.ts`, `store.ts`, `db.ts`, ...) whose change, or a change to anything it imports, runs everything.
 
 **From a diff to a local run.** For each changed file the script follows the import graph (workspace packages included) up to the entry points that depend on it, stopping at each, and runs the union of their tags. A shared module (`api.ts`, `router.ts`, `useGame.ts`, the UI kit) reaches several entries, so it runs everything. A file that reaches no entry, or 3+ tags, runs everything too, and so does a file that a `"*"` module imports (bots, which `live.ts` uses, included). A deleted or renamed spec runs nothing; a deleted source file runs everything (its importers changed too, but nothing is left to follow).
 
-Every CI run does the static checks (case-colliding paths, typecheck, knip, the theme-token lint, `scope.mjs --check`). On top:
+Every scoped run does the static checks (case-colliding paths, typecheck, knip, the theme-token lint, `scope.mjs --check`). On top:
 
 | Changed | Runs |
 |---|---|
-| Docs only (`*.md`, `docs/**` except `docs/pipeline/`) | Nothing more: no unit, sim or e2e. `docs/design.md` also runs the content and web unit tests that check it |
-| Pipeline (`docs/pipeline/**`, `scripts/agent-*`, `scripts/runner*`, `.github/**`) | The `scripts/` unit tests and the pipeline job: `gate.qa.test.sh`, shellcheck (warnings) on every `*.sh`, actionlint (locally `test:scoped` runs the gate test). No sim or e2e |
+| Docs only (`*.md`, `docs/**`) | Nothing more: no unit, sim or e2e. `docs/design.md` also runs the content and web unit tests that check it |
+| Repo tooling (`scripts/agent-*`, `scripts/runner*`, `.github/**`) | The `scripts/` unit tests. No sim or e2e |
 | Any code | Unit, property and server tests of the changed packages and the packages that depend on them; the e2e tags from the graph |
 | A unit test file | That package's unit tests only. A changed spec runs its own tag |
-| Engine, content or bots | Also the engine package (property tests, `viewFor` leak scrub) and the sim smoke at 3/6/12 players (CI 200 games, locally 50) |
+| Engine, content or bots | Also the engine package (property tests, `viewFor` leak scrub) and the sim smoke at 3/6/12 players (50 games locally, 200 in a full run) |
 | Server | Also `@lobby @host` (the web client depends on the server's contract); its scenario tests are among its unit tests |
 | Config (`package.json`, lockfile, `tsconfig*`, vitest or playwright config, other `scripts/`), `features.json`, the scoping script, any other non-source file | **Everything** |
 
-Changes of several kinds run the union. CI's e2e shards balance only the tests whose tag matches; a shard with none passes.
+Changes of several kinds run the union.
 
-If `main` or the nightly run fails, merging stops until a fix-forward PR is green; that PR adds the test that would have caught it.
+If the full suite fails on `main`, merging stops until a fix-forward change passes; it adds the test that would have caught it.
 
-**The gate.** The always-on **CI ok** job depends on every other job and fails when any job that ran failed or was cancelled; a job skipped by scope is fine. Branch protection and the merge gate (`docs/pipeline/verdicts.sh`, which needs every check-run on the head green and a `CI ok` check-run that completed with success: missing, pending, skipped or neutral is a no) rely on it.
+**Adding a feature.** Give each new screen, panel or feature module an entry in `features.json`, tag its specs, and run `node scripts/scope.mjs --check` (`pnpm precheck` runs it). QA's edge-case specs go in `<feature>.qa.spec.ts` under the same tag.
 
-**Adding a feature.** Give each new screen, panel or feature module an entry in `features.json`, tag its specs, and run `node scripts/scope.mjs --check` (CI runs it). QA's edge-case specs go in `<feature>.qa.spec.ts` under the same tag.
+**Shards.** `node scripts/scope.mjs --shard i/n "$TAGS"` splits the e2e tests over n runs, heaviest first onto the lightest shard, and greps each shard's tests by exact `file title`, for splitting a full run across machines. The unit is one test (all its projects summed). Weights are seconds per test in `apps/web/e2e/shard-weights.json`, keyed `file > describes > title`; a test without a weight counts the median, with a warning naming it.
 
-**Shards.** CI splits the e2e tests over 6 jobs, heaviest first onto the lightest shard (`node scripts/scope.mjs --shard i/6 "$TAGS"`), and greps each shard's tests by exact `file title`. The unit is one test (all its projects summed), so a scoped run balances exactly the tests it runs (`TAGS` is the scope's tag regex, or `all`). Weights are seconds per test in `apps/web/e2e/shard-weights.json`, keyed `file > describes > title`. Playwright's own `--shard` slices by test count, which put the slow full-game tests (`@fast-clock` and the 15-minute bot games) in a few shards: 23 min against 2 min on a main run before this. A test without a weight counts the median and the shard job prints a `::warning::` naming it; the lists are not failed so a new spec never blocks a PR, but refresh the weights when you see one. CI caches the pnpm store (`setup-node`'s `cache: pnpm`). The e2e shards run in the official Playwright image (`mcr.microsoft.com/playwright:v<version>-noble`), which ships Chromium and its system libraries, so no browser download or apt-get runs; its tag must match `@playwright/test` in apps/web/package.json.
-
-**Refreshing the weights** (after adding or reworking slow specs): in `apps/web`, run `PLAYWRIGHT_JSON_OUTPUT_NAME=$PWD/report.json npx playwright test --reporter=json` (a full run, about 28 min with 4 workers), then `node scripts/scope.mjs --weights apps/web/report.json` from the repo root, and delete the report. Numbers (a local full run, Nov 12): 479 weighted tests, 6662 s of test time in all (every project of a test summed, so a test skipped on one project counts what it ran on the other), so 6 shards of about 1110 s each (within 1 s of each other); the heaviest single test is 317 s, so no one test can unbalance a shard. Measure CI's wall time per shard from the job durations after refreshing.
+**Refreshing the weights** (after adding or reworking slow specs): in `apps/web`, run `PLAYWRIGHT_JSON_OUTPUT_NAME=$PWD/report.json npx playwright test --reporter=json` (a full run, about 28 min with 4 workers), then `node scripts/scope.mjs --weights apps/web/report.json` from the repo root, and delete the report. Numbers (a local full run, Nov 12): 479 weighted tests, 6662 s of test time in all (every project of a test summed, so a test skipped on one project counts what it ran on the other), so 6 shards of about 1110 s each (within 1 s of each other); the heaviest single test is 317 s, so no one test can unbalance a shard. 
 
 ## Precheck
 
-`pnpm precheck` runs, for a diff, what CI would fail on (`docs/pipeline/common.md` "Testing"):
+`pnpm precheck` runs, for a diff, the checks a change must pass before it merges:
 
 1. In parallel: `pnpm typecheck`, `pnpm knip`, `pnpm lint:theme` and `node scripts/scope.mjs --check` (feature tags and `features.json` entries).
 2. `pnpm test:scoped` (the tests the diff needs, as in "Scoped tests").
-3. Playwright `--repeat-each=3` on the e2e specs the branch adds or changes against `origin/main` (`changedPaths()` and `SPEC` from `scripts/scope.mjs`), so a flaky new spec fails here, not in CI.
+3. Playwright `--repeat-each=3` on the e2e specs the branch adds or changes against `origin/main` (`changedPaths()` and `SPEC` from `scripts/scope.mjs`), so a flaky new spec fails here, before the merge.
 
 It stops at the first failing step, and does nothing at all when only `.md` files changed. Locally Playwright runs up to 4 workers per run, and always starts its own servers: a port already in use makes the run fail loudly rather than test another agent's server (`playwright.config.ts`).
 
@@ -87,11 +85,11 @@ pnpm sim:suite -- --help
 - **Exit codes:** 0 ok. 1 = `--strict` and at least one confirmed FAIL. 2 = bad input: arguments, a missing or malformed `--compare` baseline or shard file, an unwritable `--out`. These are all checked before any game runs. 3 = the run itself broke.
 - **Caveats:** the intervals are nominal. They are not adjusted for adaptive stopping, which stops on interval width rather than on the estimate, so the effect is small. Nor are they adjusted for running 250+ checks, so expect a few confirmed FAILs by chance when a true rate sits right on a bound.
 - **Output:** the report goes to `sim-output/suite.json` (`--out`, or `--no-files`), and the same text is printed. `--json` prints the JSON instead.
-- **Compare:** `--compare <report.json>` prints each rate's change in pp. A `*` marks a move bigger than both intervals together. It also lists checks that changed verdict and parity spreads, and notes when the two runs used different seeds or sampling settings. Content overrides don't change the seeds, so a rule change replays the same deals and bot dice, and the deltas are the change, not noise. `docs/balance/baseline.json` is a committed full run (±2 pp, 400–6000 games per cell, from the "Sim suite" workflow). Refresh it when a balance pass lands (S5).
+- **Compare:** `--compare <report.json>` prints each rate's change in pp. A `*` marks a move bigger than both intervals together. It also lists checks that changed verdict and parity spreads, and notes when the two runs used different seeds or sampling settings. Content overrides don't change the seeds, so a rule change replays the same deals and bot dice, and the deltas are the change, not noise. `docs/balance/baseline.json` is a committed full run (±2 pp, 400–6000 games per cell). Refresh it when a balance pass lands (S5).
 - **Deterministic:** every game's seed is `<seed>/<cell>/<n>p/<index>`. The report is byte-identical for any `--workers` or `--shard` split (`suite/determinism.test.ts` checks this with real worker threads). `pnpm sim -- --workers N` also gives the same records for any N.
 - **Shards:** `--shard i/n` runs only some cells (split by estimated cost) and writes `sim-output/suite-shard-i-of-n.json`. `pnpm sim:suite -- merge <shards...>` combines them into exactly the report one run would give, and takes `--compare` and `--strict`.
-- **On GitHub:** Actions → "Sim suite" → Run workflow (`.github/workflows/sim-suite.yml`, manual only). It runs N shards on separate runners and merges them. It compares with the baseline, puts the text in the run summary and uploads `suite-report` (JSON + text) as an artifact. Inputs: shards, ±pp, max games, overrides JSON, extra options, strict.
-- **Cost:** a game takes about 8 ms per player on one core. The default full run is roughly 100–300k games, so use the workflow (10 shards finish in well under an hour) or a narrower matrix locally. Most of a game's time is `viewFor`'s deep copy of the view for every bot.
+- **Long runs:** split a full run with `--shard i/n` across the Mac and the Linux box, then `pnpm sim:suite -- merge <shards...>` with `--compare docs/balance/baseline.json`.
+- **Cost:** a game takes about 8 ms per player on one core. The default full run is roughly 100–300k games, so shard it across machines or run a narrower matrix. Most of a game's time is `viewFor`'s deep copy of the view for every bot.
 
 ## Engine properties
 

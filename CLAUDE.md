@@ -1,20 +1,20 @@
 # Skimjob
 
-A social deduction heist game for groups of friends (web + Android/iOS). A crew robs one bank over a session lasting 15 minutes to 7 days. Each round, every player secretly picks a room, grabs coins there (more coins ring more of the room's alarm bell) and drags each coin into the crew duffel or their own pocket. The duffel is split equally among everyone; the pocket is yours alone. The bank holds a fixed pile of coins and the game ends when it is empty, at the round cap, or on a bust. Alarm bells that fill up bring a police raid and raise Wanted (3 stars is a bust). If less than two-thirds of the coins taken reached the duffel, the heist fails and nobody wins; otherwise every player tied for the biggest stash wins (the whole crew, when every stash is equal).
+A social deduction heist game for groups of friends (web + Android/iOS). A crew robs one bank over a session lasting 15 minutes to 7 days. Each round, every player secretly picks a room, grabs coins there (more coins ring more of the room's alarm bell) and drags each coin into the crew duffel or their own pocket. The duffel is split equally among everyone; the pocket is yours alone. The bank holds a fixed pile of coins and the game ends when it is empty, at the round cap, or on a bust. A ring past a bell's last bulb brings a police raid and raises Wanted (3 stars is a bust). If less than two-thirds of the coins taken reached the duffel, the heist fails and nobody wins; otherwise every player tied for the biggest stash wins (the whole crew, when every stash is equal).
 
 **Pitch:** *Steal from your crew — just don't sink the job.*
 
 ## Start of every session
 
-1. Read `docs/STATUS.md` — where things stand and the standing engineering notes. Tasks, follow-ups and owner questions are GitHub issues (R7 board and milestone, linked from STATUS).
+1. Read `docs/STATUS.md` — where things stand and the standing engineering notes. Tasks are the open tickets (GitHub issues until they move to Notion, linked from STATUS).
 2. Read the rules: `docs/design.md` is the single rules spec (R7 Simplified). `docs/simplified.md` is the R7 plan and how it is run.
 3. Skim `docs/decisions.md` before changing anything that looks like a deliberate choice.
-4. Work on **one** task: the GitHub issue you were given. Keep sessions scoped.
+4. Work on **one** task: the ticket you were given. Keep sessions scoped.
 
 ## End of every session
 
-1. Every PR goes Build → CI → Review → QA → merge (`docs/pipeline/common.md`). A builder runs quick local checks and its changed specs, pushes a draft PR, fixes CI until it is green and then marks it ready.
-2. Don't edit `docs/STATUS.md` or `docs/decisions.md` in a feature PR: put "Closes #N" (your issue) in the PR body, provisional rule calls under `## Decisions` and new follow-ups under `## Follow-ups`; the PM folds decisions into `docs/decisions.md` (in its own docs PR) and opens issues for the follow-ups. If a rule changed, update `docs/design.md` in the PR.
+1. Before a change merges: the local checks (`pnpm precheck`), the full `pnpm test`, the e2e specs the change adds or touches, and an independent agent review. There is no CI on GitHub (`docs/testing.md`).
+2. Fold the change's rule calls into `docs/decisions.md` and update `docs/STATUS.md` where things stand. If a rule changed, update `docs/design.md` in the same change.
 
 ## Repo layout (pnpm monorepo)
 
@@ -26,7 +26,7 @@ apps/sim/          CLI simulator and balance reports
 apps/server/       authoritative game server, scheduler, chat, push
 apps/web/          React browser client
 apps/mobile/       (later) Flutter app (Android/iOS) — talks to the server; no engine copy
-docs/              design.md (the rules spec), simplified.md (the R7 plan), advanced.md (later paid version), STATUS.md, decisions.md, testing.md, deploy.md, ui-style.md, pipeline/, archive/
+docs/              design.md (the rules spec), simplified.md (the R7 plan), advanced.md (later paid version), STATUS.md, decisions.md, testing.md, deploy.md, ui-style.md, archive/
 ```
 
 Dependency direction: `content` ← `engine` ← `bots` ← `sim`/`server`. The engine must never import from bots, sim, or any app.
@@ -73,4 +73,4 @@ pnpm sim -- --help   # run the simulator (once implemented)
 ## Git
 
 - Author every commit as `karthik24iyer <karthik24iyer@gmail.com>`, with no `Co-Authored-By`, `Claude-Session` or other attribution lines.
-- Small, focused commits with clear messages. **Everything goes through a PR, docs included; never push to `main`.** Agents never merge: the runner runs `docs/pipeline/merge.sh <PR>` once the gate passes.
+- Small, focused commits with clear messages. Work on a branch; it is squash-merged into `main` by hand once the checks and the review pass. GitHub Actions and the agent pipeline are shut down (`docs/decisions.md` "Pipeline and git").
