@@ -40,13 +40,6 @@ const bells = (lit: Readonly<Record<RoomId, number>>) => {
 /** "to shake down Dez" / "to shake you down". */
 const shakeDown = (target: PlayerId, who: (p: PlayerId) => string) => (who(target) === "you" ? "to shake you down" : `to shake down ${who(target)}`);
 
-/**
- * The note every evidence card carries (design §12.1, v2 §2): "verified" only
- * means the app really showed it in that player's own case file; a Hacker's
- * loop can make a camera feed false.
- */
-export const EVIDENCE_CARD_NOTE = "Verified: from their own case file. Cameras can be tampered with.";
-
 export function describeEvent(event: GameEvent, ctx: DescribeContext): string {
   return cap(line(event, ctx));
 }

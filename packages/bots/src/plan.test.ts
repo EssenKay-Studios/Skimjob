@@ -213,7 +213,6 @@ describe("lying by personality, decided by the engine — design §19.3", () => 
 
 describe("one split for every bot in a room — design §19.3", () => {
   it("over many seeds and personalities (noise 0), however each bot trusts the people, honest bots and the people's stated numbers stay within every room's bell, and every bot there gets the same split", () => {
-    const ids = ["ana", "ben", "carl", "dee", "eve"];
     const rooms = ["vault", "office", "lobby"] as const;
     let checked = 0;
     for (let k = 0; k < 300; k++) {

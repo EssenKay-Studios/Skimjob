@@ -135,7 +135,6 @@ describe("board scene (M2-9 wiring)", () => {
   });
 
   describe("bells (design §5.1, §5.2, §5.3, §11.1)", () => {
-    const bulbs = BANK_JOB.alarm.bulbs;
     const planning = () => viewFor(createGame(config(6)), "p1");
 
     it("shows every open room's lit bulbs, no preview before you pick", () => {

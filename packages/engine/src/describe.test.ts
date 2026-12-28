@@ -2,7 +2,7 @@
 import type { GameEvent, MeetingResult, PerkUse, ResolvedAbility } from "./index";
 import { describe, expect, it } from "vitest";
 import { sampleEvents } from "./types/samples";
-import { EVIDENCE_CARD_NOTE, describeEvent } from "./describe";
+import { describeEvent } from "./describe";
 
 const NAMES: Record<string, string> = { ana: "Ana", ben: "Ben" };
 const asAna = { me: "ana", name: (p: string) => NAMES[p] ?? p };

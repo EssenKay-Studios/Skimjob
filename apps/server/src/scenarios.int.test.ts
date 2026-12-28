@@ -9,7 +9,7 @@
 // design §17.2, §17.3, §13, §11, §16.1, §7
 import { createBot, PERSONALITIES, type Agent } from "@skimjob/bots";
 import { BANK_JOB, MAX_ROLE_COPIES, ROLES } from "@skimjob/content";
-import { canSee, replay, viewFor, type GameConfig, type GameEvent, type GameState, type PlayerView, type SystemCommand } from "@skimjob/engine";
+import { canSee, replay, viewFor, type GameEvent, type GameState, type PlayerView, type SystemCommand } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
@@ -18,7 +18,7 @@ import { fakeClock } from "./clock";
 import type { Db } from "./db";
 import type { ChatMessage, DmNotice } from "./chat";
 import type { ServerMessage } from "./live";
-import { gameConfig, playerIdFor, type LobbyView } from "./lobby";
+import { playerIdFor, type LobbyView } from "./lobby";
 import { buildServer } from "./server";
 import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";

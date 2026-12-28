@@ -1,6 +1,6 @@
 // Bot role claims and bluffs, and claims in the suspicion model. design §11.3, §15.4, §19.3
 import { describe, expect, it } from "vitest";
-import { handleCommand, viewFor, type GameState, type PlayerCommand } from "@skimjob/engine";
+import { viewFor, type GameState, type PlayerCommand } from "@skimjob/engine";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { decide, type Random } from "./bot";
 import { accused, bluffFor, chooseClaim, publicSuspicion } from "./claims";

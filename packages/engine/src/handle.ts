@@ -50,7 +50,7 @@ type HandlerResult = GameEvent[] | string;
  * `rngAdvanced` with the post-draw state is appended after them. A rejection
  * discards the draws.
  */
-export function withRng(rng: RngState, fn: (draw: Draw) => HandlerResult): HandlerResult {
+function withRng(rng: RngState, fn: (draw: Draw) => HandlerResult): HandlerResult {
   let state = rng;
   let drew = false;
   const step = <T>(r: { readonly value: T; readonly rng: RngState }): T => {

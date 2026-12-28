@@ -262,7 +262,7 @@ describe("the LLM only reads people (design §19.3)", () => {
   });
 
   it("a failed or late read: the message is posted, nobody answers and nothing is filed", async () => {
-    const { id, people, bots } = await startGame(reading);
+    const { id, people } = await startGame(reading);
     const sock = await open(reading, id, people[0]!);
     for (const fail of [() => Promise.reject(new Error("boom")), () => new Promise<LlmReply>(() => {})]) {
       answer = fail;

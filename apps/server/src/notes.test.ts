@@ -1,8 +1,7 @@
 // Per-seat notes (M2-10): the "last seen" seq for "while you were away" (design
 // §13) and the case board's pins (design §15.3, §15.4).
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { WebSocket } from "ws";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./auth";
 import { fakeClock } from "./clock";
 import type { Db } from "./db";

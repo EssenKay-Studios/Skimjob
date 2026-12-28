@@ -192,8 +192,6 @@ describe("scheduling and emergencies (design §9.3, §9.4)", () => {
 });
 
 describe("the shakedown window and results (design §9.6)", () => {
-  const smoothTalkerMeeting = (mode: VoteVisibility = "hiddenThenRevealed") => run(voting(mode, {}, ["smoothTalker", "smoothTalker", "smoothTalker", "smoothTalker", "smoothTalker"]), close("emergency-1"));
-
   it("results: a clean shakedown takes nothing; the banner stays until the next round resolves (design §9.6)", () => {
     // No Bail on the black market: no window, the shakedown lands as the meeting closes.
     const s = run(voting("hiddenThenRevealed"), close("emergency-1"));

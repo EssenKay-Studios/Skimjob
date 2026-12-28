@@ -155,7 +155,8 @@ for (const viewport of VIEWPORTS) {
       await expect(dialog.locator(".vote__status")).toContainText("Your vote: skip. It's final.");
       await check("vote dialog");
       await dialog.getByRole("button", { name: "Back to the board" }).click();
-      await check("meeting on");
+      // The result card shows until the next round resolves, and with every bot locked in that comes fast (design §9.6,
+      // §17.3): wait for it straight away and check it before any slower layout check.
       await expect(page.getByRole("button", { name: "Back to the bank" })).toBeVisible({ timeout: 40_000 });
       await check("results");
       await ctx.close();
