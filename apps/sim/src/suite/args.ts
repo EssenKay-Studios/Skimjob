@@ -21,7 +21,7 @@ export type ParsedSuiteArgs =
   | { readonly kind: "run"; readonly options: SuiteOptions; readonly settings: RunSettings }
   | { readonly kind: "merge"; readonly files: readonly string[]; readonly settings: RunSettings };
 
-export const DEFAULTS = { seed: "suite", players: "3-12", setups: "balanced,possible", events: "on,off", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
+const DEFAULTS = { seed: "suite", players: "3-12", setups: "balanced,possible", events: "on,off", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
 
 export const SUITE_USAGE = `Skimjob simulation suite: a fixed matrix of all-bot game settings, each played until its
 rates are known to within a target, checked against the design §17.4 targets and role

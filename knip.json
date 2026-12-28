@@ -29,7 +29,7 @@
       "project": ["src/**/*.ts"]
     },
     "apps/web": {
-      "entry": ["src/**/*.test.ts", "e2e/art-harness.qa.tsx"],
+      "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"]
     }
   }

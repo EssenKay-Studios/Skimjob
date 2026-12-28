@@ -87,7 +87,7 @@ export function afterResult(state: GameState, draw: Draw): GameEvent[] {
  * the crew's people (human seats) back it; bots' backing doesn't count. With
  * no people at all (simulator, all-bot tests) more than half the crew does.
  */
-export function slotLocks(state: GameState, backers: readonly PlayerId[]): boolean {
+function slotLocks(state: GameState, backers: readonly PlayerId[]): boolean {
   const humans = new Set(state.config.players.filter((seat) => !seat.isBot).map((seat) => seat.id));
   if (humans.size === 0) return backers.length * 2 > state.playerOrder.length;
   return backers.filter((id) => humans.has(id)).length * 2 > humans.size;

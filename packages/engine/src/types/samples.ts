@@ -160,7 +160,7 @@ export const sampleEvents: { readonly [T in GameEventType]: EventOfType<T> } = {
   },
 };
 
-export const sampleCommands: { readonly [T in CommandType]: Extract<Command, { type: T }> } = {
+const sampleCommands: { readonly [T in CommandType]: Extract<Command, { type: T }> } = {
   submitMove: { type: "submitMove", player: ana, move: { room: "security", duffel: 0, pocket: 0, watch: "vault" } },
   postAlibi: { type: "postAlibi", player: ana, round: 1, room: "office" },
   markAlibi: { type: "markAlibi", player: ana, round: 1, target: ben, mark: "trusted" },

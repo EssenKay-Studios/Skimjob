@@ -9,52 +9,40 @@ All tests are seeded and deterministic. Nothing reads the wall clock (the server
 | Layer | Where | What it guards | Run |
 |---|---|---|---|
 | Unit / rule tests | `packages/*/src/*.test.ts`, `apps/*/src/*.test.ts` | One rule or helper each. Rule tests name their design section (`// design §11.3`). | `pnpm test` |
-| QA tests | `*.qa.test.ts` | Adversarial and edge cases per feature (written by QA for each PR). | `pnpm test` |
 | Engine properties | `packages/engine/src/invariants.prop.test.ts` | Invariants under random configs and command streams (below). | `pnpm test` or `npx vitest run packages/engine/src/invariants.prop.test.ts` |
 | Server scenarios | `apps/server/src/scenarios.int.test.ts` | Named end-to-end stories over the real HTTP + WebSocket API on PGlite. | `pnpm test` (`pnpm test:pg` for real Postgres) |
-| Web e2e | `apps/web/e2e/*.spec.ts` | User journeys in Chromium at phone and desktop sizes, responsive rules; every test title carries one feature tag. Size checks wait for the entrance animations to finish first: a box measured mid-animation can come out at 43.99 px. | `pnpm test:e2e` (ports and clock via `E2E_*` env, see `playwright.config.ts`; "Shards" below splits a run across machines) |
+| Web e2e | `apps/web/e2e/*.spec.ts` | Three full-game runs only: a game against bots to the end with the board, move and recap (`game.spec.ts`), the game screen and meetings at every launch width with no overflow and 44 px targets (`game.responsive.spec.ts`), and Learn the game (`learn.spec.ts`). Everything else is unit-tested. Size checks wait for the entrance animations to finish first. | `pnpm test:e2e` (ports and clock via `E2E_*` env, see `playwright.config.ts`) |
 | Simulation suite | `apps/sim/src/suite/` | The balance targets and role parity over the whole settings matrix, with confidence intervals (below). Manual: long. | `pnpm sim:suite` |
 | Simulator smoke | `scripts/sim-smoke.sh` | 200 all-bot games each at 3/6/12 players (events on, the standard deal) end with no refused bot command. | `bash scripts/sim-smoke.sh [games]` |
 | Typecheck | every workspace | Strict TS. New event or command types must fail exhaustive switches. | `pnpm typecheck` |
 | Dead code | every workspace | `knip` fails on unused files, exports and dependencies (`knip.json`; zero today, keep it so). | `pnpm knip` |
 | Theme tokens | `apps/web/src` (`.css`, `.ts`, `.tsx`), `scripts/theme-lint.mjs` | No raw colours, fonts, shadows or radii outside `theme.css` (CLAUDE.md UI rules). One lint for the whole app; it replaces the per-module token tests. | `pnpm lint:theme` |
-| Feature coverage | `apps/web/e2e/features.json` | Every e2e test has exactly one feature tag, every tag has a test, every screen, panel or feature module reaches an entry. | `node scripts/scope.mjs --check` |
 
 ## Scoped tests
 
-`pnpm test:scoped` and `pnpm precheck` run only what a diff needs, decided by `scripts/scope.mjs`. There is no CI on GitHub (Actions was shut down on 18 Dec 2026), so these local runs and a full `pnpm test` plus the e2e suite before a merge are the checks. Nothing deploys from CI; releases go to Lightsail by hand (`docs/deploy.md`).
+There is no CI on GitHub (Actions was shut down on 18 Dec 2026). The checks run locally: `pnpm precheck` while working, and a full `pnpm test` plus `pnpm test:e2e` before a merge. Nothing deploys from CI; releases go to Lightsail by hand (`docs/deploy.md`).
 
-**Feature tags and `features.json`.** Every e2e test title carries exactly one feature tag (`@board`, `@move`, `@meeting`, `@chat`, `@shop`, `@reveal`, `@lobby`, `@auth`, `@host`, `@caseboard`; new ones arrive with their feature). `apps/web/e2e/features.json` maps only **entry points** to tags: the web screens and top-level panels, and the engine and server modules that implement a feature (`packages/engine/src/meeting.ts` is `@meeting`, `apps/server/src/chat.ts` is `@chat`). An entry can list several tags, or `"*"` for a shared module (`live.ts`, `store.ts`, `db.ts`, ...) whose change, or a change to anything it imports, runs everything.
-
-**From a diff to a local run.** For each changed file the script follows the import graph (workspace packages included) up to the entry points that depend on it, stopping at each, and runs the union of their tags. A shared module (`api.ts`, `router.ts`, `useGame.ts`, the UI kit) reaches several entries, so it runs everything. A file that reaches no entry, or 3+ tags, runs everything too, and so does a file that a `"*"` module imports (bots, which `live.ts` uses, included). A deleted or renamed spec runs nothing; a deleted source file runs everything (its importers changed too, but nothing is left to follow).
-
-Every scoped run does the static checks (case-colliding paths, typecheck, knip, the theme-token lint, `scope.mjs --check`). On top:
+`pnpm test:scoped` (`scripts/scope.mjs --run`) runs what a diff against `origin/main` needs:
 
 | Changed | Runs |
 |---|---|
-| Docs only (`*.md`, `docs/**`) | Nothing more: no unit, sim or e2e. `docs/design.md` also runs the content and web unit tests that check it |
-| Repo tooling (`scripts/agent-*`, `scripts/runner*`, `.github/**`) | The `scripts/` unit tests. No sim or e2e |
-| Any code | Unit, property and server tests of the changed packages and the packages that depend on them; the e2e tags from the graph |
-| A unit test file | That package's unit tests only. A changed spec runs its own tag |
-| Engine, content or bots | Also the engine package (property tests, `viewFor` leak scrub) and the sim smoke at 3/6/12 players (50 games locally, 200 in a full run) |
-| Server | Also `@lobby @host` (the web client depends on the server's contract); its scenario tests are among its unit tests |
-| Config (`package.json`, lockfile, `tsconfig*`, vitest or playwright config, other `scripts/`), `features.json`, the scoping script, any other non-source file | **Everything** |
+| Docs only (`*.md`, `docs/**`) | Nothing. `docs/design.md` also runs the content and web unit tests that read it |
+| A `scripts/` test or `.github/**` | The `scripts/` unit tests |
+| App or package source | The unit tests of the changed package and every package that depends on it, and the whole e2e suite |
+| A unit test file | That package's unit tests only |
+| An e2e file | The e2e suite |
+| Engine, content or bots | Also the engine package (property tests, `viewFor` leak scrub) and the sim smoke at 3/6/12 players (50 games; 200 in a full run) |
+| Config (`package.json`, lockfile, `tsconfig*`, vitest or playwright config, other `scripts/`) or any other non-source file | **Everything** |
 
-Changes of several kinds run the union.
+Changes of several kinds run the union. If the full suite fails on `main`, merging stops until a fix-forward change passes; it adds the test that would have caught it.
 
-If the full suite fails on `main`, merging stops until a fix-forward change passes; it adds the test that would have caught it.
-
-**Adding a feature.** Give each new screen, panel or feature module an entry in `features.json`, tag its specs, and run `node scripts/scope.mjs --check` (`pnpm precheck` runs it). QA's edge-case specs go in `<feature>.qa.spec.ts` under the same tag.
-
-**Shards.** `node scripts/scope.mjs --shard i/n "$TAGS"` splits the e2e tests over n runs, heaviest first onto the lightest shard, and greps each shard's tests by exact `file title`, for splitting a full run across machines. The unit is one test (all its projects summed). Weights are seconds per test in `apps/web/e2e/shard-weights.json`, keyed `file > describes > title`; a test without a weight counts the median, with a warning naming it.
-
-**Refreshing the weights** (after adding or reworking slow specs): in `apps/web`, run `PLAYWRIGHT_JSON_OUTPUT_NAME=$PWD/report.json npx playwright test --reporter=json` (a full run, about 28 min with 4 workers), then `node scripts/scope.mjs --weights apps/web/report.json` from the repo root, and delete the report. Numbers (a local full run, Nov 12): 479 weighted tests, 6662 s of test time in all (every project of a test summed, so a test skipped on one project counts what it ran on the other), so 6 shards of about 1110 s each (within 1 s of each other); the heaviest single test is 317 s, so no one test can unbalance a shard. 
+**Adding a feature.** Its rules and edge cases go in unit tests next to the code, one file per feature (no separate QA files). Add to the e2e suite only when a full-game run should cover it.
 
 ## Precheck
 
 `pnpm precheck` runs, for a diff, the checks a change must pass before it merges:
 
-1. In parallel: `pnpm typecheck`, `pnpm knip`, `pnpm lint:theme` and `node scripts/scope.mjs --check` (feature tags and `features.json` entries).
+1. In parallel: `pnpm typecheck`, `pnpm knip` and `pnpm lint:theme`.
 2. `pnpm test:scoped` (the tests the diff needs, as in "Scoped tests").
 3. Playwright `--repeat-each=3` on the e2e specs the branch adds or changes against `origin/main` (`changedPaths()` and `SPEC` from `scripts/scope.mjs`), so a flaky new spec fails here, before the merge.
 

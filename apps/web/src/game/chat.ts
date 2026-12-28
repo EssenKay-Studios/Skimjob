@@ -9,7 +9,7 @@ import { describeEvent, type DescribeContext } from "@skimjob/engine";
 export const CHAT_MAX_CHARS = 500;
 export const CHAT_RATE = { messages: 8, windowMs: 10_000 } as const;
 /** The counter shows from here on. */
-export const CHAT_WARN_AT = 400;
+const CHAT_WARN_AT = 400;
 /** Longest run of combining marks on one character (server CHAT_MAX_MARKS). */
 const CHAT_MAX_MARKS = 8;
 
@@ -114,7 +114,7 @@ export const dmThread = (player: PlayerId): ThreadId => `dm:${player}`;
 export const partnerOf = (thread: ThreadId): PlayerId | null => (thread === "crew" ? null : thread.slice(3));
 export const threadOf = (m: ChatMessage, me: PlayerId): ThreadId => (m.to === null ? "crew" : dmThread(m.from === me ? m.to : m.from));
 
-export const threadMessages = (state: ChatState, thread: ThreadId, me: PlayerId) => state.messages.filter((m) => threadOf(m, me) === thread);
+const threadMessages = (state: ChatState, thread: ThreadId, me: PlayerId) => state.messages.filter((m) => threadOf(m, me) === thread);
 
 /** Your DM partners: the most recently active first, then threads you opened but haven't written in yet. */
 export function dmPartners(state: ChatState, me: PlayerId, opened: readonly PlayerId[] = []): PlayerId[] {

@@ -40,13 +40,13 @@ const CLAIM_STYLE: Readonly<Record<RoleId, ClaimStyle>> = {
 const RARELY = 0.25;
 
 /** The low-risk roles a bluffing bot claims, in order: passive powers leave nothing to check. */
-export const SAFE_BLUFFS: readonly RoleId[] = ["smoothTalker", "locksmith"];
+const SAFE_BLUFFS: readonly RoleId[] = ["smoothTalker", "locksmith"];
 
 /** Roles whose power leaves evidence, so they bluff too. */
 const EVIDENCE_ROLES: readonly RoleId[] = ["hacker", "electrician"];
 
 /** Whether this role bluffs when accused: the Mole, the Fixer, or one that leaves evidence. */
-export const bluffs = (role: RoleId): boolean => winsSunk(role) || EVIDENCE_ROLES.includes(role);
+const bluffs = (role: RoleId): boolean => winsSunk(role) || EVIDENCE_ROLES.includes(role);
 
 /** Chance a bluffing bot bluffs once accused (bot setting). */
 const BLUFF_WHEN_ACCUSED = 0.8;

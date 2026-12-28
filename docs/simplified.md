@@ -361,10 +361,10 @@ Each deletes the old screen, component, gallery page and e2e spec it replaces. T
 
 ### Tests
 
-How tests run is in `docs/testing.md`; CI runs the full suite on every PR. For R7 features:
+How tests run is in `docs/testing.md`. For R7 features:
 - Rules are tested in the engine (fast, deterministic, citing the design section), not through the browser.
-- e2e covers user journeys only: per feature, one happy path plus its key edge cases. Every spec carries one feature tag (`apps/web/e2e/features.json`).
-- Each R7 PR **replaces** the specs for the feature it rebuilds. QA's edge cases go in `<feature>.qa.spec.ts` under the same tag, never a copy of the normal spec.
+- e2e is three full-game runs (a bot game to the end, every launch width, Learn the game); everything else is unit-tested.
+- Each change **replaces** the tests for the feature it rebuilds, in one test file per feature.
 - Bot games in e2e use the fastest timing preset and a fixed seed.
 - Every bug fix adds a test that would have caught it.
 
