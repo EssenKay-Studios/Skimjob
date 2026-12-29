@@ -139,21 +139,18 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   // design §3.3: anyone without a move gets the default.
   // Maps, not objects, because player ids are host-chosen strings (e.g. "__proto__").
   const moves = new Map<PlayerId, Move>();
-  // design §3.3 (owner, 7 Nov): with the default room taped off (§5.3), a missed move sits the round out.
-  const fallback: Move | null = isTaped(state, job.defaultRoom) ? null : { room: job.defaultRoom, duffel: 0, pocket: 0 };
+  // design §3.3 (owner, 19 Nov): a missed move lies low on the Rooftop, grabbing nothing. Nothing can tape the Rooftop off.
+  const fallback: Move = { room: job.defaultRoom, duffel: 0, pocket: 0 };
   for (const id of order) {
     const submitted = Object.hasOwn(state.moves, id) ? state.moves[id] : undefined;
     if (submitted) {
       moves.set(id, submitted);
     } else {
-      // design §3.3: a missed move lies low on the Rooftop, grabbing nothing (owner, 19 Nov).
-      if (fallback) moves.set(id, fallback);
+      moves.set(id, fallback);
       events.push({ type: "defaultMoveAssigned", visibility: privateTo(id), player: id, round, move: fallback });
     }
   }
   const moveOf = (id: PlayerId): Move => moves.get(id) as Move;
-  // Who plays the round: someone sitting it out is in no room, grabs and rings nothing, and doesn't escape a bust.
-  const playing = order.filter((id) => moves.has(id));
 
   // A move's power only works if it still matches the player's role.
   const abilityOf = (id: PlayerId): AbilityUse | undefined => {
@@ -162,7 +159,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   };
   /** The players using move power `kind` this round, with their uses. */
   const usesOf = <K extends AbilityUse["kind"]>(kind: K): [PlayerId, Extract<AbilityUse, { kind: K }>][] =>
-    playing.flatMap((id) => {
+    order.flatMap((id) => {
       const ability = abilityOf(id);
       return ability?.kind === kind ? [[id, ability as Extract<AbilityUse, { kind: K }>]] : [];
     });
@@ -201,16 +198,16 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
 
   // Who is where. design §3.4
   const visitors: Record<RoomId, PlayerId[]> = {};
-  for (const id of playing) (visitors[moveOf(id).room] ??= []).push(id);
+  for (const id of order) (visitors[moveOf(id).room] ??= []).push(id);
   const others = (room: RoomId, self: PlayerId): PlayerId[] => (visitors[room] ?? []).filter((p) => p !== self);
 
   // §4.2 step 1: grabs come out of the bank, cut by a short bank (§3.2); the powers that act this round.
-  const got = grabbed(playing, (id) => moveOf(id).duffel + moveOf(id).pocket, state.bank, draw);
+  const got = grabbed(order, (id) => moveOf(id).duffel + moveOf(id).pocket, state.bank, draw);
   const rings = new Map<RoomId, number>();
   const ring = (room: RoomId, n: number) => rings.set(room, (rings.get(room) ?? 0) + n);
   // design §12 Soft shoes: bought last round, this round your coins don't ring at all.
   const softShoes = new Set(boughtIn(state, round - 1, "softShoes").map(([id]) => id));
-  for (const id of playing) {
+  for (const id of order) {
     const { room } = moveOf(id);
     const power = powerFor(id);
     // design §5.2: rings count the coins actually grabbed; the Locksmith's grab rings one time fewer.
@@ -239,7 +236,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   let handedIn = 0;
   let grabbedCoins = 0;
   let taken = 0;
-  for (const id of playing) {
+  for (const id of order) {
     const { room } = moveOf(id);
     const coins = got.get(id) ?? 0;
     grabbedCoins += coins;
@@ -267,7 +264,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   events.push(...raidEvents);
 
   // §4.2 step 4: Wanted at the bust line ends the game at once (§5.5); only the Rooftop escapes.
-  const lyingLow = playing.filter((id) => roomDef(job, moveOf(id).room).lieLow);
+  const lyingLow = order.filter((id) => roomDef(job, moveOf(id).room).lieLow);
   const busted = wanted >= bustStars;
   const absolves = usesOf("absolve");
   let realBells: Readonly<Record<RoomId, number>> = lit;
@@ -309,7 +306,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
   const planted = boughtIn(state, round, "plantEvidence");
   const onFeed = (room: RoomId, self: PlayerId): PlayerId[] =>
     order.filter((p) => p !== self && ((visitors[room] ?? []).includes(p) || planted.some(([, use]) => use.room === room && use.target === p)));
-  for (const id of playing) {
+  for (const id of order) {
     const room = moveOf(id).room;
     events.push({ type: "roomSighting", visibility: privateTo(id), player: id, round, room, others: dark(room) ? [] : others(room, id) });
   }
@@ -327,7 +324,7 @@ export function resolveRound(state: GameState, round: number, draw: Draw): GameE
     offline,
     ...(source === "security" && !offline && { taken: takenFrom(room) }),
   });
-  for (const id of playing) {
+  for (const id of order) {
     const { room, watch } = moveOf(id);
     const ability = abilityOf(id);
     if (roomDef(job, room).info === "watchRoom" && watch !== undefined) events.push(watched(id, "security", watch, dark(room) || dark(watch)));
@@ -365,7 +362,7 @@ export function closeAlibi(state: GameState, round: unknown, draw: Draw): GameEv
   if (state.phase.kind !== "alibi" || round !== state.phase.round) return `the round ${show(round)} alibi window is not open`;
   const posted = new Set(state.log.flatMap((e) => (e.type === "said" && e.statement.kind === "alibi" && e.statement.round === round ? [e.statement.player] : [])));
   const real = new Map(state.log.flatMap((e) => (e.type === "coinsGrabbed" && e.round === round ? [[e.player, e.room] as const] : [])));
-  // Seat order; a player who sat the round out (§3.3) was in no room, so has no fact.
+  // Seat order.
   const noAlibi = state.playerOrder.flatMap((p) => (!posted.has(p) && real.has(p) ? [{ player: p, room: real.get(p) as string }] : []));
   const closed: GameEvent = { type: "alibiWindowClosed", visibility: PUBLIC, round, noAlibi };
   const settled = applyEvent(state, closed);

@@ -96,7 +96,7 @@ Rooms in play by crew size: 3–4 players 5 rooms; 5–8 players 7 rooms; 9–12
 
 ### 3.3 Missed move
 
-A player who hasn't locked in when the round's deadline passes **lies low on the Rooftop**: no coins, no rings; like anyone there they cool the hottest bell (§5.6) and escape a bust (§5.5) *(owner, 19 Nov; was the Lobby, 1 coin, handed in)*. A missed move never shows as locked in *(owner, 6 Nov)*. (The engine keeps the rule that a missed move sits the round out if the missed-move room is ever taped off; the Rooftop never is, §5.5.)
+A player who hasn't locked in when the round's deadline passes **lies low on the Rooftop**: no coins, no rings; like anyone there they cool the hottest bell (§5.6) and escape a bust (§5.5) *(owner, 19 Nov; was the Lobby, 1 coin, handed in)*. A missed move never shows as locked in *(owner, 6 Nov)*.
 
 ### 3.4 Who you see
 
@@ -337,7 +337,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 - **20 seconds in every preset** [tunable], one value in content; it ends 10 s after everyone has posted an alibi, if that comes first (§17.3). A host pause stops its clock; extending the round also works on it (§16). The engine has no clock: the server closes the window as it closes a round (§17.2).
 - **The pop-up:** it opens for every human player as soon as the round resolves, titled "Psst. Where were you?" with the raccoon: a countdown bar and one tile per room in play that round (a raided room included), each with the room's interior art, icon, name and a short note. "I was in the …" posts the alibi, true or a lie, as a public **said** entry. It can't be changed: **one alibi per player per round.**
 - **Timeout:** the pop-up disappears on its own when the window ends, answered or not. There is no other way to post an alibi, and none for an older round. A player who opens the game while the window is still open sees the pop-up then.
-- **No answer is a fact:** at the window's close the engine emits one public event naming everyone who played the round and posted no alibi, each in the room they were really in. A player who sat the round out (§3.3) was in no room, so has none.
+- **No answer is a fact:** at the window's close the engine emits one public event naming everyone who played the round and posted no alibi, each in the room they were really in.
 - **Bots** post in the window from their own view; their personality decides when they lie (§19.3). The last round has no window: the game is over and the reveal shows where everyone was (§15.5).
 
 ### 10.2 The snapshot card
@@ -348,7 +348,7 @@ A **police briefing** follows every raid, after that round's resolution. It vote
 - **Rings:** a **dashed ring** means "says" (their alibi); a **solid ink ring** means "no alibi", a fact; a **thick black ring** means "was with you": everyone you saw in your own room that round (from your own sighting only, so private to you; nothing when the power was cut) *(#378)*.
 - **Symbols, kept to these:** the rings, a **⚠** on the avatar of anyone a ⚠ check (§15.4) names that round, and your own ✓ / ✗ mark (§10.3). No other badges on the avatars.
 - **Icons:** a raid is a "raided −N" chip in place of the bell and tape along the room's bottom; the bell's bulbs; a dashed clay glow on a room that rang while no alibi puts anyone there; the round's event card as a tag.
-- **The coins:** "**11 coins** taken from the bank", then "8 reached the duffel · 3 coins never did"; under them, private to you, your own take: "**You:** Office · took 2 · 2 to the duffel, 0 in your pocket" (or "sat out") *(#378)*.
+- **The coins:** "**11 coins** taken from the bank", then "8 reached the duffel · 3 coins never did"; under them, private to you, your own take: "**You:** Office · took 2 · 2 to the duffel, 0 in your pocket" *(#378)*.
 - **The key:** a "How to read the card" dropdown under the card (above Your move in This round; under the card in the case board), closed by default, with room between its items: says / no alibi; was with you / doesn't add up; your mark (✗ or ✓) in one row; and the tip "Tap a crook to mark them Trusted or Liar. Only you see your marks, and they go in your case board."
 
 ### 10.3 Trust marks

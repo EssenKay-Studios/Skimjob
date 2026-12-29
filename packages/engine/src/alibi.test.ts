@@ -100,7 +100,7 @@ describe("alibis — design §10", () => {
 
   it("an alibi can be a lie: any room in play is accepted, wherever the player really was", () => {
     // Everyone missed round 1, so lay low on the Rooftop (design §3.3).
-    expect(afterRound1.log.filter((e) => e.type === "defaultMoveAssigned").every((e) => e.type === "defaultMoveAssigned" && e.move?.room === "rooftop")).toBe(true);
+    expect(afterRound1.log.filter((e) => e.type === "defaultMoveAssigned").every((e) => e.type === "defaultMoveAssigned" && e.move.room === "rooftop")).toBe(true);
     expect(ok(afterRound1, alibi("p1", "vault")).events[0]).toMatchObject({ statement: { room: "vault" } });
   });
 
@@ -165,13 +165,6 @@ describe("no answer is a fact: the window's close — design §10", () => {
     expect(ok(raided, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [{ player: "p0", room: "vault" }, { player: "p1", room: "rooftop" }, { player: "p2", room: "rooftop" }] });
     const all = run(window1, alibi("p0", "lobby"), alibi("p1", "lobby"), alibi("p2", "lobby"));
     expect(ok(all, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [] });
-  });
-
-  it("a player who sat the round out (the missed-move room taped off, design §3.3) was in no room, so has no fact", () => {
-    // A taped-off Rooftop can't happen in play; set the tape straight into the state for this one check.
-    const planning = { ...createGame(cfg), taped: { rooftop: 1 } } as GameState;
-    const s = run(planning, move("p0", "vault"), move("p1", "office"), roundDeadline(1));
-    expect(ok(s, alibiDeadline(1)).events[0]).toMatchObject({ noAlibi: [{ player: "p0", room: "vault" }, { player: "p1", room: "office" }] });
   });
 
   it("the close draws nothing and replays", () => {

@@ -125,15 +125,14 @@ export interface MoveLocked {
 }
 
 /**
- * Missed the deadline: Lobby, hand everything in; `null` when the Lobby is taped off and the
- * player sits the round out (owner, 7 Nov). design §3.3
+ * Missed the deadline: lie low on the Rooftop, grabbing nothing (owner, 19 Nov). design §3.3
  */
 export interface DefaultMoveAssigned {
   readonly type: "defaultMoveAssigned";
   readonly visibility: PrivateVisibility;
   readonly player: PlayerId;
   readonly round: number;
-  readonly move: Move | null;
+  readonly move: Move;
 }
 
 /**

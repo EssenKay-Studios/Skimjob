@@ -8,7 +8,7 @@ import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { handleThroughResult } from "./result.testkit";
 import { sampleEvents } from "./types/samples";
-import { lobbyCoins } from "./oldNumbers.testkit";
+import { lobbyCoins } from "./numbers.testkit";
 
 const cfg: GameConfig = {
   seed: "claim-seed",

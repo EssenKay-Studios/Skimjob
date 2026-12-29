@@ -65,7 +65,7 @@ export function saidRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> 
 
 /**
  * Where each player is publicly placed, per round: their alibi, or with none the room the window's
- * close showed them in, a fact (design §10.1). A player with neither sat the round out (§3.3).
+ * close showed them in, a fact (design §10.1).
  */
 export function placedRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> {
   const out = saidRooms(view);

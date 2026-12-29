@@ -79,10 +79,8 @@ function line(e: GameEvent, ctx: DescribeContext): string {
     case "moveSubmitted":
       return `${verb(e.player, "picked", "picked")} the ${roomName(e.move.room)} for round ${e.round}${e.move.pocket > 0 ? `, pocketing ${e.move.pocket} of ${e.move.duffel + e.move.pocket}` : ", handing everything in"}${e.move.watch ? `, watching the ${roomName(e.move.watch)}` : ""}.`;
     case "defaultMoveAssigned":
-      // design §3.3 (owner, 19 Nov): a missed move lies low on the Rooftop; with its room taped off, it sits the round out.
-      return e.move
-        ? `${verb(e.player, "missed", "missed")} round ${e.round}'s deadline: ${you(e.player) ? "you lay" : "they lay"} low on the ${roomName(e.move.room)}, grabbing nothing.`
-        : `${verb(e.player, "missed", "missed")} round ${e.round}'s deadline: the default room is taped off, so ${you(e.player) ? "you sat" : "they sat"} the round out.`;
+      // design §3.3 (owner, 19 Nov): a missed move lies low on the Rooftop.
+      return `${verb(e.player, "missed", "missed")} round ${e.round}'s deadline: ${you(e.player) ? "you lay" : "they lay"} low on the ${roomName(e.move.room)}, grabbing nothing.`;
     case "coinsGrabbed":
       // design §5.3: in a raided room the police seized the whole grab.
       return e.seized > 0

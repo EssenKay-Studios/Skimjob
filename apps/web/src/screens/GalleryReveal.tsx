@@ -111,8 +111,8 @@ const raided = (round: number, room: string, seized: number, wanted: number): Ga
 
 /**
  * Ana (Locksmith, you), Ben (Mole), Cy (Hacker), Dot (Detective): three rounds and a meeting.
- * Ben changes his story in round 1; Dot breaks the plan in round 2 and the Lobby raid tapes it off,
- * so Dot's missed move in round 3 sits the round out (design §3.3); the game ends in round 3,
+ * Ben changes his story in round 1; Dot breaks the plan in round 2 and the Lobby raid tapes it off;
+ * the game ends in round 3,
  * where Cy hides the Vault's bell (design §11.1).
  */
 const LOG: GameEvent[] = [
@@ -232,14 +232,6 @@ const LOG: GameEvent[] = [
     perk: { kind: "tail", room: "vault" },
     cost: 1,
   },
-  // design §3.3: the Lobby is taped off through round 3, so Dot's missed move sits the round out.
-  {
-    type: "defaultMoveAssigned",
-    visibility: privateTo("p4"),
-    player: "p4",
-    round: 3,
-    move: null,
-  },
   {
     type: "abilityResolved",
     visibility: privateTo("p3"),
@@ -342,7 +334,7 @@ export function RevealDemo() {
 /** The gallery's entry for the reveal: a link to its page. */
 export function RevealSection() {
   return (
-    <Section id="reveal-link" title="End-of-game reveal" note="S4.9 · design §15.5 · each round's card told true, sat-out rounds, the Hacker's hidden bell">
+    <Section id="reveal-link" title="End-of-game reveal" note="S4.9 · design §15.5 · each round's card told true, the Hacker's hidden bell">
       <Button variant="primary" seed="g-reveal-open" onClick={() => navigate("/dev/gallery/reveal")}>
         Open the reveal demo
       </Button>

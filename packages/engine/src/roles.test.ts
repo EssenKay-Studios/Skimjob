@@ -14,7 +14,7 @@ import { giveTail } from "./perks.testkit";
 import { ringsOf, roomDef } from "./job";
 import { outcomeFor } from "./end";
 import { ROLE_HANDLERS } from "./roles";
-import { withOldNumbers } from "./oldNumbers.testkit";
+import { withPinnedNumbers } from "./numbers.testkit";
 
 function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
   return {
@@ -29,7 +29,7 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
 
 /** A new game with chosen roles (seat i gets roles[i], a Lookout if missing: its power acts only when used). */
 function game(players: number, roles: string[], overrides: ContentOverrides | null = null, extra: Partial<GameConfig> = {}): GameState {
-  const cfg = config(players, { ...extra, contentOverrides: withOldNumbers(overrides) });
+  const cfg = config(players, { ...extra, contentOverrides: withPinnedNumbers(overrides) });
   let seat = 0;
   return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)));
 }

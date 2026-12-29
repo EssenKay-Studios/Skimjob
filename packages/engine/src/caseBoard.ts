@@ -70,8 +70,8 @@ export interface LiarScore {
   readonly reasons: readonly ScoreReason[];
 }
 
-/** Your own take in a round (private to you): where, how many coins and where they went, or sat out. design §10.2 */
-export type OwnTake = { readonly room: RoomId; readonly took: number; readonly duffel: number; readonly pocket: number; readonly seized: number } | "satOut";
+/** Your own take in a round (private to you): where, how many coins and where they went. design §10.2 */
+export type OwnTake = { readonly room: RoomId; readonly took: number; readonly duffel: number; readonly pocket: number; readonly seized: number };
 
 /** One player in one round, as the card shows them. design §10.2, §15.4 */
 export interface GridCell {
@@ -273,7 +273,6 @@ export function caseData(view: PlayerView, slot: (s: string) => string = (x) => 
         break;
       }
       case "defaultMoveAssigned":
-        if (e.move === null) takes.set(e.round, "satOut");
         fact(lead("missing", `r${e.round}.haul`, e.round, "Haul"), `${seq}`, text(), trust);
         break;
       case "duffelSplit":

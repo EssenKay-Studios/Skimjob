@@ -14,7 +14,7 @@ import { viewFor } from "./view";
 import { fullGrab } from "./grab.testkit";
 import { giveBail } from "./perks.testkit";
 import { closeAlibiWindow } from "./result.testkit";
-import { withOldNumbers } from "./oldNumbers.testkit";
+import { withPinnedNumbers } from "./numbers.testkit";
 
 /** One perk per tier and no Bail, whatever the seed: Bail in the shop opens a Bail choice window after every passed shakedown (design §9.6). */
 const SHOP_NO_BAIL: readonly PerkId[] = ["tail", "softShoes", "plantEvidence"];
@@ -35,7 +35,7 @@ function config(players: number, voteVisibility: VoteVisibility = "hiddenThenRev
     job: "bank",
     eventsEnabled: false,
     voteVisibility,
-    contentOverrides: withOldNumbers(contentOverrides),
+    contentOverrides: withPinnedNumbers(contentOverrides),
   };
 }
 

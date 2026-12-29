@@ -146,9 +146,7 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
       </div>
       {missed && (
         <p className="move__missed" role="status">
-          {missed.room === null
-            ? `You missed round ${missed.round}: the default room is taped off, so you sat the round out.`
-            : `You missed round ${missed.round}: you lay low on the ${roomName(missed.room)}, grabbing nothing.`}
+          {`You missed round ${missed.round}: you lay low on the ${roomName(missed.room)}, grabbing nothing.`}
         </p>
       )}
       {/* design §3.2: computed from public information (the bank, the rooms in play, the crew size). */}

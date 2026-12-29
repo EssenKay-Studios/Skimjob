@@ -99,8 +99,6 @@ describe("the snapshot card (design §10)", () => {
     expect(text(out)).toContain("You: Vault · took 3 · 2 to the duffel, 1 in your pocket");
     // Without the board (the reveal), none of it.
     expect(card()).not.toMatch(/is-with|snap__warn|snap__mine/);
-    const sat = renderToStaticMarkup(createElement(SnapshotCard, { snap, crew, me: "p1", marks: new Map(), bulbs: 5, cells: new Map([["p1", cell({ take: "satOut" })]]) }));
-    expect(text(sat)).toContain("You: sat out");
   });
 
   it("badges a crook you marked", () => {

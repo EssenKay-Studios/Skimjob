@@ -7,10 +7,9 @@ import type { ContentOverrides, GameConfig, GameEvent, GameState, Outcome, Playe
 import { setupEvents } from "./setup";
 import { replay } from "./reduce";
 import { handleCommand } from "./handle";
-import { NO_RAIDS } from "./v01-numbers.testkit";
+import { NO_RAIDS, withPinnedNumbers } from "./numbers.testkit";
 import { outcomeFor, ranking } from "./end";
 import { honesty } from "./shares";
-import { withOldNumbers } from "./oldNumbers.testkit";
 
 function config(players: number, overrides?: ContentOverrides): GameConfig {
   return {
@@ -19,8 +18,8 @@ function config(players: number, overrides?: ContentOverrides): GameConfig {
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    // The Lobby is these scripts' filler, so they keep the old numbers (oldNumbers.testkit.ts).
-    contentOverrides: withOldNumbers(overrides),
+    // The Lobby is these scripts' filler, so they keep the pinned numbers (numbers.testkit.ts).
+    contentOverrides: withPinnedNumbers(overrides),
   };
 }
 

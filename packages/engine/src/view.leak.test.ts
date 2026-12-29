@@ -20,7 +20,7 @@ import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { viewFor } from "./view";
 import { fullGrab } from "./grab.testkit";
-import { OLD_NUMBERS } from "./oldNumbers.testkit";
+import { PINNED_NUMBERS } from "./numbers.testkit";
 
 function config(players: number, voteVisibility: VoteVisibility): GameConfig {
   return {
@@ -31,8 +31,8 @@ function config(players: number, voteVisibility: VoteVisibility): GameConfig {
     eventsEnabled: true,
     voteVisibility,
     // design §5: bells ring, raids tape rooms off (briefings) and Wanted rises, but no bust, so the script reaches every meeting.
-    // The script's filler is the Lobby, so it keeps the old numbers (OLD_NUMBERS).
-    contentOverrides: { ...OLD_NUMBERS, alarm: { ...OLD_NUMBERS.alarm, bustStars: 99 } },
+    // The script's filler is the Lobby, so it keeps the pinned numbers (PINNED_NUMBERS).
+    contentOverrides: { ...PINNED_NUMBERS, alarm: { ...PINNED_NUMBERS.alarm, bustStars: 99 } },
   };
 }
 

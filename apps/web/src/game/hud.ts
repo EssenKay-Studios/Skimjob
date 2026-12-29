@@ -284,11 +284,11 @@ export const defaultRoom = (view: PlayerView): RoomId => jobOf(view).defaultRoom
 /** The latest round that has resolved (0 before the first). */
 const lastResolved = (view: PlayerView): number => (view.phase.kind === "planning" ? view.phase.round - 1 : view.phase.kind === "result" || view.phase.kind === "alibi" ? view.phase.round : view.round);
 
-/** The latest round you missed, if it is the round that just resolved (shown on the move panel); room null when you sat it out. design §3.3 */
-export function justMissed(view: PlayerView): { readonly round: number; readonly room: RoomId | null } | null {
+/** The latest round you missed, if it is the round that just resolved (shown on the move panel). design §3.3 */
+export function justMissed(view: PlayerView): { readonly round: number; readonly room: RoomId } | null {
   const latest = view.caseFile.filter((x) => x.event.type === "defaultMoveAssigned").at(-1)?.event;
   if (!latest || latest.type !== "defaultMoveAssigned") return null;
-  return latest.round === lastResolved(view) ? { round: latest.round, room: latest.move?.room ?? null } : null;
+  return latest.round === lastResolved(view) ? { round: latest.round, room: latest.move.room } : null;
 }
 
 /** The round whose alibi window is open while you have posted none for it, else null. design §10 */

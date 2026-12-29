@@ -98,6 +98,3 @@ export function lieText(lie: Lie, ctx: DescribeContext): string {
   return `${lie.player === ctx.me ? "You" : name} said ${the(lie.said)}; really ${the(lie.real)}.${mark}`;
 }
 
-/** design §3.3: a missed move into a taped-off default room has no move at all, so the reveal says so. */
-export const satOutText = (player: string, ctx: DescribeContext): string =>
-  `${player === ctx.me ? "You" : ctx.name(player)} sat the round out: the default room was taped off.`;

@@ -91,10 +91,6 @@ describe("describeEvent", () => {
     expect(describeEvent(sampleEvents.defaultMoveAssigned, { ...asAna, me: "ben" })).toBe(
       "You missed round 1's deadline: you lay low on the Rooftop, grabbing nothing.",
     );
-    // design §3.3 (owner, 7 Nov): with the default room taped off, the round is sat out.
-    expect(describeEvent({ ...sampleEvents.defaultMoveAssigned, move: null }, { ...asAna, me: "ben" })).toBe(
-      "You missed round 1's deadline: the default room is taped off, so you sat the round out.",
-    );
   });
 
   it("gives the round summary, the split and the card (design §7.2–§7.4)", () => {

@@ -8,7 +8,7 @@ import type { RevealEnding, RevealSummary } from "@skimjob/engine";
 import type { Snapshot } from "./snapshot";
 import { Reveal } from "../components/Reveal";
 import { sampleEvents } from "../../../../packages/engine/src/types/samples";
-import { itemText, lieText, roundLies, satOutText, starText, whyText } from "./reveal";
+import { itemText, lieText, roundLies, starText, whyText } from "./reveal";
 
 const NAMES: Record<string, string> = { p1: "Ana", p2: "Ben", p3: "Cy" };
 const ctx = { me: "p1", name: (p: string) => NAMES[p] ?? p };
@@ -42,7 +42,7 @@ describe("reveal lines", () => {
 
 describe("each round's lies — design §15.5, §18 board 5", () => {
   const move = (player: string, room: string, alibi: string | null) => ({ player, room, duffel: 1, pocket: 0, missed: false, alibi });
-  const round = (moves: ReturnType<typeof move>[]) => ({ round: 3, card: null, moves, satOut: [], resolved: null, split: null, items: [], stashes: {} });
+  const round = (moves: ReturnType<typeof move>[]) => ({ round: 3, card: null, moves, resolved: null, split: null, items: [], stashes: {} });
   const r = round([move("p1", "vault", "vault"), move("p2", "office", "vault"), move("p3", "lobby", null)]);
 
   it("lists the round's lies with the viewer's own mark, if they made one (design §10)", () => {
@@ -54,11 +54,6 @@ describe("each round's lies — design §15.5, §18 board 5", () => {
     expect(lies(new Map([["2/p2", "liar"], ["3/p1", "liar"]]))).toEqual(["Ben said the Vault; really the Office."]);
     expect(lieText({ player: "p1", said: "security", real: "vault", mark: null }, ctx)).toBe("You said Security; really the Vault.");
     expect(roundLies(round([move("p2", "vault", "vault")]), new Map())).toEqual([]);
-  });
-
-  it("says a player sat the round out, you or another", () => {
-    expect(satOutText("p1", ctx)).toBe("You sat the round out: the default room was taped off.");
-    expect(satOutText("p3", ctx)).toBe("Cy sat the round out: the default room was taped off.");
   });
 });
 
@@ -82,13 +77,12 @@ describe("<Reveal>", () => {
         round: 1,
         card: null,
         moves: [{ player: "p2", room: "vault", duffel: 2, pocket: 4, missed: false, alibi: "lobby" }],
-        satOut: ["p3"],
         resolved: { taken: 6, missing: 4 },
         split: { cut: 0, share: 0 },
         items: [{ kind: "event", event: { ...sampleEvents.abilityResolved, player: "p2", ability: { kind: "ring", room: "office" } } }],
         stashes: { p1: 0, p2: 4, p3: 0 },
       },
-      { round: 2, card: { id: "audit", room: null }, moves: [], satOut: [], resolved: null, split: null, items: [], stashes: { p1: 0, p2: 9, p3: 0 } },
+      { round: 2, card: { id: "audit", room: null }, moves: [], resolved: null, split: null, items: [], stashes: { p1: 0, p2: 9, p3: 0 } },
     ],
   };
     // Round 1's card: Ben says the Lobby (he was in the Vault). Round 2, the last, had no alibi window.
@@ -118,13 +112,12 @@ describe("<Reveal>", () => {
     expect(html).toContain("reveal__item is-hidden");
   });
 
-  // design §15.5, §18 board 5: the round's snapshot card told true replaces the plan replay; who sat the round out (§3.3).
-  it("draws the round's card told true: the alibi stamped LIE, the liar ringed under \"really:\"; and says who sat the round out", () => {
+  // design §15.5, §18 board 5: the round's snapshot card told true replaces the plan replay.
+  it("draws the round's card told true: the alibi stamped LIE, the liar ringed under \"really:\"", () => {
     expect(html).toContain("Round 1, the truth");
     expect(html).toMatch(/class="snap__stamp snap__stamp--lie">LIE</);
     expect(html).toMatch(/data-room="vault".*?really:<\/span><span class="snap__liar">/);
     expect(html).toContain("Went: Vault");
-    expect(html).toContain("Cy sat the round out: the default room was taped off.");
   });
 
   it("says the last round had no alibi window (design §10.1)", () => {

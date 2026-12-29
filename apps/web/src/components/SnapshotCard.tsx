@@ -56,7 +56,7 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
   const mine = truth ? undefined : cells?.get(me)?.take;
   /** design §10.3: you saw them in your room but their alibi says elsewhere. Nothing is marked until you tap. */
   const hintFor = (p: PlayerId): string | undefined => {
-    const at = mine && mine !== "satOut" ? mine.room : null;
+    const at = mine ? mine.room : null;
     return at !== null && cells?.get(p)?.withYou && said.has(p) && said.get(p) !== at ? `You saw ${name(p)} in ${the(at)}.` : undefined;
   };
   const lied = (p: PlayerId) => truth !== undefined && truth.has(p) && truth.get(p) !== said.get(p);
@@ -171,18 +171,12 @@ export function SnapshotCard({ snap, crew, me, marks, bulbs, onMark, title = `Ro
           </span>
           <span>
             <b>You:</b>{" "}
-            {mine === "satOut" ? (
-              "sat out"
+            {roomNameOf(mine.room)} · took <b className="num">{mine.took}</b> ·{" "}
+            {mine.seized > 0 ? (
+              "seized in the raid"
             ) : (
               <>
-                {roomNameOf(mine.room)} · took <b className="num">{mine.took}</b> ·{" "}
-                {mine.seized > 0 ? (
-                  "seized in the raid"
-                ) : (
-                  <>
-                    <b className="num">{mine.duffel}</b> to the duffel, <b className="num">{mine.pocket}</b> in your pocket
-                  </>
-                )}
+                <b className="num">{mine.duffel}</b> to the duffel, <b className="num">{mine.pocket}</b> in your pocket
               </>
             )}
           </span>

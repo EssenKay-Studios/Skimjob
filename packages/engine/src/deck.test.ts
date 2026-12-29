@@ -1,7 +1,7 @@
 // The events deck: from round 2, a 4-in-10 chance of one public card as the
 // round starts, and each card's effect. design §13
 import { describe, expect, it } from "vitest";
-import { NO_RAIDS } from "./v01-numbers.testkit";
+import { NO_RAIDS } from "./numbers.testkit";
 import { handleThroughResult } from "./result.testkit";
 import { EVENTS, EVENT_CHANCE, EVENT_DECK, EVENTS_FROM_ROUND, type RoomId } from "@skimjob/content";
 import type { GameConfig, GameEvent, GameState, PlayerId } from "./types";

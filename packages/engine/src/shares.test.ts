@@ -10,7 +10,7 @@ import { replay } from "./reduce";
 import { viewFor } from "./view";
 import { factVisibility } from "./bells";
 import { honesty } from "./shares";
-import { NO_RAIDS } from "./v01-numbers.testkit";
+import { NO_RAIDS } from "./numbers.testkit";
 
 function game(players: number, contentOverrides: ContentOverrides | null = NO_RAIDS): GameState {
   const cfg: GameConfig = {

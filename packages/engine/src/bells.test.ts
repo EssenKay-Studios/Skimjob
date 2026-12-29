@@ -337,11 +337,4 @@ describe("a missed move lies low on the Rooftop — design §3.3 (owner, 19 Nov)
     const s = run({ ...g, bells: { ...g.bells, vault: 3 }, wanted: 2 }, mv("p0", "vault", 3), mv("p1", "office", 1), ROUND);
     expect(s.phase).toMatchObject({ kind: "ended", outcome: { reason: "bust", escapees: ["p2"], winners: ["p2"] } });
   });
-
-  it("with the default room off (a job whose missed-move room can be taped), sits the round out: no room, no grab, no escape (owner, 7 Nov)", () => {
-    const g = game(3);
-    const s = run({ ...g, taped: { rooftop: 2 }, bells: { vault: 0, office: 0, lobby: 0, security: 0 } }, mv("p0", "office", 2), mv("p1", "office", 2), ROUND);
-    expect(ofType(s.log, "defaultMoveAssigned")).toMatchObject([{ player: "p2", move: null }]);
-    expect(ofType(lastRound(s), "coinsGrabbed").map((e) => e.player)).toEqual(["p0", "p1"]);
-  });
 });

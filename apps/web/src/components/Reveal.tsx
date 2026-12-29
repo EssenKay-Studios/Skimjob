@@ -29,7 +29,6 @@ import {
   lieText,
   roundLabel,
   roundLies,
-  satOutText,
   stashTrend,
   whyText,
   starText,
@@ -341,7 +340,7 @@ function RoundSheet({ round, last, ctx, looks, marks, cards, bulbs }: SheetProps
           </div>
         </>
       )}
-      {(round.moves.length > 0 || round.satOut.length > 0) && (
+      {round.moves.length > 0 && (
         <ul className="reveal__moves" aria-label="What everyone really did">
           {round.moves.map((m) => (
             <li key={m.player} className="reveal__move">
@@ -360,11 +359,6 @@ function RoundSheet({ round, last, ctx, looks, marks, cards, bulbs }: SheetProps
                   stash {round.stashes[m.player] ?? 0}
                 </span>
               </span>
-            </li>
-          ))}
-          {round.satOut.map((p) => (
-            <li key={p} className="reveal__move reveal__sat-out">
-              {satOutText(p, ctx)}
             </li>
           ))}
         </ul>

@@ -8,8 +8,7 @@ import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { randomInt } from "./rng";
 import { viewFor } from "./view";
-import { NO_RAIDS } from "./v01-numbers.testkit";
-import { withOldNumbers } from "./oldNumbers.testkit";
+import { NO_RAIDS, withPinnedNumbers } from "./numbers.testkit";
 
 function config(players: number, contentOverrides: GameConfig["contentOverrides"] = null): GameConfig {
   return {
@@ -18,7 +17,7 @@ function config(players: number, contentOverrides: GameConfig["contentOverrides"
     job: "bank",
     eventsEnabled: false,
     voteVisibility: "hiddenThenRevealed",
-    contentOverrides: withOldNumbers(contentOverrides),
+    contentOverrides: withPinnedNumbers(contentOverrides),
   };
 }
 

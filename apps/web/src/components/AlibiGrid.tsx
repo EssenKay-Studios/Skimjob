@@ -32,9 +32,9 @@ export interface AlibiGridProps {
   readonly label: string;
 }
 
-/** "2 · 2 duffel", "3 · 2+1 pkt", "2 · seized" or "sat out". design §15.4 */
+/** "2 · 2 duffel", "3 · 2+1 pkt" or "2 · seized". design §15.4 */
 const takeText = (t: OwnTake): string =>
-  t === "satOut" ? "sat out" : t.seized > 0 ? `${t.took} · seized` : t.pocket > 0 ? `${t.took} · ${t.duffel}+${t.pocket} pkt` : `${t.took} · ${t.duffel} duffel`;
+  t.seized > 0 ? `${t.took} · seized` : t.pocket > 0 ? `${t.took} · ${t.duffel}+${t.pocket} pkt` : `${t.took} · ${t.duffel} duffel`;
 
 export function AlibiGrid({ rows, me, crew, roundCap, latest, picked = null, onPick, fit = false, bare = false, label }: AlibiGridProps) {
   const scroller = useRef<HTMLDivElement>(null);
