@@ -4,8 +4,8 @@
 // tablets show the board with a dock and a tab bar, and each panel opens as a
 // bottom sheet. The shell only places things: what goes inside comes from the
 // caller. Each panel is rendered once, for the layout in use. On laptops the side
-// panel can expand to fill the screen (#378); its panels read that from `PanelExpanded`.
-import { createContext, useEffect, useState, type ReactNode } from "react";
+// panel can expand to fill the screen (#378).
+import { useEffect, useState, type ReactNode } from "react";
 import { useMedia } from "../game/useMedia";
 import { BottomSheet } from "./BottomSheet";
 import { Button } from "./Button";
@@ -39,9 +39,6 @@ export interface GameShellProps {
   readonly onOpen: (id: string | null) => void;
 }
 
-/** The laptop side panel fills the screen: its panels may use the room (the case board's two columns). */
-export const PanelExpanded = createContext(false);
-
 /** From here the laptop layout takes over. */
 export const SHELL_WIDE_QUERY = "(min-width: 1024px)";
 
@@ -68,7 +65,7 @@ function WideShell({ status, board, panels }: GameShellProps) {
         {status}
       </SketchFrame>
       {shown && (
-        <SketchFrame as="aside" seed="shell-left" radius={16} shadow={0.5} className="shell__left" aria-label="Crew, case, notes and chat">
+        <SketchFrame as="aside" seed="shell-left" radius={16} shadow={0.5} className="shell__left" aria-label="Chat and crew">
           <div className="shell__seg" role="group" aria-label="Side panel">
             {left.map((p) => (
               <Button
@@ -90,7 +87,7 @@ function WideShell({ status, board, panels }: GameShellProps) {
             <Button variant="secondary" seed="shell-expand" className="shell__expand" aria-pressed={expanded} aria-label={expanded ? "Back to the bank" : "Expand the side panel"} onClick={() => setExpanded(!expanded)} icon={<Expand out={expanded} />} />
           </div>
           <div className="shell__scroll">
-            <PanelExpanded.Provider value={expanded}>{shown.node}</PanelExpanded.Provider>
+            {shown.node}
           </div>
         </SketchFrame>
       )}

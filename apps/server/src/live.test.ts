@@ -15,7 +15,7 @@ import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 import { BANK_JOB } from "@skimjob/content";
-import { TIMINGS } from "./timing";
+import { TIMING } from "./timing";
 
 // Socket messages arrive within a tick or two: poll fast.
 const quick = { interval: 1, timeout: 5000 };
@@ -177,9 +177,9 @@ describe("commands from a socket", () => {
     const state = await load(id);
     expect(state.moves[a.player]).toEqual({ room: "lobby", duffel: 1, pocket: 0 });
     expect(state.moves[b.player]).toBeUndefined();
-    expect(parseClientMessage(JSON.stringify({ cmd: { type: "callEmergency", player: "p2" } }), "p1")).toEqual({
+    expect(parseClientMessage(JSON.stringify({ cmd: { type: "postAlibi", round: 1, room: "lobby", player: "p2" } }), "p1")).toEqual({
       ok: true,
-      command: { type: "callEmergency", player: "p1" },
+      command: { type: "postAlibi", round: 1, room: "lobby", player: "p1" },
     });
     c.ws.close();
   });
@@ -190,7 +190,7 @@ describe("commands from a socket", () => {
     const before = await load(id);
     for (const cmd of [
       { type: "advance", deadline: { kind: "round", round: 1 } },
-      { type: "scheduleMeeting", meetingId: "meeting-1", slot: "now" },
+      { type: "abortGame" },
       { type: "toString" },
       { type: "__proto__" },
       "submitMove",
@@ -212,13 +212,14 @@ describe("commands from a socket", () => {
     const b = await Client.open(id, humans[1]!);
     const seen = await b.barrier();
     a.ws.send(JSON.stringify({ id: 1, cmd: { type: "submitMove", move: { room: "nowhere", pocket: 0 } } }));
-    a.ws.send(JSON.stringify({ id: 2, cmd: { type: "sealVote", vote: { kind: "skip" } } }));
+    a.ws.send(JSON.stringify({ id: 2, cmd: { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } } }));
     await vi.waitFor(() => expect(a.messages.filter((m) => "id" in m && typeof m.id === "number")).toHaveLength(2), quick);
     const replies = a.messages.filter((m) => "id" in m && typeof m.id === "number");
     expect(replies[0]).toMatchObject({ id: 1, rejected: true, reason: expect.any(String) });
     expect(replies[1]).toEqual({ id: 2, ok: true });
-    // b got nothing but its own barrier reply: not the refusal, and no push (a sealed vote is private).
-    expect(await b.barrier()).toBe(seen + 1);
+    // b got the lock-in's view and its own barrier reply: never the refusal.
+    expect(await b.barrier()).toBe(seen + 2);
+    expect(b.messages.some((m) => "id" in m && typeof m.id === "number")).toBe(false);
     a.ws.close();
     b.ws.close();
   });
@@ -304,56 +305,26 @@ describe("flooding", () => {
 });
 
 describe("pushing views", () => {
-  it("pushes a fresh view to every seat a public change touches, and nothing for a hidden one", async () => {
+  it("pushes a fresh view to every seat a public change touches", async () => {
     const { id, humans } = await startGame(2, 1);
     const a = await Client.open(id, humans[0]!);
     const b = await Client.open(id, humans[1]!);
     const tab2 = await Client.open(id, humans[1]!); // same seat, second tab
 
-    // Hidden: a sealed vote is private (design §11.2). a's view changes; b's doesn't, so b gets nothing.
-    let seen = await b.barrier();
-    expect((await a.send({ type: "sealVote", vote: { kind: "skip" } }))).toMatchObject({ ok: true });
+    // Public: a's lock-in (design §5.1) reaches both of b's tabs, which get no reply; its move stays a's own.
+    const seen = await b.barrier();
+    expect(await a.send({ type: "submitMove", move: { room: "rooftop", duffel: 0, pocket: 0 } })).toMatchObject({ ok: true });
     await a.barrier();
     expect(a.lastView()).toEqual(viewFor(await load(id), humans[0]!.player));
-    expect(await b.barrier()).toBe(seen + 1);
-
-    // Public: a meeting proposal (design §11.1) reaches both of b's tabs, which get no reply.
-    seen = await b.barrier();
-    expect((await a.send({ type: "proposeMeeting", slot: "2026-11-02T19:00Z" }))).toMatchObject({ ok: true });
-    await b.barrier();
-    expect(b.views()).toHaveLength(2);
-    expect(b.lastView().proposals).toHaveLength(1);
+    expect(await b.barrier()).toBe(seen + 2); // the view, then the barrier's reply
+    expect(b.lastView().me.move).toBeNull();
     await vi.waitFor(() => expect(tab2.views()).toHaveLength(2), quick);
     expect(tab2.messages.filter((m) => !("view" in m) && !("chatHistory" in m) && !("presence" in m))).toHaveLength(0);
     for (const c of [a, b, tab2]) c.ws.close();
   });
 
-  it("a bot acts only when its own view changed: a flood of hidden trust marks makes no bot act and pushes nothing (design §17.3)", async () => {
-    // A Random bot calls an emergency on 5% of the calls it gets (noise 1), so 100 extra calls
-    // would almost surely show. Pick a game where its emergency is still unused (it may call one at the start).
-    let game = await startGame(2, 1, {}, true, "random");
-    for (let tries = 0; (await load(game.id)).pendingEmergency !== null; tries++) {
-      expect(tries).toBeLessThan(10);
-      game = await startGame(2, 1, {}, true, "random");
-    }
-    const { id, humans } = game;
-    const a = await Client.open(id, humans[0]!);
-    const b = await Client.open(id, humans[1]!);
-    // Round 1 resolves and its card comes out: a trust mark is private and can change at any time (design §10.3).
-    await app.live.system(id, { type: "advance", deadline: { kind: "round", round: 1 } });
-    await app.live.system(id, { type: "advance", deadline: { kind: "alibi", round: 1 } });
-    const seen = await b.barrier();
-    const before = (await load(id)).log.length;
-    for (let i = 0; i < 100; i++) expect(await a.send({ type: "markAlibi", round: 1, target: humans[1]!.player, mark: i % 2 === 0 ? "liar" : "trusted" })).toMatchObject({ ok: true });
-    const after = await load(id);
-    expect(after.log.slice(before).map((e) => e.type)).toEqual(Array(100).fill("alibiMarked"));
-    expect(await b.barrier()).toBe(seen + 1);
-    a.ws.close();
-    b.ws.close();
-  }, 15_000); // heavy: slow under a full parallel run (QA, PR #31)
-
   it("a person's public lock-in makes no bot act while another person has yet to lock in (bots don't use lock-in marks: an owner decision)", async () => {
-    // Random bots call an emergency on 5% of the views they act on, so acting on every lock-in would show.
+    // Random bots roll their dice on every view they act on, so acting on every lock-in would show.
     // design §17.3: the last person's lock-in is the one that locks the bots in.
     for (let g = 0; g < 5; g++) {
       const { id, humans } = await startGame(2, 3, {}, true, "random");
@@ -386,7 +357,7 @@ describe("pushing views", () => {
     const booted = buildServer({ db, clock: bootClock, store: other });
     await booted.ready();
     // design §17.3, §19.3: the boot planned the bots' turns and their hard stop; at it, every bot has planned and locked in.
-    bootClock.advance(TIMINGS["1h"].roundMs - TIMINGS["1h"].botsLockInMarginMs);
+    bootClock.advance(TIMING.roundMs - TIMING.botsLockInMarginMs);
     await booted.scheduler.tick();
     const state = (await other.load(game.id))!;
     for (const p of bots) expect(state.moves[p]).toBeDefined();
@@ -408,7 +379,7 @@ describe("pushing views", () => {
     const c = await Client.open(id, humans[0]!);
     await expect(app.live.system(id, { type: "advance", deadline: { kind: "round", round: 2 } })).rejects.toThrow(/refused/);
     const resolved = await app.live.system(id, { type: "advance", deadline: { kind: "round", round: 1 } });
-    // design §10, §9.2, §9.3: the alibi window, then a raid's briefing, if the bots raided a room, then the result window.
+    // design §10: the alibi window, then the next round.
     let after = resolved;
     expect(after.phase).toEqual({ kind: "alibi", round: 1 });
     while (after.phase.kind !== "planning") for (const cmd of nextDeadline(after)) after = await app.live.system(id, cmd as Parameters<typeof app.live.system>[1]);
@@ -424,44 +395,25 @@ describe("pushing views", () => {
 /** The deadline that would pass next, as the stand-in scheduler in runBotGame picks it (M2-4 does this for real). */
 function nextDeadline(state: GameState): Command[] {
   const phase = state.phase;
-  if (phase.kind === "meeting") return [{ type: "advance", deadline: { kind: "closeMeeting", meetingId: phase.meetingId } }];
-  if (phase.kind === "shakedownPending") return [{ type: "advance", deadline: { kind: "resolveShakedown", meetingId: phase.meetingId } }];
-  if (state.pendingEmergency) {
-    return [{ type: "advance", deadline: { kind: "openMeeting", meetingId: state.pendingEmergency.meetingId } }];
-  }
   if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
-  // design §9.3: the result window closes when nobody called an emergency.
   // design §10: the alibi window closes after every round that goes on.
   if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
-  if (phase.kind === "result") return [{ type: "advance", deadline: { kind: "result", round: phase.round } }];
-  if (phase.kind === "awaitingMeeting") {
-    const schedule: Command[] = state.scheduledMeeting ? [] : [{ type: "scheduleMeeting", meetingId: phase.meetingId, slot: `server-${phase.meetingId}` }];
-    return [...schedule, { type: "advance", deadline: { kind: "openMeeting", meetingId: phase.meetingId } }];
-  }
   return [];
 }
 
 describe("acceptance: a full game over sockets (docs/m2-plan.md M2-3)", () => {
-  it.each(["hiddenThenRevealed", "open", "secret"] as const)(
-    "%s votes: each socket only ever gets what canSee allows it; nobody's commands are refused",
-    async (voteVisibility) => {
+  it(
+    "each socket only ever gets what canSee allows it; nobody's commands are refused",
+    async () => {
       const refusalsBefore = app.live.botRefusals.length;
-      const { id, humans } = await startGame(3, 4, { voteVisibility, eventsEnabled: true });
+      const { id, humans } = await startGame(3, 4, { eventsEnabled: true });
       const clients = await Promise.all(humans.map((h) => Client.open(id, h)));
       // People are played by bot logic in the test, over their sockets, always forging another seat's id.
       const agents = humans.map((h, i) => createBot({ player: h.player, personality: PERSONALITIES[(["greedy", "honest", "cautious"] as const)[i]!], seed: `human/${i}`, crewSeed: "test-crew" }));
       const refused: { player: string; command: PlayerCommand; reply: ServerMessage }[] = [];
-      // A bust (design §5.5) can end the game before the first regular meeting, so an emergency
-      // meeting in the first result window makes sure the ballots are in play (design §9.3).
-      let called = false;
       let steps = 0;
       for (; (await load(id)).phase.kind !== "ended"; steps++) {
         expect(steps).toBeLessThan(200);
-        const now = await load(id);
-        if (!called && now.phase.kind === "result" && now.emergencies > 0 && !now.pendingEmergency) {
-          expect(await clients[0]!.send({ type: "callEmergency" })).toMatchObject({ ok: true });
-          called = true;
-        }
         for (const [i, c] of clients.entries()) {
           await c.barrier();
           const view = c.lastView();
@@ -474,10 +426,7 @@ describe("acceptance: a full game over sockets (docs/m2-plan.md M2-3)", () => {
           }
         }
         const state = await load(id);
-        for (const command of nextDeadline(state)) {
-          if (command.type === "scheduleMeeting") await app.live.system(id, command);
-          else await app.live.system(id, command as Extract<Command, { type: "advance" }>);
-        }
+        for (const command of nextDeadline(state)) await app.live.system(id, command as Extract<Command, { type: "advance" }>);
       }
 
       const final = await load(id);
@@ -514,9 +463,8 @@ describe("acceptance: a full game over sockets (docs/m2-plan.md M2-3)", () => {
         }
         c.ws.close();
       }
-      // Hidden information and meetings really were in play, so the checks above had something to catch.
+      // Hidden information really was in play, so the checks above had something to catch.
       expect(final.log.some((e) => e.visibility.kind !== "public")).toBe(true);
-      expect(final.log.some((e) => e.type === "meetingClosed")).toBe(true);
     },
     60_000,
   );

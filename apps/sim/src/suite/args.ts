@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { DEFAULT_MIX, parseMix, parseOverrides, parsePlayerCounts } from "../args";
 import { defaultWorkers } from "../pool";
-import type { Setup, SuiteOptions } from "./matrix";
+import type { SuiteOptions } from "./matrix";
 
 export interface RunSettings {
   readonly workers: number;
@@ -21,19 +21,17 @@ export type ParsedSuiteArgs =
   | { readonly kind: "run"; readonly options: SuiteOptions; readonly settings: RunSettings }
   | { readonly kind: "merge"; readonly files: readonly string[]; readonly settings: RunSettings };
 
-const DEFAULTS = { seed: "suite", players: "3-12", setups: "balanced,possible", events: "on,off", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
+const DEFAULTS = { seed: "suite", players: "3-12", events: "on,off", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
 
 export const SUITE_USAGE = `Skimjob simulation suite: a fixed matrix of all-bot game settings, each played until its
-rates are known to within a target, checked against the design §17.4 targets and role
-parity (docs/archive/extension.md Build notes "Sim"). Results are the same for any --workers or --shard split.
+rates are known to within a target, checked against the design §17.4 targets. Results are
+the same for any --workers or --shard split.
 
 Usage: pnpm sim:suite -- [options]
        pnpm sim:suite -- merge <shard.json>... [--out f] [--compare f] [--strict] [--json]
 
 Matrix (one cell per combination):
   -p, --players <spec>    player counts, e.g. 3-12 or 4,6,8 (default ${DEFAULTS.players})
-      --setups <list>     setups (default ${DEFAULTS.setups}): balanced (the standard deal,
-                          Exact role list; the gates), possible / hidden (that role list)
       --events <list>     on, off or both (default ${DEFAULTS.events})
   -b, --bots <mix>        bot mix as in pnpm sim (default honest,opportunist,greedy,cautious)
       --overrides <json>  content overrides, inline JSON or a file (as in pnpm sim); seeds don't
@@ -55,7 +53,7 @@ Running:
       --out <file>        JSON output (default sim-output/suite.json, or
                           sim-output/suite-shard-<i>-of-<n>.json for a shard)
       --no-files          don't write JSON
-      --compare <file>    print what moved since a baseline report (e.g. docs/balance/baseline.json)
+      --compare <file>    print what moved since a baseline report
       --strict            exit 1 if any check FAILs (confirmed by its 95% interval)
                           exit codes: 1 strict FAIL, 2 bad input (checked before running), 3 broke
       --json              print the report as JSON instead of text
@@ -96,7 +94,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
       allowNegative: true,
       options: {
         players: { type: "string", short: "p" },
-        setups: { type: "string" },
         events: { type: "string" },
         bots: { type: "string", short: "b" },
         overrides: { type: "string" },
@@ -137,7 +134,7 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   });
 
   if (merging) {
-    const matrixFlags = ["players", "setups", "events", "bots", "overrides", "seed", "ci", "min-games", "max-games", "games", "batch", "shard"] as const;
+    const matrixFlags = ["players", "events", "bots", "overrides", "seed", "ci", "min-games", "max-games", "games", "batch", "shard"] as const;
     const given = matrixFlags.filter((f) => values[f] !== undefined);
     if (given.length > 0) return error(`merge takes its settings from the shard files, not --${given.join(", --")}`);
     if (positionals.length === 0) return error("merge needs the shard files to combine");
@@ -147,8 +144,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   if (shard && (values.compare !== undefined || values.strict)) return error("--compare and --strict need the whole matrix: give them to merge");
   const playerCounts = parsePlayerCounts(values.players ?? DEFAULTS.players);
   if (typeof playerCounts === "string") return error(playerCounts);
-  const setups = list<Setup>(values.setups ?? DEFAULTS.setups, ["balanced", "possible", "hidden"], "setups");
-  if (typeof setups === "string") return error(setups);
   const eventList = list(values.events ?? DEFAULTS.events, ["on", "off"], "events");
   if (typeof eventList === "string") return error(eventList);
   const mix = values.bots === undefined ? DEFAULT_MIX : parseMix(values.bots);
@@ -177,7 +172,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   const options: SuiteOptions = {
     seed: values.seed ?? DEFAULTS.seed,
     playerCounts,
-    setups,
     events: eventList.map((e) => e === "on"),
     mix,
     contentOverrides,

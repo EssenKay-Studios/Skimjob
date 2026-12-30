@@ -5,10 +5,9 @@ import { useState, type ReactNode } from "react";
 import { BottomSheet } from "../components/BottomSheet";
 import { Button } from "../components/Button";
 import { GameShell, type ShellPanel } from "../components/GameShell";
-import { ArrowBack, Bubble, Clock, Evidence, Star } from "../components/icons";
+import { ArrowBack, Bubble, Clock, Star } from "../components/icons";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
-import { CaseBoardDemo } from "./GalleryCase";
 import { navigate } from "../router";
 import { TopBar } from "./TopBar";
 
@@ -16,7 +15,6 @@ const Placeholder = ({ children }: { children: ReactNode }) => <p className="met
 
 const PANELS: readonly ShellPanel[] = [
   { id: "round", title: "This round", place: "right", tab: { icon: <Clock /> }, node: <Placeholder>Your move and its preview.</Placeholder> },
-  { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: <CaseBoardDemo seed="shell-case" /> },
   { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: 3 }, node: <Placeholder>The crew chat.</Placeholder> },
   { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Placeholder>Seats and who has locked in.</Placeholder> },
   { id: "pick", title: "Pick a room", place: "sheet", node: <Placeholder>The rooms to choose from.</Placeholder> },

@@ -6,12 +6,12 @@ import { factVisibility } from "./bells";
 import { jobFor } from "./overrides";
 
 /**
- * design §4.2 step 5, §7.1–§7.3: the duffel (this round's `handedIn`, the
- * coins set aside since the last split and the kitty) split equally among all
+ * design §4.2 step 5, §7.1–§7.3: the duffel (this round's `handedIn` and the
+ * kitty) split equally among all
  * players; the change that doesn't divide evenly is the next kitty.
  */
 export function splitDuffel(state: GameState, round: number, handedIn: number): DuffelSplit {
-  const duffel = handedIn + state.setAside + state.kitty;
+  const duffel = handedIn + state.kitty;
   const crew = state.playerOrder.length;
   const cut = Math.floor(duffel / crew);
   return {
@@ -19,7 +19,6 @@ export function splitDuffel(state: GameState, round: number, handedIn: number): 
     visibility: factVisibility("duffel"),
     round,
     handedIn,
-    setAside: state.setAside,
     kittyIn: state.kitty,
     cut,
     kitty: duffel - cut * crew,

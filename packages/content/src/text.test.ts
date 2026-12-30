@@ -1,16 +1,11 @@
-// The content text (design §20): every room, event and role has a line, the
+// The content text (design §20): every room and event has a line, the
 // numbers in the lines match the data, and infoText finds what an InfoTip asks for.
 import { describe, expect, it } from "vitest";
 import {
   aboutFor,
   BANK_JOB,
-  BUST_ROLE_TEXT,
   EVENTS,
   EVENT_TEXT,
-  PERK_TEXT,
-  ROLES,
-  ROLE_TEXT,
-  ROLE_WIN,
   ROOM_TEXT,
   TERMS,
   TIPS,
@@ -45,19 +40,6 @@ describe("event text — design §20.4", () => {
     const effect = EVENTS.shiftChange?.effect;
     expect(effect?.kind === "roomSurge" ? effect.extraCoins : undefined).toBe(1);
     expect(EVENT_TEXT.shiftChange).toContain("1 extra coin");
-  });
-});
-
-describe("role text — design §20.2", () => {
-  it("covers exactly the roles in play, named as the data does", () => {
-    expect(Object.keys(ROLE_TEXT)).toEqual(Object.keys(ROLES));
-    for (const [id, role] of Object.entries(ROLES)) expect(ROLE_TEXT[id]?.name, id).toBe(role.name);
-  });
-
-  it("the Mole and the Fixer also win on a heist sunk by theft; the rest win like everyone", () => {
-    for (const [id, role] of Object.entries(ROLE_TEXT)) expect(role.win, id).toBe(id === "mole" || id === "fixer" ? "sunk" : "crew");
-    expect(ROLE_WIN.sunk).toContain("sunk by theft");
-    expect(BUST_ROLE_TEXT).toContain("Rooftop");
   });
 });
 
@@ -106,8 +88,6 @@ describe("every text is one plain line", () => {
   const all: [string, string][] = [
     ...Object.entries(ROOM_TEXT),
     ...Object.entries(EVENT_TEXT),
-    ...Object.entries(ROLE_TEXT).flatMap(([id, r]) => [[`${id}.power`, r.power], [`${id}.spot`, r.spot]] as [string, string][]),
-    ...Object.entries(PERK_TEXT).map(([id, p]) => [id, p.text] as [string, string]),
     ...Object.entries(TERMS).map(([id, t]) => [id, t.text] as [string, string]),
     ...Object.entries(TIPS).map(([id, t]) => [id, t.text] as [string, string]),
   ];
@@ -120,19 +100,15 @@ describe("every text is one plain line", () => {
 });
 
 describe("infoText — design §20.5", () => {
-  it("finds a term, a tip, a room, a role, a perk and an event", () => {
+  it("finds a term, a tip, a room and an event", () => {
     expect(infoText({ kind: "term", id: "pocket" })).toEqual(TERMS.pocket);
     expect(infoText({ kind: "tip", id: "bell" })).toEqual(TIPS.bell);
     expect(infoText({ kind: "room", id: "vault" })).toEqual({ name: "Vault", text: ROOM_TEXT.vault });
-    expect(infoText({ kind: "role", id: "mole" })).toEqual({ name: "Mole", text: ROLE_TEXT.mole?.power });
-    expect(infoText({ kind: "perk", id: "softShoes" })).toEqual(PERK_TEXT.softShoes);
     expect(infoText({ kind: "event", id: "lockdown" })).toEqual({ name: "Lockdown", text: EVENT_TEXT.lockdown });
   });
 
   it("returns nothing for an id content does not have", () => {
     expect(infoText({ kind: "room", id: "attic" })).toBeUndefined();
-    expect(infoText({ kind: "role", id: "muscle" })).toBeUndefined();
-    expect(infoText({ kind: "perk", id: "nope" })).toBeUndefined();
     expect(infoText({ kind: "event", id: "nope" })).toBeUndefined();
   });
 });

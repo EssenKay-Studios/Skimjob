@@ -1,5 +1,5 @@
-// The end-of-game reveal's lines and render (M2-11): every hidden cause told
-// apart, who won and why. design §8, §11.1, §15.5
+// The end-of-game reveal's lines and render (M2-11): the timeline, the lies, who
+// won and why. design §8, §15.5
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,70 +8,45 @@ import type { RevealEnding, RevealSummary } from "@skimjob/engine";
 import type { Snapshot } from "./snapshot";
 import { Reveal } from "../components/Reveal";
 import { sampleEvents } from "../../../../packages/engine/src/types/samples";
-import { itemText, lieText, roundLies, starText, whyText } from "./reveal";
+import { itemText, lieText, roundLies, whyText } from "./reveal";
 
 const NAMES: Record<string, string> = { p1: "Ana", p2: "Ben", p3: "Cy" };
 const ctx = { me: "p1", name: (p: string) => NAMES[p] ?? p };
-const RING = "Round 1: Ben tipped off the police: the Office's bell rang once more.";
+const RAID = "Raid! The police hit the Vault in round 1 and seized 3 coins. It is taped off through round 3. Wanted 1.";
 
 describe("reveal lines", () => {
-  // design §5.2, §11.1: the Mole's hidden ring, the Hacker's hidden bell and the Electrician's cut are told.
-  it("tell the Mole's ring, the Hacker's hidden bell and the Electrician's power cut", () => {
-    const ring = { ...sampleEvents.abilityResolved, player: "p2", ability: { kind: "ring", room: "office" } } as const;
-    expect(itemText({ kind: "event", event: ring }, ctx)).toBe(RING);
-    const hide = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "hide", room: "vault", bulbs: 3 } } as const;
-    expect(itemText({ kind: "event", event: hide }, ctx)).toBe("Round 1: Cy hid the Vault's bell; it really shows 3 lit.");
-    const cut = { ...sampleEvents.abilityResolved, player: "p3", ability: { kind: "blackout", room: "vault" } } as const;
-    expect(itemText({ kind: "event", event: cut }, ctx)).toBe("Round 1: Cy cut the power in the Vault for round 2: nobody there is seen, its cameras are offline.");
-    expect(itemText({ kind: "claim", player: "p2", claimed: "lookout", real: "mole" }, ctx)).toBe("Ben claimed Lookout, but was really the Mole.");
+  it("tell a timeline event as the case file would", () => {
+    expect(itemText({ kind: "event", event: sampleEvents.roomRaided }, ctx)).toBe(RAID);
   });
 
-  it("say who won and why, and that the Mole and the Fixer also win a heist sunk by theft (design §8.4)", () => {
+  it("say who won and why (design §8)", () => {
     const base: RevealEnding = { result: "success", reason: null, topGroup: ["p1", "p2"], winners: ["p1", "p2"], why: "success" };
     expect(whyText(base, ctx)).toBe("Job done, so the top of the ranking wins: you and Ben.");
-    expect(whyText({ ...base, result: "failed", reason: "theft", winners: ["p2"], why: "failedTopWins" }, ctx)).toContain("A Mole or Fixer with the biggest stash of all wins it: Ben.");
     // design §5.5: on a bust only the Rooftop gets away.
-    expect(whyText({ ...base, result: "failed", reason: "bust", winners: ["p2"], why: "failedTopWins" }, ctx)).toContain("Busted. On a bust, only the Rooftop gets away. The biggest stash up there wins: Ben.");
+    expect(whyText({ ...base, result: "failed", reason: "bust", winners: ["p2"], why: "failedTopWins" }, ctx)).toBe("Busted. Only the Rooftop gets away. The biggest stash up there wins: Ben.");
     expect(whyText({ ...base, result: "failed", reason: "bust", winners: [], why: "failedNobody" }, ctx)).toContain("Nobody was on the Rooftop, so nobody wins");
-    expect(whyText({ ...base, result: "failed", reason: "theft", winners: [], why: "failedNobody" }, ctx)).toContain("nobody wins: the ranking is a loss");
-    expect(starText("lookout")).toBe("");
-    expect(starText("mole")).toBe("★ Also wins if the heist is sunk by theft");
-    expect(starText("fixer")).toBe("★ Also wins if the heist is sunk by theft");
+    // design §8.4: a heist sunk by theft is won by nobody.
+    expect(whyText({ ...base, result: "failed", reason: "theft", winners: [], why: "failedNobody" }, ctx)).toContain("so nobody wins: the ranking is a loss");
   });
 });
 
 describe("each round's lies — design §15.5, §18 board 5", () => {
   const move = (player: string, room: string, alibi: string | null) => ({ player, room, duffel: 1, pocket: 0, missed: false, alibi });
   const round = (moves: ReturnType<typeof move>[]) => ({ round: 3, card: null, moves, resolved: null, split: null, items: [], stashes: {} });
-  const r = round([move("p1", "vault", "vault"), move("p2", "office", "vault"), move("p3", "lobby", null)]);
 
-  it("lists the round's lies with the viewer's own mark, if they made one (design §10)", () => {
-    const lies = (marks: Map<string, "trusted" | "liar">) => roundLies(r, marks).map((l) => lieText(l, ctx));
-    expect(lies(new Map())).toEqual(["Ben said the Vault; really the Office."]);
-    expect(lies(new Map([["3/p2", "liar"]]))).toEqual(["Ben said the Vault; really the Office. You had marked Ben a liar."]);
-    expect(lies(new Map([["3/p2", "trusted"]]))).toEqual(["Ben said the Vault; really the Office. You had trusted Ben."]);
-    // A mark from another round, or on a true alibi, adds nothing.
-    expect(lies(new Map([["2/p2", "liar"], ["3/p1", "liar"]]))).toEqual(["Ben said the Vault; really the Office."]);
-    expect(lieText({ player: "p1", said: "security", real: "vault", mark: null }, ctx)).toBe("You said Security; really the Vault.");
-    expect(roundLies(round([move("p2", "vault", "vault")]), new Map())).toEqual([]);
+  it("lists the round's lies; a true alibi or none is no lie", () => {
+    const r = round([move("p1", "vault", "vault"), move("p2", "office", "vault"), move("p3", "lobby", null)]);
+    expect(roundLies(r).map((l) => lieText(l, ctx))).toEqual(["Ben said the Vault; really the Office."]);
+    expect(lieText({ player: "p1", said: "security", real: "vault" }, ctx)).toBe("You said Security; really the Vault.");
+    expect(roundLies(round([move("p2", "vault", "vault")]))).toEqual([]);
   });
 });
 
 describe("<Reveal>", () => {
-  const seat = (player: string, role: string, place: number, winner: boolean) => ({
-    player,
-    place,
-    dealtRole: role,
-    role,
-    stash: 10 - place,
-    safe: 0,
-    topGroup: place === 1,
-    winner,
-    perksBought: role === "hacker" ? (["bail"] as const) : [],
-  });
+  const seat = (player: string, place: number, winner: boolean) => ({ player, place, stash: 10 - place, topGroup: place === 1, winner });
   const summary: RevealSummary = {
-    ending: { result: "failed", reason: "theft", topGroup: ["p2"], winners: ["p2"], why: "failedTopWins" },
-    seats: [seat("p2", "mole", 1, true), seat("p1", "locksmith", 2, false), seat("p3", "hacker", 3, false)],
+    ending: { result: "failed", reason: "bust", topGroup: ["p2"], winners: ["p2"], why: "failedTopWins" },
+    seats: [seat("p2", 1, true), seat("p1", 2, false), seat("p3", 3, false)],
     rounds: [
       {
         round: 1,
@@ -79,37 +54,35 @@ describe("<Reveal>", () => {
         moves: [{ player: "p2", room: "vault", duffel: 2, pocket: 4, missed: false, alibi: "lobby" }],
         resolved: { taken: 6, missing: 4 },
         split: { cut: 0, share: 0 },
-        items: [{ kind: "event", event: { ...sampleEvents.abilityResolved, player: "p2", ability: { kind: "ring", room: "office" } } }],
+        items: [{ kind: "event", event: sampleEvents.roomRaided }],
         stashes: { p1: 0, p2: 4, p3: 0 },
       },
       { round: 2, card: { id: "audit", room: null }, moves: [], resolved: null, split: null, items: [], stashes: { p1: 0, p2: 9, p3: 0 } },
     ],
   };
-    // Round 1's card: Ben says the Lobby (he was in the Vault). Round 2, the last, had no alibi window.
+  // Round 1's card: Ben says the Lobby (he was in the Vault). Round 2, the last, had no alibi window.
   const card1: Snapshot = {
     round: 1,
-    floors: [[{ id: "lobby", name: "Lobby", bell: 0, kind: "rings", raided: null, quiet: false, mark: null, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, kind: "rings", raided: null, quiet: false, mark: null, crooks: [] }]],
+    floors: [[{ id: "lobby", name: "Lobby", bell: 0, kind: "rings", raided: null, quiet: false, crooks: [{ player: "p2", kind: "says" }] }], [{ id: "vault", name: "Vault", bell: 3, kind: "rings", raided: null, quiet: false, crooks: [] }]],
     card: null,
     taken: 11,
     missing: 4,
-    powers: [],
+    mine: null,
   };
-  const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), marks: new Map([["1/p2", "liar" as const]]), cards: new Map([[1, card1]]), bulbs: 5 }));
+  const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), cards: new Map([[1, card1]]), bulbs: 5 }));
 
-  it("opens every role, marks the ★ winner and voids the rest on a failure", () => {
-    for (const role of ["Mole", "Locksmith", "Hacker"]) expect(html).toContain(role);
-    expect(html).toContain("★ Also wins if the heist is sunk by theft");
-    expect(html).toContain("Bought:"); // design §12, §15.5: who bought what opens at the reveal
+  it("opens every seat, marks the winner and voids the rest on a failure", () => {
+    for (const name of ["Ben", "You", "Cy"]) expect(html).toContain(`<b>${name}</b>`);
+    expect(html).toContain(">Winner<");
     expect(html.match(/reveal__void/g)).toHaveLength(2);
     expect(html).toContain("stash over time: 4, 9");
   });
 
-  it("shows the first round with the real room, the lie and the hidden cause", () => {
+  it("shows the first round with the real room, the lie and the raid", () => {
     expect(html).toContain('aria-label="Round 1"');
     expect(html).toContain("Lies in round 1");
-    expect(html).toContain("Ben said the Lobby; really the Vault. You had marked Ben a liar.");
-    expect(html).toContain(RING.replace(/'/g, "&#x27;"));
-    expect(html).toContain("reveal__item is-hidden");
+    expect(html).toContain("Ben said the Lobby; really the Vault.");
+    expect(html).toContain(RAID);
   });
 
   // design §15.5, §18 board 5: the round's snapshot card told true replaces the plan replay.
@@ -121,7 +94,7 @@ describe("<Reveal>", () => {
   });
 
   it("says the last round had no alibi window (design §10.1)", () => {
-    const last = renderToStaticMarkup(createElement(Reveal, { summary: { ...summary, rounds: summary.rounds.slice(1) }, ctx, looks: new Map(), marks: new Map(), cards: new Map(), bulbs: 5 }));
+    const last = renderToStaticMarkup(createElement(Reveal, { summary: { ...summary, rounds: summary.rounds.slice(1) }, ctx, looks: new Map(), cards: new Map(), bulbs: 5 }));
     expect(last).toContain("No alibi window: the game ended.");
     expect(html).not.toContain("No alibi window");
   });

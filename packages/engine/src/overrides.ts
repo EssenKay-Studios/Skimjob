@@ -1,16 +1,14 @@
-// Content overrides: a game config may replace some of the job's and roles'
+// Content overrides: a game config may replace some of the job's and event cards'
 // numbers, for the simulator and playtests. design §17.4 "config overrides"
 //
-// Numbers only: an override can't add or remove rooms, roles or tiers, so the
+// Numbers only: an override can't add or remove rooms or cards, so the
 // rules code never meets a shape it doesn't know. Configs are untrusted JSON,
 // so `validateOverrides` checks every field (own keys only, known keys only,
 // whole numbers: the engine counts coins, rounds, bulbs and stars).
-import { DEFAULT_RULESET, EVENTS, PERKS, ROLES, RULESETS, type RulesetDef, type EventDef, type EventEffect, type JobDef, type JobId, type PerkId, type RoleDef, type RoleId, type RolePower, type RoomDef } from "@skimjob/content";
-import type { ContentOverrides, EventOverride, GameConfig, RoleOverride, RoomOverride } from "./types";
+import { DEFAULT_RULESET, EVENTS, RULESETS, type RulesetDef, type EventDef, type EventEffect, type JobDef, type JobId, type RoomDef } from "@skimjob/content";
+import type { ContentOverrides, EventOverride, GameConfig, RoomOverride } from "./types";
 import { isObject } from "./check";
 import { jobById } from "./job";
-
-export type RoleTable = Readonly<Record<RoleId, RoleDef>>;
 
 type Rule = (v: unknown) => boolean;
 const count: Rule = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
@@ -40,26 +38,11 @@ function checkFields(raw: unknown, path: string, fields: Readonly<Record<string,
 const COIN_ROOM_FIELDS = { coins: positiveCount, quietCoins: count } as const;
 const NO_COIN_ROOM_FIELDS = {} as const;
 
-/** The numbers each power may have overridden: all of its own, never another role's. design §11.1 */
-const POWER_FIELDS: { readonly [K in RolePower["kind"]]: Readonly<Record<string, Rule>> } = {
-  lookout: { extraRooms: positiveCount },
-  muffle: { fewerRings: count },
-  detect: {},
-  audit: { perStretch: positiveCount },
-  voteWeight: { weight: positiveCount },
-  hide: { perStretch: positiveCount },
-  blackout: { perStretch: positiveCount },
-  absolve: { perStretch: positiveCount },
-  ring: { perStretch: positiveCount },
-  reopen: { perGame: positiveCount },
-};
-
 /** The numbers each event effect may have overridden: its own only. design §13 */
 const EFFECT_FIELDS: { readonly [K in EventEffect["kind"]]: Readonly<Record<string, Rule>> } = {
   roomSurge: { extraCoins: count },
   lockdown: {},
   audit: {},
-  insideTip: {},
 };
 
 export type EventTable = Readonly<Record<string, EventDef>>;
@@ -68,11 +51,11 @@ export type EventTable = Readonly<Record<string, EventDef>>;
  * Everything wrong with a content override for `job`, or `[]`. `null` and
  * `undefined` mean "no overrides". design §17.4
  */
-export function validateOverrides(raw: unknown, job: JobDef, roles: RoleTable = ROLES): string[] {
+export function validateOverrides(raw: unknown, job: JobDef): string[] {
   if (raw === undefined || raw === null) return [];
   const errors: string[] = [];
   if (!isObject(raw)) return ["contentOverrides must be an object"];
-  const known = ["rooms", "bank", "alarm", "roundCap", "perks", "roles", "events"];
+  const known = ["rooms", "bank", "alarm", "roundCap", "events"];
   for (const key of Object.keys(raw)) if (!known.includes(key)) errors.push(`contentOverrides.${key} is not an overridable section`);
 
   if (raw.rooms !== undefined) {
@@ -94,30 +77,7 @@ export function validateOverrides(raw: unknown, job: JobDef, roles: RoleTable = 
   if (raw.alarm !== undefined) {
     checkFields(raw.alarm, "contentOverrides.alarm", { bulbs: positiveCount, tapedRounds: positiveCount, bustStars: positiveCount }, errors);
   }
-  if (raw.perks !== undefined) {
-    if (!isObject(raw.perks)) errors.push("contentOverrides.perks must be an object");
-    else
-      for (const [perk, o] of Object.entries(raw.perks)) {
-        const path = `contentOverrides.perks.${perk}`;
-        if (!Object.hasOwn(PERKS, perk)) errors.push(`${path}: no such perk`);
-        else checkFields(o, path, { cost: count }, errors);
-      }
-  }
   if (raw.roundCap !== undefined && !positiveCount(raw.roundCap)) errors.push("contentOverrides.roundCap must be a whole number, 1 or more");
-  if (raw.roles !== undefined) {
-    if (!isObject(raw.roles)) errors.push("contentOverrides.roles must be an object");
-    else
-      for (const [role, o] of Object.entries(raw.roles)) {
-        const path = `contentOverrides.roles.${role}`;
-        const def = Object.hasOwn(roles, role) ? roles[role] : undefined;
-        if (!def) {
-          errors.push(`${path}: no such role`);
-          continue;
-        }
-        // Each role may tune only its own power's numbers. design §11.1
-        checkFields(o, path, POWER_FIELDS[def.power.kind], errors);
-      }
-  }
   if (raw.events !== undefined) {
     if (!isObject(raw.events)) errors.push("contentOverrides.events must be an object");
     else
@@ -175,22 +135,8 @@ export function overrideJob(job: JobDef, overrides: ContentOverrides | null | un
   };
 }
 
-/** `roles` with the override's numbers. Assumes `validateOverrides` passed. */
-export function overrideRoles(roles: RoleTable, overrides: ContentOverrides | null | undefined): RoleTable {
-  if (!overrides?.roles) return roles;
-  const out: Record<RoleId, RoleDef> = { ...roles };
-  for (const [id, o] of Object.entries(overrides.roles) as [RoleId, RoleOverride][]) {
-    const def = roles[id] as RoleDef;
-    // Validated: only this power's own fields are present.
-    const powerNumbers = Object.fromEntries(Object.entries(o).filter(([key]) => Object.hasOwn(POWER_FIELDS[def.power.kind], key)));
-    out[id] = { ...def, power: { ...def.power, ...powerNumbers } as RolePower };
-  }
-  return out;
-}
-
 // One merge per config object: rules code asks for the job on every command.
 const jobCache = new WeakMap<GameConfig, JobDef>();
-const roleCache = new WeakMap<GameConfig, RoleTable>();
 
 /** The game's ruleset (absent: the default). Assumes `validateConfig` passed. design §19.2 seam 3 */
 export const rulesetOf = (config: Pick<GameConfig, "ruleset">): RulesetDef => RULESETS[config.ruleset ?? DEFAULT_RULESET] as RulesetDef;
@@ -206,27 +152,3 @@ export function jobFor(config: Pick<GameConfig, "job" | "contentOverrides" | "ru
   return job;
 }
 
-/** The role table this game plays: the content roles with the config's overrides. design §17.4 */
-export function rolesFor(config: Pick<GameConfig, "contentOverrides">): RoleTable {
-  if (!config.contentOverrides) return ROLES;
-  const cached = roleCache.get(config as GameConfig);
-  if (cached) return cached;
-  const roles = overrideRoles(ROLES, config.contentOverrides);
-  roleCache.set(config as GameConfig, roles);
-  return roles;
-}
-
-/** `role`'s definition in `roles`, or undefined for an id with none (own keys only: ids are untrusted). */
-function roleDefIn(roles: RoleTable, role: RoleId): RoleDef | undefined {
-  return Object.hasOwn(roles, role) ? roles[role] : undefined;
-}
-
-/** `role`'s power in this game (content plus overrides); undefined for an id with no definition. design §11.1 */
-export function powerOf(config: Pick<GameConfig, "contentOverrides">, role: RoleId): RolePower | undefined {
-  return roleDefIn(rolesFor(config), role)?.power;
-}
-
-/** What `perk` costs in coins in this game. design §12 */
-export function perkCost(config: Pick<GameConfig, "contentOverrides">, perk: PerkId): number {
-  return config.contentOverrides?.perks?.[perk]?.cost ?? PERKS[perk].cost;
-}

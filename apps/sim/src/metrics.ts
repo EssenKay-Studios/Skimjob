@@ -11,21 +11,11 @@
 // - pocketing: each player who can pocket is put in a band by pocketed ÷ grabbed
 //   (honest ≤ 10%, moderate ≤ 40%, heavy above); win rate over all games, so a
 //   heist sunk by pocketing counts as a loss.
-// - meetings: regular meetings, police briefings and emergencies per game
-//   (design §9.1–§9.3).
-// - shakedown accuracy: shakedowns whose target held anything above the share
-//   ÷ shakedowns (also: the target had pocketed anything at all).
-// - role / personality win share: wins (joint winners share one) ÷ seats, in
-//   successful games, against the fair share 1 ÷ crew size; and each role's win
-//   rate ÷ the average seat's, all endings pooled, each copy its own seat
-//   (design §21 G5: 0.75–1.33).
-// - sunk by theft: games that ended below the honesty line ÷ games, and of
-//   those, the games a Mole or Fixer won (design §8.4, §21 G8, reported only).
+// - personality win share: wins (joint winners share one) ÷ seats, in
+//   successful games, against the fair share 1 ÷ crew size.
+// - sunk by theft: games that ended below the honesty line ÷ games (nobody wins those).
 // - whole-crew wins: successful games every player won, every stash equal ÷
 //   successful games (design §8.2, §21 G6: 5–20%).
-// - perks: perks bought per game; the win rate of seats that bought any ÷
-//   that of seats that bought none (design §21 G7: 0.8–1.25), and each perk's
-//   buyers' win rate ÷ the average seat's (G7: none above 1.3), all endings pooled.
 // - cap stalls: games that ended at the round cap with over a quarter of the
 //   bank left ÷ games (G4: at most 10%).
 // - event cards: cards flipped ÷ rounds from round 2 (design §13: 4 in 10; a
@@ -131,86 +121,6 @@ export function raidMetrics(records: readonly GameRecord[]): RaidMetrics {
   };
 }
 
-/** Meetings held per game, by kind. design §9.1–§9.3 */
-export interface MeetingMetrics {
-  readonly regular: number | null;
-  readonly briefing: number | null;
-  readonly emergency: number | null;
-}
-
-function meetingMetrics(records: readonly GameRecord[]): MeetingMetrics {
-  const per = (kind: keyof GameRecord["meetings"]) => rate(records.reduce((s, g) => s + g.meetings[kind], 0), records.length);
-  return { regular: per("regular"), briefing: per("briefing"), emergency: per("emergency") };
-}
-
-export interface ShakedownMetrics {
-  readonly count: number;
-  readonly perGame: number | null;
-  /** Not clean ÷ shakedowns: found something above the share. design §17.4 target 50–70% */
-  readonly accuracy: number | null;
-  /** The target had pocketed anything before. */
-  readonly hitPocketer: number | null;
-}
-
-export function shakedownMetrics(records: readonly GameRecord[]): ShakedownMetrics {
-  const all = records.flatMap((g) => g.shakedowns);
-  return {
-    count: all.length,
-    perGame: rate(all.length, records.length),
-    accuracy: rate(all.filter((s) => !s.clean).length, all.length),
-    hitPocketer: rate(all.filter((s) => s.targetHadPocketed).length, all.length),
-  };
-}
-
-export interface RateOf {
-  readonly games: number;
-  readonly rate: number | null;
-}
-
-/** design §8.4, §21 G8: of the games sunk by theft, the share a Mole or Fixer won (per game, however many copies won). */
-export function sunkWinMetric(records: readonly GameRecord[]): RateOf {
-  const sunk = records.filter((g) => g.reason === "theft");
-  return { games: sunk.length, rate: rate(sunk.filter((g) => g.winners.length > 0).length, sunk.length) };
-}
-
-/**
- * design §21 G5: each role's win rate per seat holding it (all endings, joint
- * winners sharing one win) ÷ the average seat's win rate; null without wins.
- */
-export function roleParity(roles: Readonly<Record<string, GroupWins>>): Record<string, number | null> {
-  const groups = Object.values(roles);
-  const seats = groups.reduce((s, g) => s + g.seats, 0);
-  const average = rate(groups.reduce((s, g) => s + (g.winRate ?? 0) * g.seats, 0), seats);
-  return Object.fromEntries(Object.entries(roles).map(([role, g]) => [role, average ? (g.winRate ?? 0) / average : null]));
-}
-
-/** design §21 G7: perks don't decide games. */
-export interface PerkMetrics {
-  /** Perks bought per game. */
-  readonly perGame: number | null;
-  /** Buyers' win rate ÷ non-buyers' (0.8–1.25). */
-  readonly buyerRatio: number | null;
-  /** Each perk's buyers' win rate ÷ the average seat's (none above 1.3). */
-  readonly byPerk: Record<string, number | null>;
-}
-
-/** num ÷ den over two win rates, or null when either is missing or the divisor is 0. */
-const ratio = (num: number | null | undefined, den: number | null | undefined): number | null => (num == null || !den ? null : num / den);
-
-export function perkMetrics(records: readonly GameRecord[]): PerkMetrics {
-  const buyers = groupWins(records, (p) => (p.perks.length > 0 ? "buyer" : "nonBuyer"));
-  const average = groupWins(records, () => "all").all?.winRate;
-  const byPerk: Record<string, number | null> = {};
-  for (const perk of [...new Set(records.flatMap((g) => g.playerRecords.flatMap((p) => p.perks)))].sort()) {
-    byPerk[perk] = ratio(groupWins(records, (p) => (p.perks.includes(perk) ? perk : null))[perk]?.winRate, average);
-  }
-  return {
-    perGame: rate(records.reduce((s, g) => s + g.playerRecords.reduce((n, p) => n + p.perks.length, 0), 0), records.length),
-    buyerRatio: ratio(buyers.buyer?.winRate, buyers.nonBuyer?.winRate),
-    byPerk,
-  };
-}
-
 export interface Metrics {
   readonly games: number;
   readonly successRate: number | null;
@@ -227,15 +137,8 @@ export interface Metrics {
   readonly bankEmptied: number | null;
   /** Event cards flipped ÷ rounds from round 2. design §13: 4 in 10 */
   readonly cardRate: number | null;
-  readonly meetings: MeetingMetrics;
-  readonly shakedowns: ShakedownMetrics;
   readonly pocketing: Record<string, GroupWins>;
-  readonly roles: Record<string, GroupWins>;
   readonly personalities: Record<string, GroupWins>;
-  /** Games sunk by theft that a Mole or Fixer won. design §21 G8 */
-  readonly sunkWins: RateOf;
-  /** design §21 G7 */
-  readonly perks: PerkMetrics;
   readonly rejections: number;
 }
 
@@ -253,13 +156,8 @@ function metrics(records: readonly GameRecord[]): Metrics {
     capStalls: rate(records.filter((g) => g.capWithBankLeft).length, records.length),
     bankEmptied: rate(records.filter((g) => g.bankLeft === 0).length, records.length),
     cardRate: rate(records.reduce((s, g) => s + g.cards, 0), records.reduce((s, g) => s + Math.max(0, g.endedRound - 1), 0)),
-    meetings: meetingMetrics(records),
-    shakedowns: shakedownMetrics(records),
     pocketing: groupWins(records, pocketBand),
-    roles: groupWins(records, (p) => p.role),
     personalities: groupWins(records, (p) => p.personality),
-    sunkWins: sunkWinMetric(records),
-    perks: perkMetrics(records),
     rejections: records.reduce((s, g) => s + g.rejections, 0),
   };
 }

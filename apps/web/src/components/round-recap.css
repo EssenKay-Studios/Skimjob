@@ -54,7 +54,7 @@
   color: var(--mute);
 }
 /* Yours: "Only you · …" across the top of the band, then the scene and its words. */
-.recap__line--mine .power-note {
+.recap__line--mine .only-you {
   flex: 1;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -64,11 +64,11 @@
   margin-top: 0;
   min-width: 0;
 }
-.recap__line--mine .power-note__body,
-.recap__line--mine .power-note__body > span:last-child {
+.recap__line--mine .only-you__body,
+.recap__line--mine .only-you__body > span:last-child {
   display: contents;
 }
-.recap__line--mine .power-note__who {
+.recap__line--mine .only-you__who {
   grid-column: 1 / -1;
   grid-row: 1;
   padding-right: 34px;
@@ -117,7 +117,7 @@
 .recap-last > summary::-webkit-details-marker {
   display: none;
 }
-/* The sealed vote's chevron (meetings.css). */
+/* A chevron, turned when open. */
 .recap-last > summary::before {
   content: "";
   width: 8px;
@@ -133,4 +133,35 @@
 }
 .recap-last[open] > summary {
   margin-bottom: 8px;
+}
+
+/* ---------- Your cameras, private: the "only you" band ---------- */
+.only-you {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--clay-l);
+  color: var(--ink);
+  font: 400 14px/1.35 var(--font-ui);
+  transform: rotate(-0.4deg);
+  overflow-wrap: anywhere;
+}
+.only-you__body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.only-you__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px/1.2 var(--font-ui);
+  color: var(--mute);
+}
+.only-you__who svg {
+  width: 13px;
+  height: 13px;
 }

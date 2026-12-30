@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Simulator smoke test (CI): all-bot games at 3, 6 and 12 players with events,
-# every role dealt by the standard deal; fails if any game errors or any bot command is refused.
+# fails if any game errors or any bot command is refused.
 # Usage: bash scripts/sim-smoke.sh [games-per-size]   (default 200). docs/testing.md
 set -euo pipefail
 games="${1:-200}"

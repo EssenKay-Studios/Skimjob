@@ -1,4 +1,4 @@
-/* The alibi pop-up, the snapshot card, its key and the trust-mark pop-over (design §10). Theme tokens only. */
+/* The alibi pop-up, the snapshot card, and its key (design §10). Theme tokens only. */
 
 /* ---------- Pop-up ---------- */
 .alibi {
@@ -187,26 +187,6 @@
   font: 700 var(--fs-key) / 1.5 var(--font-ui);
   white-space: nowrap;
 }
-/* Owner, 19 Nov: a power cut or a reopened room, on the raid's template (the wash, the strip, the line). */
-.snap__room.is-dark {
-  background: color-mix(in srgb, var(--art-sky-night) 70%, var(--art-ink));
-  color: var(--paper-hi);
-}
-.snap__room.is-reopened::after {
-  content: "";
-  position: absolute;
-  inset: auto auto 0 0;
-  width: 34%;
-  height: 5px;
-  background: repeating-linear-gradient(-45deg, var(--gold) 0 7px, var(--ink) 7px 10px);
-}
-.snap__mark {
-  margin: 0;
-  font: 700 var(--fs-key) / 1.3 var(--font-ui);
-}
-.snap__room.is-dark .snap__mark {
-  color: var(--paper-hi);
-}
 .snap__quiet {
   margin: 0;
   color: var(--clay-d);
@@ -217,7 +197,6 @@
   flex-wrap: wrap;
   align-items: center;
   margin: 0;
-  /* Each crook is a 44 px target drawn as a small avatar: the boxes overlap their neighbours' padding, not their faces. */
   padding: 8px 8px 10px;
   list-style: none;
 }
@@ -235,10 +214,6 @@
   border: 0;
   background: none;
   color: inherit;
-  cursor: pointer;
-}
-span.snap__crook {
-  cursor: default;
 }
 .snap__crook .avatar {
   padding: var(--line);
@@ -251,32 +226,6 @@ span.snap__crook {
 }
 .snap__crook--fact .avatar {
   border-width: var(--line-bold);
-}
-.snap__crook:focus-visible {
-  outline: var(--line-bold) solid var(--clay-d);
-  outline-offset: -6px;
-}
-.snap__badge {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 13px;
-  height: 13px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-blob);
-  background: var(--paper-hi);
-}
-.snap__badge svg,
-.cardkey__mark svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.snap__badge--trusted {
-  color: var(--good);
-}
-.snap__badge--liar {
-  color: var(--bad);
 }
 /* design §18: the reveal's stamp under each alibi. */
 .snap__stamp {
@@ -352,25 +301,6 @@ span.snap__crook {
 .snap__lost {
   color: var(--bad);
 }
-/* design §10.2: a thick black ring round everyone you saw in your own room; ⚠ on anyone a check names. */
-.snap__crook.is-with .avatar {
-  border: 3.5px solid var(--ink);
-}
-.snap__warn {
-  position: absolute;
-  right: 4px;
-  top: 4px;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-blob);
-  background: var(--gold);
-  font: 700 10px/1 var(--font-ui);
-  color: var(--ink);
-}
-
 /* ---------- The key ---------- */
 .cardkey {
   display: flex;
@@ -439,24 +369,6 @@ span.snap__crook {
 .cardkey__ring--says {
   border-style: dashed;
 }
-.cardkey__ring--with {
-  border: 3.5px solid var(--ink);
-}
-.cardkey__warn svg,
-.cardkey__inline svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.cardkey__inline {
-  display: inline-block;
-  vertical-align: middle;
-}
-.cardkey__mark {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
 .cardkey__tip {
   margin: 0;
   color: var(--ink2);
@@ -465,86 +377,4 @@ span.snap__crook {
   .cardkey__chev {
     transition: none;
   }
-}
-
-/* ---------- Trust-mark pop-over ---------- */
-.markpop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  overflow: visible;
-  display: none;
-  justify-items: center;
-}
-.markpop:popover-open {
-  display: grid;
-}
-.markpop__name {
-  padding: 2px 8px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-chip);
-  background: var(--note-yellow);
-  color: var(--ink);
-  font: 700 13px/1.3 var(--font-hand);
-  white-space: nowrap;
-}
-.markpop__opts {
-  display: flex;
-  margin-top: -8px;
-}
-/* The two dots sit close (their 44 px targets overlap a little). */
-.markpop__btn + .markpop__btn {
-  margin-left: -10px;
-}
-.markpop__hint {
-  margin-top: 2px;
-  padding: 4px 10px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-chip);
-  background: var(--paper-hi);
-  color: var(--ink);
-  font: 400 14px/1.3 var(--font-ui);
-  max-width: min(320px, calc(100vw - 16px));
-}
-.markpop__btn {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.markpop__dot {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 3px;
-  border: var(--line) solid var(--ink);
-  border-radius: var(--radius-blob);
-  background: var(--paper-hi);
-}
-.markpop__dot svg {
-  width: 100%;
-  height: 100%;
-}
-.markpop__btn--trusted .markpop__dot {
-  background: var(--good);
-  color: var(--cream);
-}
-.markpop__btn--liar .markpop__dot {
-  background: var(--bad);
-  color: var(--cream);
-}
-.markpop__btn--clear .markpop__dot {
-  border-style: dashed;
-}
-.markpop__btn:focus-visible {
-  outline: var(--line-bold) solid var(--clay-d);
-  outline-offset: -4px;
 }

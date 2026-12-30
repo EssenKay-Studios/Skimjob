@@ -26,8 +26,8 @@ describe("runBatch", () => {
     expect(runBatch(options(["-n", "4", "-p", "5", "-s", "other"]))).not.toEqual(runBatch(o));
   });
 
-  it("plays every setting: crew sizes, role lists, vote modes, Random bots", () => {
-    for (const argv of [["-p", "9"], ["-p", "11"], ["--role-list", "hidden"], ["--role-list", "possible"], ["--votes", "secret"], ["--votes", "open"], ["-b", "random"]]) {
+  it("plays every setting: crew sizes, events, Random bots", () => {
+    for (const argv of [["-p", "9"], ["-p", "11"], ["--events"], ["-b", "random"]]) {
       const o = options(["-n", "2", ...argv]);
       expect(checkOptions(o)).toEqual([]);
       expect(runBatch(o).every((r) => r.rejections === 0)).toBe(true);

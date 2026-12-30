@@ -63,22 +63,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.g-market {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 16px;
-  margin-top: 12px;
-}
-.g-recap-art {
-  display: inline-grid;
-  justify-items: center;
-  gap: 4px;
-}
-.g-icon.g-recap-perk {
-  width: 48px;
-  height: 48px;
-}
-.g-recap-perk svg {
-  width: 100%;
-  height: 100%;
-}

@@ -1,27 +1,15 @@
-// The end-of-game reveal summary (design §15.5): every role, who won and why,
-// each round's real moves and hidden actions, and the stash over time. Pure, and read only from the log handed in, which in a view
+// The end-of-game reveal summary (design §15.5): who won and why,
+// each round's real moves, and the stash over time. Pure, and read only from the log handed in, which in a view
 // is the viewer's own reveal log (`visibleLog(..., true)`), so it can't say
-// anything that log doesn't (others' Secret-mode ballots stay hidden).
-import type { RoleId, RoomId, PerkId } from "@skimjob/content";
+// anything that log doesn't.
+import type { RoomId } from "@skimjob/content";
 import { leadersOf } from "./end";
 import type { PlayerId } from "./types/config";
 import type { GameEvent, Outcome } from "./types/events";
 import type { RevealEnding, RevealItem, RevealMove, RevealRound, RevealSeat, RevealSummary } from "./types/reveal";
 
 /** Hidden or deciding events the timeline shows as they are. */
-const SHOWN: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
-  "perkBought",
-  "bailChosen",
-  "insideTip",
-  "meetingClosed",
-  "shakedownResolved",
-  "shakedownCancelled",
-  "roomRaided",
-  "roomReopened",
-  "powerCut",
-  "abilityAlreadyDone",
-  "sinsAbsolved",
-]);
+const SHOWN: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>(["roomRaided"]);
 
 interface Draft {
   card: RevealRound["card"];
@@ -35,12 +23,8 @@ interface Draft {
 export function revealSummary(log: readonly GameEvent[], outcome: Outcome): RevealSummary {
   const ranking = outcome.ranking;
   const seatOrder: PlayerId[] = [];
-  const dealt = new Map<PlayerId, RoleId>();
-  const role = new Map<PlayerId, RoleId>();
-  const bought = new Map<PlayerId, PerkId[]>();
   const stash = new Map<PlayerId, number>();
   const add = (p: PlayerId, n: number) => stash.set(p, (stash.get(p) ?? 0) + n);
-  const push = <T>(m: Map<PlayerId, T[]>, p: PlayerId, v: T) => m.set(p, [...(m.get(p) ?? []), v]);
 
   const drafts: Draft[] = [];
   let current: Draft = { card: null, items: [], resolved: null, split: null, stashes: {} };
@@ -52,13 +36,12 @@ export function revealSummary(log: readonly GameEvent[], outcome: Outcome): Reve
 
   for (let i = 0; i < log.length; i++) {
     const e = log[i] as GameEvent;
-    const items = current.items;
     switch (e.type) {
-      case "roleDealt":
-        seatOrder.push(e.player);
-        dealt.set(e.player, e.role);
-        role.set(e.player, e.role);
-        stash.set(e.player, 0);
+      case "gameCreated":
+        for (const seat of e.players) {
+          seatOrder.push(seat.id);
+          stash.set(seat.id, 0);
+        }
         break;
       case "roundStarted":
         current.stashes = Object.fromEntries(stash);
@@ -71,12 +54,9 @@ export function revealSummary(log: readonly GameEvent[], outcome: Outcome): Reve
       case "defaultMoveAssigned":
         missed.add(key(e.player, e.round));
         break;
-      case "said": {
-        const said = e.statement;
-        if (said.kind === "alibi") alibi.set(key(said.player, said.round), said.room);
-        else items.push({ kind: "claim", player: said.player, claimed: said.role, real: role.get(said.player) ?? said.role });
+      case "said":
+        alibi.set(key(e.statement.player, e.statement.round), e.statement.room);
         break;
-      }
       case "coinsGrabbed": {
         const byPlayer = grabs.get(e.round) ?? new Map();
         byPlayer.set(e.player, { player: e.player, room: e.room, duffel: e.duffel, pocket: e.pocket });
@@ -91,21 +71,6 @@ export function revealSummary(log: readonly GameEvent[], outcome: Outcome): Reve
         // design §7.6: every stash gets this round's cut.
         current.split = { cut: e.cut, share: e.share };
         for (const p of seatOrder) add(p, e.cut);
-        break;
-      case "abilityResolved":
-        items.push({ kind: "event", event: e });
-        break;
-      case "sinsAbsolved":
-        // design §7.6, §11.1: the Priest took it back.
-        add(e.player, -e.taken);
-        break;
-      case "perkBought":
-        // design §7.6, §12: paid from the stash.
-        push(bought, e.player, e.perk.kind);
-        add(e.player, -e.cost);
-        break;
-      case "shakedownResolved":
-        add(e.target, -e.taken);
         break;
       default:
         break;
@@ -140,12 +105,9 @@ export function revealSummary(log: readonly GameEvent[], outcome: Outcome): Reve
   const seats: RevealSeat[] = ranking.map((r, i) => ({
     player: r.player,
     place: i + 1,
-    dealtRole: dealt.get(r.player) ?? r.role,
-    role: r.role,
     stash: r.stash,
     topGroup: top.includes(r.player),
     winner: outcome.winners.includes(r.player),
-    perksBought: bought.get(r.player) ?? [],
   }));
   return { ending, seats, rounds };
 }

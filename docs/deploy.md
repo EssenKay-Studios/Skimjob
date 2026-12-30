@@ -26,7 +26,7 @@ never touch the other app's site, process, config, user or database.
 0. **Check for games in progress** on the box, and warn their players. A restart drops sockets for a few seconds
    (clients reconnect; the scheduler catches up on deadlines that passed). A game whose log holds event types removed
    since the deployed build won't replay, so finish those first (`git log -p <deployed sha>..main --
-   packages/engine/src/types/events.ts`).
+   packages/engine/src/types/events.ts`). The 30 Dec cleanup removed event types every older game holds, so back up and clear all older games when deploying it.
    ```sh
    sudo runuser -u postgres -- psql -d skimjob -Atc \
      "select g.id, g.updated_at, count(s.*) from games g join seats s on s.game_id = g.id

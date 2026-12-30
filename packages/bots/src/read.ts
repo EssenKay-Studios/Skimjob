@@ -1,7 +1,7 @@
 // Small readers over a PlayerView: everything a bot knows comes from here.
 // Bots never see the game state, only viewFor() output. design §19.3
-import { MAX_ROLE_COPIES, ROLES, type JobDef, type RoleId, type RolePower, type RoomDef, type RoomId } from "@skimjob/content";
-import { jobFor, overrideRoles, roleHandler, roomDef, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type Statement } from "@skimjob/engine";
+import type { JobDef, RoomDef, RoomId } from "@skimjob/content";
+import { jobFor, roomDef, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView, type Statement } from "@skimjob/engine";
 
 type EventOf<T extends GameEvent["type"]> = Extract<GameEvent, { type: T }>;
 
@@ -23,20 +23,6 @@ export function createdOf(view: PlayerView): EventOf<"gameCreated"> {
 /** The job as this game plays it, from the public `gameCreated` at the top of the ledger: its ruleset's bank and round cap, then the content overrides. design §19.2 seam 3 */
 export const jobOf = (view: PlayerView): JobDef => jobFor(createdOf(view));
 
-/** The bot's power (content plus the game's overrides); none for an id with no definition, as in the engine. */
-export function myPower(view: PlayerView): RolePower | undefined {
-  const roles = overrideRoles(ROLES, createdOf(view).contentOverrides);
-  return Object.hasOwn(roles, view.me.role) ? roles[view.me.role]?.power : undefined;
-}
-
-/** A role with its own win rule for a heist sunk by theft (the Mole, the Fixer). design §8.4, §19.2 seam 4 */
-export const winsSunk = (role: RoleId): boolean => roleHandler(role).winsSunk !== undefined;
-
-/** Could `role` be in this game, as far as the public setup says: the shown role list (Exact or Possible), else any role. design §11.3 */
-export function couldBeDealt(view: PlayerView, role: RoleId): boolean {
-  return view.roleList ? view.roleList.roles.includes(role) : Object.hasOwn(ROLES, role);
-}
-
 /** The latest round whose summary is on the ledger; 0 before any. */
 export function lastResolvedRound(view: PlayerView): number {
   return ofType(view.ledger, "roundResolved").reduce((r, e) => Math.max(r, e.round), 0);
@@ -45,11 +31,11 @@ export function lastResolvedRound(view: PlayerView): number {
 export const roomsWhere = (view: PlayerView, job: JobDef, test: (def: RoomDef) => boolean): RoomId[] =>
   view.rooms.filter((r) => test(roomDef(job, r)));
 
-// ---------------------------------------------------------------- what players said (design §10, §11.3; §19.2 seam 5)
+// ---------------------------------------------------------------- what players said (design §10; §19.2 seam 5)
 
-/** The said statements of one kind on the ledger, oldest first. */
-export function saidOf<K extends Statement["kind"]>(view: PlayerView, kind: K): Extract<Statement, { kind: K }>[] {
-  return ofType(view.ledger, "said").flatMap((e) => (e.statement.kind === kind ? [e.statement as Extract<Statement, { kind: K }>] : []));
+/** The alibis said on the ledger, oldest first. */
+export function saidOf(view: PlayerView): Statement[] {
+  return ofType(view.ledger, "said").map((e) => e.statement);
 }
 
 /** Where each player said they were, per round: their alibi (design §10). */
@@ -59,7 +45,7 @@ export function saidRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>> 
     if (!out.has(round)) out.set(round, new Map());
     out.get(round)?.set(player, room);
   };
-  for (const a of saidOf(view, "alibi")) set(a.round, a.player, a.room);
+  for (const a of saidOf(view)) set(a.round, a.player, a.room);
   return out;
 }
 
@@ -76,32 +62,4 @@ export function placedRooms(view: PlayerView): Map<number, Map<PlayerId, RoomId>
   return out;
 }
 
-/**
- * Has the crew had its say about `round`: its alibi window has closed (design §10). Before that,
- * silence is no evidence yet.
- */
-export const settled = (view: PlayerView, round: number): boolean => ofType(view.ledger, "alibiWindowClosed").some((e) => e.round === round);
 
-/** Every player's role claims, oldest first (me included). design §11.3 */
-export function claimsOf(view: PlayerView): Map<PlayerId, RoleId[]> {
-  const out = new Map<PlayerId, RoleId[]>();
-  for (const c of saidOf(view, "role")) out.set(c.player, [...(out.get(c.player) ?? []), c.role]);
-  return out;
-}
-
-/** Who has claimed `role` (any stretch), in claim order. */
-export function claimantsOf(view: PlayerView, role: RoleId): PlayerId[] {
-  const out: PlayerId[] = [];
-  for (const c of saidOf(view, "role")) if (c.role === role && !out.includes(c.player)) out.push(c.player);
-  return out;
-}
-
-/**
- * How many players can hold `role` (design §11.3): its count on the Exact role
- * list; else one up to 10 players, where every role is distinct, and
- * `MAX_ROLE_COPIES` at 11–12. More claimants than that means at least one liar.
- */
-export function copiesOf(view: PlayerView, role: RoleId): number {
-  if (view.roleList?.list === "exact") return view.roleList.roles.filter((r) => r === role).length;
-  return view.players.length + 1 <= Object.keys(ROLES).length ? 1 : MAX_ROLE_COPIES;
-}

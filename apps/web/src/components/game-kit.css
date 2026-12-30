@@ -149,68 +149,7 @@
   color: var(--ink);
 }
 
-/* ---------- Meetings kit (M2-7, ui-style "Vote window") ---------- */
-.clock-face {
-  flex: none;
-  display: block;
-}
-.clock-face__hand {
-  transition: transform 0.4s var(--spring);
-}
-
-.tally {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.tally__row {
-  display: grid;
-  grid-template-columns: minmax(0, 10em) minmax(0, 1fr) 2.2em;
-  align-items: center;
-  gap: 10px;
-  font: 600 13px/1.25 var(--font-ui);
-  color: var(--ink);
-}
-.tally__label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.tally__bar {
-  position: relative;
-  height: 14px;
-  border: 1.4px solid var(--ink);
-  border-radius: 4px 6px 3px 5px;
-  background: var(--paper-hi);
-}
-.tally__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--t-share);
-  border-radius: 3px 2px 2px 4px;
-  background: var(--hatch), var(--oat);
-  animation: tally-grow 0.7s var(--spring) both;
-}
-.tally__row.is-leading .tally__fill {
-  background: var(--hatch), var(--tally-lead);
-}
-.tally__row.is-passed .tally__fill {
-  background: var(--hatch), var(--tally-pass);
-}
-.tally__row.is-passed .tally__label {
-  color: var(--tally-pass);
-}
-.tally__votes {
-  text-align: right;
-  font-size: 15px;
-}
-@keyframes tally-grow {
-  from {
-    width: 0;
-  }
-}
-
+/* ---------- Dialogs (ui-style "Dialogs") ---------- */
 .banner {
   display: grid;
   gap: 4px;
@@ -224,17 +163,6 @@
 }
 .banner--bad .banner__title {
   color: var(--bad);
-}
-.banner--protected {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-.banner__shield {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  color: var(--ink);
 }
 .banner__body {
   font-size: 13.5px;
@@ -287,15 +215,8 @@
     padding: 22px 14px 18px;
     rotate: 0deg;
   }
-  .tally__row {
-    grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr) 2em;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .clock-face__hand {
-    transition: none;
-  }
-  .tally__fill,
   .dialog__sheet {
     animation: none;
   }

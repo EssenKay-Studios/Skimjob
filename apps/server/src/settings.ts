@@ -1,28 +1,12 @@
 // Host lobby settings and the server's own limits (not game rules, so not in
 // @skimjob/content). design §16 setup
-import type { RoleListSetting, VoteVisibility } from "@skimjob/engine";
-
-/** Session-length presets (design §17.1, plus "15m" for playtests); timing.ts gives them their timings. */
-export const SESSION_LENGTHS = ["15m", "1h", "3h", "1d", "3d", "1w"] as const;
-export type SessionLength = (typeof SESSION_LENGTHS)[number];
-
-const VOTE_VISIBILITIES: readonly VoteVisibility[] = ["hiddenThenRevealed", "open", "secret"];
-const ROLE_LISTS: readonly RoleListSetting[] = ["exact", "possible", "hidden"];
-
 export interface LobbySettings {
-  readonly sessionLength: SessionLength;
-  readonly voteVisibility: VoteVisibility;
-  /** Exact, Possible or Hidden role list. design §11.3, §16 */
-  readonly roleList: RoleListSetting;
   readonly eventsEnabled: boolean;
   /** Others see that a DM happened (design §15.2). Server-only; M2-8. */
   readonly dmNotices: boolean;
 }
 
 export const DEFAULT_SETTINGS: LobbySettings = {
-  sessionLength: "1h",
-  voteVisibility: "hiddenThenRevealed",
-  roleList: "exact",
   eventsEnabled: true,
   dmNotices: true,
 };
@@ -59,9 +43,6 @@ export function parseSettings(input: unknown): { ok: true; settings: LobbySettin
   for (const k of Object.keys(input)) if (!isSettingKey(k)) return { ok: false, error: `unknown setting ${JSON.stringify(k)}` };
   const raw = input as Record<string, unknown>;
   const s = { ...DEFAULT_SETTINGS, ...raw } as Record<keyof LobbySettings, unknown>;
-  if (!(SESSION_LENGTHS as readonly unknown[]).includes(s.sessionLength)) return { ok: false, error: `sessionLength must be one of ${SESSION_LENGTHS.join(", ")}` };
-  if (!(VOTE_VISIBILITIES as readonly unknown[]).includes(s.voteVisibility)) return { ok: false, error: `voteVisibility must be one of ${VOTE_VISIBILITIES.join(", ")}` };
-  if (!(ROLE_LISTS as readonly unknown[]).includes(s.roleList)) return { ok: false, error: `roleList must be one of ${ROLE_LISTS.join(", ")}` };
   for (const k of ["eventsEnabled", "dmNotices"] as const) {
     if (typeof s[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
   }
@@ -124,11 +105,3 @@ export function parseNickname(input: unknown): string | null {
   const r = checkNickname(input);
   return r.ok ? r.name : null;
 }
-
-/** Pin list writes per window per seat (design §15.4). */
-export const PIN_RATE = { writes: 20, windowMs: 10_000 } as const;
-/** Case board pins per seat, and what a pin id looks like: a lead id, or `leadId:playerId` (design §15.4). */
-export const PINS_MAX = 100;
-export const PIN_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,80}$/;
-/** "Last seen" marks per window per seat (a page sends at most one a second or so). */
-export const SEEN_RATE = { writes: 60, windowMs: 10_000 } as const;

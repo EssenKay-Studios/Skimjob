@@ -10,45 +10,24 @@
 // the hostile value is what gets it refused; the coverage check at the end
 // makes sure every field was tried that way at least once.
 import { describe, expect, it } from "vitest";
-import { MAX_SLOT_LENGTH, PERK_IDS } from "@skimjob/content";
-import type { GameConfig, GameEvent, GameState, PlayerState } from "./types";
-import { setupEvents } from "./setup";
-import { replay } from "./reduce";
+import type { GameConfig, GameState } from "./types";
+import { createGame } from "./setup";
 import { COMMAND_TYPES, handleCommand } from "./handle";
-import { powerOf } from "./overrides";
-import { giveBail } from "./perks.testkit";
 import { show } from "./check";
 import { fullGrab } from "./grab.testkit";
 import { PINNED_NUMBERS } from "./numbers.testkit";
 
 // ---------------------------------------------------------------- states
 
-const ROLES_BY_SEAT = ["lookout", "fixer", "hacker", "locksmith", "smoothTalker", "auditor", "detective", "mole", "priest", "electrician", "lookout", "lookout"];
-
 function config(extra: Partial<GameConfig> = {}): GameConfig {
   return {
     seed: "hostile-seed",
-    players: ROLES_BY_SEAT.map((_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: false })),
+    players: Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: false })),
     job: "bank",
-    // The role list may name roles nobody holds.
-    roleList: "possible",
     eventsEnabled: true,
-    // Secret mode, so a Check ballot can be bought (it's refused in Open mode).
-    voteVisibility: "secret",
-    // Twelve seats in the Lobby would raid it now; the scenario keeps the pinned numbers (numbers.testkit.ts).
     contentOverrides: PINNED_NUMBERS,
     ...extra,
   };
-}
-
-/** A new game with seat i dealt roles[i]. */
-function game(cfg: GameConfig, roles: readonly string[]): GameState {
-  const log = setupEvents(cfg).map((e, i, all): GameEvent => {
-    if (e.type !== "roleDealt") return e;
-    const seat = all.slice(0, i).filter((x) => x.type === "roleDealt").length;
-    return { ...e, role: roles[seat] ?? "lookout" };
-  });
-  return replay(cfg, log);
 }
 
 function run(state: GameState, ...commands: unknown[]): GameState {
@@ -66,119 +45,36 @@ const round = (s: GameState) => ({ type: "advance", deadline: { kind: "round", r
 function scenarioStates(): GameState[] {
   const out: GameState[] = [];
   const keep = (s: GameState): GameState => (out.push(s), s);
-  let s = game(config(), ROLES_BY_SEAT);
-  // Every perk on the black market, and coins in every stash to buy them with (design §12).
-  s = { ...s, shop: PERK_IDS, players: Object.fromEntries(Object.entries(s.players).map(([id, p]) => [id, { ...p, stash: 10 }])) };
-  keep(s); // planning round 1
+  let s = keep(createGame(config())); // planning round 1
   s = keep(run(s, ...s.playerOrder.map((id) => mv(id, "lobby"))));
-  s = keep(run(s, { type: "proposeMeeting", player: "p0", slot: "slot-a" }));
   s = keep(run(s, round(s))); // round 1's alibi window (design §10)
   expect(s.phase.kind).toBe("alibi");
   s = keep(run(s, { type: "postAlibi", player: "p8", round: 1, room: "lobby" }));
-  s = keep(run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } })); // the result window after round 1 (design §9.3)
-  s = keep(run(s, { type: "markAlibi", player: "p0", round: 1, target: "p1", mark: "trusted" })); // design §10
-  s = keep(run(s, { type: "useAbility", player: "p5", ability: { kind: "audit", room: "lobby" } }));
-  expect(s.phase.kind).toBe("result");
-  s = keep(run(s, { type: "callEmergency", player: "p1" })); // waiting to open
-  s = keep(run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId: "emergency-1" } })); // voting
-  s = run(s, ...["p0", "p1", "p2", "p3", "p4", "p5", "p6"].map((id) => ({ type: "castVote", player: id, vote: { kind: "shakedown", target: "p8" } })));
-  s = keep(run(giveBail(s, "p8"), { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-1" } })); // p8's Bail choice (design §9.6)
-  expect(s.phase.kind).toBe("shakedownPending");
-  s = keep(run(s, { type: "advance", deadline: { kind: "resolveShakedown", meetingId: "emergency-1" } })); // planning round 2
-  // Round 2: everyone in the Vault rings it past its last bulb: the raid calls a police briefing (design §9.2).
-  s = keep(run(s, ...s.playerOrder.map((id) => mv(id, "vault")), round(s)));
-  expect(s.phase.kind).toBe("alibi");
-  s = keep(run(s, { type: "advance", deadline: { kind: "alibi", round: 2 } }));
-  expect(s.phase.kind).toBe("awaitingMeeting");
-  s = keep(run(s, (s.phase.kind === "awaitingMeeting" ? { type: "scheduleMeeting", meetingId: s.phase.meetingId, slot: "server" } : null)));
-  // A Lockdown card forged onto planning (design §13).
+  s = keep(run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } })); // planning round 2
+  expect(s.phase.kind).toBe("planning");
   const planning = out[0] as GameState; // nobody has locked in yet (a move is final, design §3.2)
   keep({ ...planning, card: { round: planning.round, id: "lockdown", room: "vault" } });
-  // A raided Office, taped off, forged onto planning: the Fixer's reopen (design §5.3).
   const { office: _off, ...bells } = planning.bells;
   keep({ ...planning, bells, taped: { office: planning.round + 1 } });
   return out;
 }
 
-// ---------------------------------------------------------------- commands
-
 /** A command that is meant to be accepted in `s`, for every command type and every field it reads. */
 function baseCommands(s: GameState): Record<string, unknown>[] {
-  const ids = s.playerOrder;
-  const other = (id: string) => ids.find((x) => x !== id) as string;
   const room = s.rooms.find((r) => r !== "security") as string;
   const out: Record<string, unknown>[] = [{ type: "abortGame" }]; // no fields to mutate. design §6.2
-  for (const player of ids) {
-    const p = s.players[player] as PlayerState;
-    // Moves: a plain one, one from a watcher room, and one using the role's power. design §5.1, §6.1, §8
+  for (const player of s.playerOrder) {
     out.push(mv(player, room));
     if (s.rooms.includes("security")) out.push({ type: "submitMove", player, move: { ...fullGrab("security"), watch: room } });
-    const kind = powerOf(s.config, p.role)?.kind;
-    const ability =
-      kind === "lookout"
-        ? { kind: "lookout", rooms: [room] }
-        : kind === "hide" || kind === "blackout" || kind === "ring"
-          ? { kind, room }
-          : kind === "absolve"
-            ? { kind, target: other(player) }
-            : kind === "reopen"
-              ? { kind: "reopen", room: Object.keys(s.taped)[0] ?? room }
-              : null;
-    if (ability) out.push({ type: "submitMove", player, move: { ...fullGrab(room), ability } });
-    // Powers used outside a move. design §11.1
-    if (kind === "audit") out.push({ type: "useAbility", player, ability: { kind: "audit", room } });
-    if (kind === "detect") out.push({ type: "useAbility", player, ability: { kind: "detect", target: other(player) } });
-    // Perks, bought while planning, and Bail's choice. design §9.6, §12
-    for (const perk of [
-      { kind: "tail", room },
-      { kind: "ballot", target: other(player) },
-      { kind: "softShoes" },
-      { kind: "blackout", room },
-      { kind: "bail" },
-      { kind: "plantEvidence", target: other(player), room },
-    ]) {
-      out.push({ type: "buyPerk", player, perk });
-    }
-    out.push({ type: "chooseBail", player, use: true });
     out.push({ type: "postAlibi", player, round: s.resolvedRound, room });
-    // design §10: a trust mark on another player's alibi, and clearing one.
-    out.push({ type: "markAlibi", player, round: s.resolvedRound, target: other(player), mark: "liar" });
-    out.push({ type: "markAlibi", player, round: s.resolvedRound, target: other(player), mark: null });
-    out.push({ type: "claimRole", player, role: "lookout" }); // design §11.3
-    out.push({ type: "proposeMeeting", player, slot: `slot-${s.log.length}` });
-    for (const proposal of s.proposals) out.push({ type: "acceptMeeting", player, proposalId: proposal.id });
-    out.push({ type: "callEmergency", player });
-    for (const type of ["castVote", "sealVote"]) {
-      out.push({ type, player, vote: { kind: "shakedown", target: other(player) } });
-      out.push({ type, player, vote: { kind: "skip" } });
-    }
   }
-  const meetingIds = [s.scheduledMeeting?.meetingId, s.pendingEmergency?.meetingId, s.meeting?.id, s.pendingShakedown?.meetingId];
   out.push({ type: "advance", deadline: { kind: "round", round: s.round } });
   out.push({ type: "advance", deadline: { kind: "alibi", round: s.resolvedRound } });
-  out.push({ type: "advance", deadline: { kind: "result", round: s.resolvedRound } });
-  for (const kind of ["openMeeting", "closeMeeting", "resolveShakedown"]) {
-    for (const meetingId of meetingIds) if (meetingId) out.push({ type: "advance", deadline: { kind, meetingId } });
-  }
-  if (s.phase.kind === "awaitingMeeting") out.push({ type: "scheduleMeeting", meetingId: s.phase.meetingId, slot: "server-slot" });
   return out;
 }
 
 // ---------------------------------------------------------------- hostile values
 
-/** Fields whose strings are free text the engine only stores and compares (`slot`, design §9.4): any short string is fine there. */
-const FREE_TEXT = new Set(["slot"]);
-/** Fields a command may leave out (a move without a power). */
-const OPTIONAL = new Set(["move.ability"]);
-/** Hostile values that are valid in these fields (design §10: nobody placed, no claim, no deadline, an empty board or history, a cleared trust mark). */
-const isEmptyList = (h: unknown) => Array.isArray(h) && h.length === 0;
-const ALSO_VALID: ReadonlyMap<string, (h: unknown) => boolean> = new Map([
-  ...["placed", "room", "power"].map((k) => [`deadline.plan.entries.${k}`, (h: unknown) => h === null] as const),
-  ...["value", "msBeforeDeadline"].map((k) => [`deadline.plan.history.${k}`, (h: unknown) => h === null] as const),
-  ["deadline.plan.entries", isEmptyList],
-  ["deadline.plan.history", isEmptyList],
-  ["mark", (h: unknown) => h === null],
-]);
 /** Stands for "the field is left out". */
 const ABSENT = Symbol("absent");
 
@@ -207,18 +103,13 @@ const isContainer = (v: unknown): boolean => typeof v === "object" && v !== null
 
 /** The hostile values to try in place of `value` at `path`. */
 function hostileFor(path: Path, value: unknown): unknown[] {
-  const field = path.filter((k) => typeof k === "string").join(".");
   // A list item can't be left out in JSON (no holes), so only object fields are.
-  const missing = OPTIONAL.has(field) ? [] : typeof path[path.length - 1] === "number" ? [undefined] : [ABSENT, undefined];
+  const missing = typeof path[path.length - 1] === "number" ? [undefined] : [ABSENT, undefined];
   // Objects and lists are replaced by every hostile value, objects with no string form included.
-  const valid = ALSO_VALID.get(field);
-  const hostile = valid ? HOSTILE_VALUES.filter((h) => !valid(h)) : HOSTILE_VALUES;
-  if (isContainer(value)) return [...hostile, ...missing];
-  const others = hostile.filter((h) => typeof h !== typeof value);
+  if (isContainer(value)) return [...HOSTILE_VALUES, ...missing];
+  const others = HOSTILE_VALUES.filter((h) => typeof h !== typeof value);
   if (typeof value !== "string") return [...others, ...missing];
-  // design §17.2: free text is capped (content), so an over-long slot is refused too.
-  const extra = FREE_TEXT.has(field) ? ["x".repeat(MAX_SLOT_LENGTH + 1)] : PROTOTYPE_KEYS;
-  return [...others, ...extra, ...missing];
+  return [...others, ...PROTOTYPE_KEYS, ...missing];
 }
 
 /** Every field of a command, nested objects and lists as well as their leaves, except its `type`. */
@@ -243,10 +134,9 @@ function withValue(command: Record<string, unknown>, path: Path, value: unknown)
 
 const get = (command: unknown, path: Path): unknown => path.reduce<unknown>((v, k) => (v as Record<string | number, unknown>)[k], command);
 
-/** The command type and the kind it names (ability, vote, deadline), plus the field: what coverage is counted by. */
+/** The command type and the deadline it names, plus the field: what coverage is counted by. */
 function fieldKey(command: Record<string, unknown>, path: Path): string {
-  const kinded = (command.move as { ability?: { kind: string } } | undefined)?.ability ?? command.ability ?? command.vote ?? command.deadline;
-  const kind = (kinded as { kind?: unknown } | undefined)?.kind;
+  const kind = (command.deadline as { kind?: unknown } | undefined)?.kind;
   return `${String(command.type)}${typeof kind === "string" ? `(${kind})` : ""}.${path.join(".")}`;
 }
 
@@ -303,7 +193,7 @@ describe("hostile command values are refused, never thrown — design §17.2", (
     expect([...tried].filter((k) => !covered.has(k)).sort()).toEqual([]);
     // Every command type the engine handles is in baseCommands.
     expect([...types].sort()).toEqual([...COMMAND_TYPES].sort());
-    expect(tried.size).toBeGreaterThan(40);
+    expect(tried.size).toBeGreaterThan(10);
     expect(attempts).toBeGreaterThan(10_000);
   }, 60_000);
 

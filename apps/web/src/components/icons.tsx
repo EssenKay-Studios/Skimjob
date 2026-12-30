@@ -46,7 +46,7 @@ export function Copy() {
   );
 }
 
-/** Private rows in the case file ("only you"). */
+/** Private to you ("only you"). */
 export function Lock() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -54,16 +54,6 @@ export function Lock() {
       <rect x="4.6" y="8.8" width="10.8" height="8" rx="1.8" {...S} />
       <path d="M7.2 8.6V6.4c0-1.7 1.2-3 2.8-3s2.8 1.3 2.8 3v2.2" {...S} />
       <path d="M10 12.2v1.6" {...S} strokeWidth={2.2} />
-    </svg>
-  );
-}
-
-/** A role's power (ui-style §6): a lightning bolt with a gold fill. */
-export function Bolt() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M11.4 2.4 4.8 11h4.6l-1 6.6 6.8-9h-4.8z" fill="var(--gold)" transform="translate(.8 .8)" />
-      <path d="M11.4 2.4 4.8 11h4.6l-1 6.6 6.8-9h-4.8z" {...S} strokeWidth={1.7} />
     </svg>
   );
 }
@@ -108,15 +98,6 @@ export function Close() {
   );
 }
 
-/** A trust mark: Trusted. */
-export function Tick() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M4.4 10.6c1.6 1.4 3 2.9 4.2 4.6 2.2-4 4.6-7.3 7.2-10" {...S} strokeWidth={2.3} />
-    </svg>
-  );
-}
-
 /** Evidence cards: a clipped polaroid. */
 export function Evidence() {
   return (
@@ -129,7 +110,7 @@ export function Evidence() {
   );
 }
 
-/** The alarm bell: a lead where a room rang. */
+/** The alarm bell. */
 export function Bell() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -161,28 +142,7 @@ export function NoBulb() {
   );
 }
 
-/** "Doesn't add up": a warning triangle. */
-export function Warn() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M10 3.4 17.2 16H2.8z" fill="var(--gold)" transform="translate(.7 .7)" />
-      <path d="M10 3 17 16H3zM10 8v3.6M10 13.6v.2" {...S} />
-    </svg>
-  );
-}
-
-/** A pin on a lead or a fact: filled clay head and a tick mark when pinned, a hollow outline when not (shape, not colour alone). */
-export function Pin({ on = false }: { on?: boolean }) {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="7" r="4.2" {...S} fill={on ? "var(--clay)" : "none"} strokeWidth={on ? 2.4 : 1.6} />
-      <path d="M10 11.4v5.6" {...S} strokeWidth={on ? 2.4 : 1.6} />
-      {on && <path d="M8.2 7.2l1.3 1.4 2.4-2.8" {...S} strokeWidth={1.6} />}
-    </svg>
-  );
-}
-
-/** A coin: the black market's prices. */
+/** A coin. */
 export function Coin() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -193,41 +153,12 @@ export function Coin() {
   );
 }
 
-/** A shield: protected from shakedowns until the next regular meeting. design §9.7 */
-export function Shield() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M10 2.6l6 2v5c0 3.6-2.5 6.2-6 7.6-3.5-1.4-6-4-6-7.6v-5z" {...S} />
-      <path d="M7.2 10l2 2 3.6-4" {...S} />
-    </svg>
-  );
-}
-
-/** A lead about the round itself (#245): its event card. */
+/** The round's event card. */
 export function EventCard() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
       <path d="M5 2.8c3.4-.2 6.8-.2 10.2 0 .2 4.8.2 9.6 0 14.4-3.4.2-6.8.2-10.2 0-.2-4.8-.2-9.6 0-14.4z" {...S} />
       <path d="M7.6 7h5M7.6 10h5M7.6 13h3" {...S} strokeWidth={1.6} />
-    </svg>
-  );
-}
-
-/** "You saw": an eye (the case board's seen lines). */
-export function Eye() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M2.4 10.2C4.2 6.8 6.8 5 10 5s5.8 1.8 7.6 5.2C15.8 13.4 13.2 15 10 15s-5.8-1.6-7.6-4.8z" {...S} />
-      <circle cx="10" cy="10" r="2.3" {...S} fill="currentColor" />
-    </svg>
-  );
-}
-
-/** Open / closed: a chevron that points down (turned up by its parent when open). */
-export function Chevron() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M5.2 7.8l4.9 4.6 4.7-4.7" {...S} />
     </svg>
   );
 }
@@ -241,11 +172,3 @@ export function Expand({ out = false }: { out?: boolean }) {
   );
 }
 
-/** Share to crew chat: a card with an arrow out. */
-export function Share() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M6 5.4H4.6v11h9.8V15M9 12.2l7-7M11.6 4.8h4.6v4.6" {...S} />
-    </svg>
-  );
-}

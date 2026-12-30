@@ -14,7 +14,7 @@ export interface GuideState {
   readonly gotIt: () => void;
 }
 
-/** `held`: another sheet owns the screen (the alibi pop-up, a meeting result card). */
+/** `held`: another sheet owns the screen (the alibi pop-up). */
 export function useGuide(gameId: string, view: PlayerView | null, held: boolean): GuideState {
   const guide = view ? guideOf(view) : [];
   const key = view && guide.length > 0 ? guideKey(gameId, view.me.id) : null;

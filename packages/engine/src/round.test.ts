@@ -3,7 +3,7 @@
 import { handleThroughResult } from "./result.testkit";
 import { describe, expect, it } from "vitest";
 import type { Command, GameConfig, GameEvent, GameState } from "./types";
-import { setupEvents } from "./setup";
+import { createGame } from "./setup";
 import { replay } from "./reduce";
 import { handleCommand } from "./handle";
 import { randomInt } from "./rng";
@@ -16,20 +16,13 @@ function config(players: number, contentOverrides: GameConfig["contentOverrides"
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: false,
-    voteVisibility: "hiddenThenRevealed",
     contentOverrides: withPinnedNumbers(contentOverrides),
   };
 }
 
-/** A new game with chosen roles (seat i gets roles[i], a Lookout if missing). */
-function game(players: number, roles: string[] = [], contentOverrides: GameConfig["contentOverrides"] = null): GameState {
-  const cfg = config(players, contentOverrides);
-  const log = setupEvents(cfg).map((e, i, all): GameEvent => {
-    if (e.type !== "roleDealt") return e;
-    const seat = all.slice(0, i).filter((x) => x.type === "roleDealt").length;
-    return { ...e, role: roles[seat] ?? "lookout" };
-  });
-  return replay(cfg, log);
+/** A new game. */
+function game(players: number, contentOverrides: GameConfig["contentOverrides"] = null): GameState {
+  return createGame(config(players, contentOverrides));
 }
 
 /** Commands to run; a function is called with the current state (e.g. `ROUND`). */
@@ -147,10 +140,8 @@ describe("rejected commands leave state untouched", () => {
     ["Security without a watched room", submit("p0", { room: "security" })],
     ["Security watching a closed room", submit("p0", { room: "security", watch: "serverRoom" })],
     ["watching from outside Security", submit("p0", { room: "vault", duffel: 1, watch: "office" })],
-    ["a Lookout using another role's ability", submit("p0", { room: "vault", duffel: 1, ability: { kind: "ring", room: "office" } })],
     ["advance without a deadline", { type: "advance" }],
     ["unknown deadline", { type: "advance", deadline: { kind: "lunch" } }],
-    ["meeting deadline (none pending)", { type: "advance", deadline: { kind: "openMeeting", meetingId: "m1" } }],
   ];
   for (const [name, command] of cases) {
     it(name, () => {
@@ -161,11 +152,11 @@ describe("rejected commands leave state untouched", () => {
     });
   }
 
-  it("moves and round deadlines are refused outside planning (while a meeting is due)", () => {
-    // Everyone in the Vault: 9 rings raid it, which calls a police briefing (design §9.2).
-    const vault = (p: string) => submit(p, { room: "vault", duffel: 3 });
-    const after = run(game(3), vault("p0"), vault("p1"), vault("p2"), ROUND);
-    expect(after.phase).toEqual({ kind: "awaitingMeeting", meeting: "briefing", meetingId: "meeting-1" });
+  it("moves and round deadlines are refused outside planning (in the alibi window)", () => {
+    const r = handleCommand(game(3), ROUND(game(3)));
+    if (!r.ok) throw new Error(r.reason);
+    const after = r.state;
+    expect(after.phase).toEqual({ kind: "alibi", round: 1 });
     expect(reason(after, submit("p0", { room: "lobby", duffel: 1 }))).toMatch(/planned/);
     expect(reason(after, ROUND(after))).toMatch(/no round deadline/);
   });
@@ -218,14 +209,14 @@ describe("resolution — design §3.2, §4.2 step 1", () => {
       "roundResolved",
       // design §10: the alibi window (here closed at once by the test helper, nobody posting: everyone's real room is shown).
       "alibiWindowClosed",
-      // design §9.3: the result window (here closed at once by the test helper), then the next round.
+      // Then the next round.
       "roundStarted",
     ]);
   });
 
   it("visitors don't share a room's limit: everyone in the Vault grabs up to 3 (design §3.1)", () => {
     // Bells too big to raid: 15 rings would raid the Vault (bells.test.ts).
-    const s = run(game(5, [], NO_RAIDS), ...["p0", "p1", "p2", "p3", "p4"].map((p) => submit(p, { room: "vault", duffel: 3 })), ROUND);
+    const s = run(game(5, NO_RAIDS), ...["p0", "p1", "p2", "p3", "p4"].map((p) => submit(p, { room: "vault", duffel: 3 })), ROUND);
     expect(s.reached).toBe(15);
   });
 
@@ -245,7 +236,7 @@ describe("resolution — design §3.2, §4.2 step 1", () => {
     const before = run(game(4), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 1 }), submit("p2", { room: "vault", duffel: 1 }));
     const watched = lastEvents(before, run(before, ROUND)).filter((e) => e.type === "roomWatched");
     expect(watched).toEqual([
-      { type: "roomWatched", visibility: { kind: "private", player: "p0" }, player: "p0", round: 1, source: "security", room: "vault", seen: ["p1", "p2"], offline: false, taken: 2 },
+      { type: "roomWatched", visibility: { kind: "private", player: "p0" }, player: "p0", round: 1, room: "vault", seen: ["p1", "p2"], taken: 2 },
     ]);
   });
 
@@ -263,17 +254,13 @@ describe("resolution — design §3.2, §4.2 step 1", () => {
     }
   });
 
-  it("Security counts seized coins as taken; an empty room is 0; the Lookout's feeds carry no count", () => {
-    const raided = run(game(4, [], { alarm: { bulbs: 2 } }), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 3 }), submit("p2", { room: "office", duffel: 1 }), submit("p3", { room: "office", duffel: 1 }));
+  it("Security counts seized coins as taken; an empty room is 0", () => {
+    const raided = run(game(4, { alarm: { bulbs: 2 } }), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "vault", duffel: 3 }), submit("p2", { room: "office", duffel: 1 }), submit("p3", { room: "office", duffel: 1 }));
     const r = lastEvents(raided, run(raided, ROUND));
     expect(r.find((e) => e.type === "roomRaided")).toMatchObject({ room: "vault", seized: 3 });
     expect(r.find((e) => e.type === "roomWatched")).toMatchObject({ room: "vault", taken: 3 });
     const empty = run(game(4), submit("p0", { room: "security", watch: "vault" }), submit("p1", { room: "office", duffel: 1 }));
     expect(lastEvents(empty, run(empty, ROUND)).find((e) => e.type === "roomWatched")).toMatchObject({ seen: [], taken: 0 });
-    const look = run(game(4), submit("p0", { room: "office", duffel: 1, ability: { kind: "lookout", rooms: ["vault"] } }), submit("p1", { room: "vault", duffel: 3 }));
-    const feeds = lastEvents(look, run(look, ROUND)).filter((e) => e.type === "roomWatched");
-    expect(feeds).toHaveLength(1);
-    for (const e of feeds) expect(e).not.toHaveProperty("taken");
   });
 });
 
@@ -296,7 +283,7 @@ describe("the bank — design §6.1", () => {
 
 describe("a short bank — design §3.2", () => {
   // Bells too big to raid, so the grabs stay in their bags (rings from a short bank: bells.test.ts).
-  const tiny = (players: number, coinsPerPlayer: number) => game(players, [], { ...NO_RAIDS, bank: { coinsPerPlayer } });
+  const tiny = (players: number, coinsPerPlayer: number) => game(players, { ...NO_RAIDS, bank: { coinsPerPlayer } });
   const grabsOf = (before: GameState, after: GameState) =>
     Object.fromEntries(lastEvents(before, after).flatMap((e) => (e.type === "coinsGrabbed" ? [[e.player, [e.duffel, e.pocket]]] : [])));
 
@@ -358,16 +345,16 @@ describe("a short bank — design §3.2", () => {
   });
 });
 
-describe("rounds and meetings — design §4.1, §9.1", () => {
-  it("rounds run in planning until one takes the bank past two-thirds; then the game waits for the regular meeting", () => {
-    // A Lobby coin each: 3 coins a round out of 48, so round 6 leaves 30, past 32.
+describe("rounds — design §4.1", () => {
+  it("rounds run in planning one after another", () => {
+    // A Lobby coin each: 3 coins a round out of 48.
     let s = game(3);
     for (const round of [1, 2, 3, 4, 5, 6]) {
       expect(s.phase).toEqual({ kind: "planning", round });
       s = run(s, ...["p0", "p1", "p2"].map((p) => submit(p, { room: "lobby", duffel: 1 })), ROUND);
     }
-    expect(s.phase).toEqual({ kind: "awaitingMeeting", meeting: "regular", meetingId: "meeting-1" });
-    expect(s.log.filter((e) => e.type === "roundStarted").map((e) => e.type === "roundStarted" && e.round)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(s.phase).toEqual({ kind: "planning", round: 7 });
+    expect(s.log.filter((e) => e.type === "roundStarted").map((e) => e.type === "roundStarted" && e.round)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("moves are cleared between rounds", () => {

@@ -1,15 +1,7 @@
 // The lobby API (apps/server lobby.ts, M2-2) as the browser sees it: every call
 // goes to `/api/...` (the dev proxy strips the prefix). Refusals are `{ error }`.
 
-export type SessionLength = "15m" | "1h" | "3h" | "1d" | "3d" | "1w";
-export type VoteVisibility = "hiddenThenRevealed" | "open" | "secret";
-/** design §11.3, §16 */
-export type RoleListSetting = "exact" | "possible" | "hidden";
-
 export interface LobbySettings {
-  readonly sessionLength: SessionLength;
-  readonly voteVisibility: VoteVisibility;
-  readonly roleList: RoleListSetting;
   readonly eventsEnabled: boolean;
   readonly dmNotices: boolean;
 }
@@ -31,8 +23,6 @@ export interface LobbyView {
   readonly inviteCode: string;
   readonly settings: LobbySettings;
   readonly youAreHost: boolean;
-  /** Meetings open by themselves when due (short presets): no slot proposals. design §9.4 */
-  readonly autoMeetings: boolean;
   readonly minSeats: number;
   readonly maxSeats: number;
   readonly seats: readonly Seat[];
@@ -127,7 +117,6 @@ export interface MyGame {
   /** The host's seat name. */
   host: string | null;
   seats: number;
-  sessionLength: SessionLength;
 }
 export const fetchMyGames = () => api<{ games: MyGame[] }>("GET", "/me/games").then((r) => r.games);
 

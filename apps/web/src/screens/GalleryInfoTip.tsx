@@ -13,8 +13,6 @@ const SAMPLES: readonly { readonly label: string; readonly info: InfoRef }[] = [
   { label: "Stash", info: { kind: "term", id: "stash" } },
   { label: "Bell", info: { kind: "tip", id: "bell" } },
   { label: "Vault", info: { kind: "room", id: "vault" } },
-  { label: "Mole", info: { kind: "role", id: "mole" } },
-  { label: "Soft shoes", info: { kind: "perk", id: "softShoes" } },
   { label: "Lockdown", info: { kind: "event", id: "lockdown" } },
 ];
 
@@ -48,7 +46,7 @@ export function InfoTipSection() {
         <Button variant="secondary" seed="g-infotip-sheet" onClick={() => setOpen(true)}>
           Open a sheet with a tip
         </Button>
-        <InfoTip info={{ kind: "tip", id: "suspect" }} />
+        <InfoTip info={{ kind: "tip", id: "snapshot" }} />
       </div>
       <BottomSheet open={open} onClose={() => setOpen(false)} title="Pocket" seed="g-infotip-sheet">
         <p className="g-infotips__item">

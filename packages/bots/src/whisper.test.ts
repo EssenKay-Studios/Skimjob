@@ -3,13 +3,13 @@
 // its trust in the sender. design §15.2, §19.3
 import { describe, expect, it } from "vitest";
 import { roomDef, viewFor, type GameState, type PlayerView } from "@skimjob/engine";
-import { botRandom, chooseVote } from "./bot";
+import { botRandom } from "./bot";
 import { PERSONALITIES, type Personality } from "./personalities";
 import { jobOf } from "./read";
-import { closeResult, game, round } from "./testkit";
+import { game, round } from "./testkit";
 import { opinionOf, WHISPER_WEIGHTS, whisperFor, whisperText, type Heard, type Whisper } from "./whisper";
 
-const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, misread: 0, hunch: 0, ...change });
+const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, ...change });
 const W = WHISPER_WEIGHTS;
 
 /**
@@ -19,7 +19,7 @@ const W = WHISPER_WEIGHTS;
 function liar(): GameState {
   let s = game(4);
   for (let r = 1; r <= 2; r++) s = round(s, { ana: { room: "vault" }, ben: { room: "vault", pocket: 3, alibi: "lobby" }, carl: { room: "office" }, dee: { room: "office" } });
-  return closeResult(s);
+  return s;
 }
 const whispers = (view: PlayerView, p: Personality, to: string) =>
   Array.from({ length: 40 }, (_, i) => whisperFor(view, p, botRandom(`w${i}`), to)).filter((w): w is Whisper => w !== null);
@@ -101,31 +101,5 @@ describe("how the receiver weighs a whisper (design §19.3)", () => {
     expect(opinionOf(view, PERSONALITIES.honest, [{ from: "ana", whisper: { kind: "seen", round: 3, player: "ben", room: "lobby" } }]).suspicion.size).toBe(0);
   });
 
-  it("in a blacked-out room it can't check a sighting: it goes by the alibi instead (design §11.1)", () => {
-    // Ana's round-2 room went dark: she saw nobody, so "Ben in the Vault" isn't a lie she can catch.
-    const real = viewFor(liar(), "ana");
-    const dark: PlayerView = {
-      ...real,
-      caseFile: real.caseFile.map((e) => (e.event.type === "roomSighting" && e.event.round === 2 ? { ...e, event: { ...e.event, others: [] } } : e)),
-      ledger: [...real.ledger, { seq: 9999, event: { type: "powerCut", visibility: { kind: "public" }, round: 2, room: "vault" } }],
-    };
-    const tip: Heard = { from: "carl", whisper: { kind: "seen", round: 3, player: "ben", room: "vault" } };
-    const out = opinionOf(dark, PERSONALITIES.honest, [tip]).suspicion;
-    expect(out.get("carl")).toBeUndefined();
-    expect(out.get("ben")).toBeGreaterThan(0);
-  });
 });
 
-describe("a whisper changes the receiver's vote (design §19.3)", () => {
-  it("two warnings carry Honest to a shakedown it wouldn't have called; Greedy still skips", () => {
-    const view = viewFor(game(4), "carl");
-    const heard: Heard[] = [
-      { from: "ana", whisper: { kind: "distrust", round: 1, player: "dee" } },
-      { from: "ben", whisper: { kind: "distrust", round: 1, player: "dee" } },
-    ];
-    const vote = (p: Personality, h: readonly Heard[]) => chooseVote(view, p, () => 0.5, "crew", opinionOf(view, p, h));
-    expect(vote(exact(PERSONALITIES.honest), [])).toEqual({ kind: "skip" });
-    expect(vote(exact(PERSONALITIES.honest), heard)).toEqual({ kind: "shakedown", target: "dee" });
-    expect(vote(exact(PERSONALITIES.greedy), heard)).toEqual({ kind: "skip" });
-  });
-});

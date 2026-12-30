@@ -1,6 +1,5 @@
 // The end-of-game reveal summary over whole bot games (design §15.5): it adds
-// up to the final ranking and shows every raid, reopened room, power cut and
-// power used.
+// up to the final ranking and shows every raid.
 import { describe, expect, it } from "vitest";
 import { revealSummary, viewFor, type GameConfig, type GameEvent, type RevealItem } from "@skimjob/engine";
 import { PERSONALITIES, type PersonalityId } from "./personalities";
@@ -14,7 +13,6 @@ function config(n: number, seed: string, extra: Partial<GameConfig> = {}): GameC
     players: Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `R${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: true,
-    voteVisibility: "secret",
     ...extra,
   };
 }
@@ -23,7 +21,7 @@ const play = (c: GameConfig) => runBotGame(c, createBots(c.players, (_, i) => PE
 const count = (log: readonly GameEvent[], f: (e: GameEvent) => boolean) => log.filter(f).length;
 
 describe("reveal summary in whole bot games — design §15.5", () => {
-  it("adds up to the ranking and shows every raid, reopened room, power cut and power used, for every viewer", () => {
+  it("adds up to the ranking and shows every raid, for every viewer", () => {
     const seen = new Set<string>();
     for (const [n, seed] of [
       [3, "rv-a"],
@@ -42,18 +40,15 @@ describe("reveal summary in whole bot games — design §15.5", () => {
         const { summary } = reveal;
         // design §15.5: built only from the viewer's own reveal log (so it can't leak past it).
         expect(summary).toEqual(revealSummary(log, reveal.outcome));
-        // The stash over time ends at each player's final stash (absolves and shakedowns included).
+        // The stash over time ends at each player's final stash.
         const last = summary.rounds.at(-1)?.stashes ?? {};
         for (const seat of summary.seats) expect(last[seat.player], `${seed} ${viewer} ${seat.player}`).toBe(seat.stash);
         expect(summary.seats.map((s) => s.player)).toEqual(reveal.outcome.ranking.map((r) => r.player));
         const items: RevealItem[] = summary.rounds.flatMap((r) => [...r.items]);
-        for (const type of ["powerCut", "abilityResolved"] as const) {
-          expect(items.filter((i) => i.kind === "event" && i.event.type === type).length, type).toBe(count(log, (e) => e.type === type));
-        }
-        for (const i of items) seen.add(i.kind === "event" ? i.event.type : i.kind);
+        expect(items.filter((i) => i.event.type === "roomRaided").length).toBe(count(log, (e) => e.type === "roomRaided"));
+        for (const i of items) seen.add(i.event.type);
       }
     }
-    // Perks: reveal.qa.test.ts.
-    expect([...seen].sort()).toEqual(expect.arrayContaining(["roomRaided", "roomReopened", "powerCut", "sinsAbsolved"]));
+    expect([...seen]).toEqual(["roomRaided"]);
   }, 120_000);
 });

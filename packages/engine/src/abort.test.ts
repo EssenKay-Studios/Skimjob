@@ -11,7 +11,6 @@ const config: GameConfig = {
   players: Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: i > 0 })),
   job: "bank",
   eventsEnabled: false,
-  voteVisibility: "hiddenThenRevealed",
 };
 
 describe("abortGame — design §6.2, §16", () => {

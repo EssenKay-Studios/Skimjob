@@ -7,7 +7,6 @@ import type { GameEnded, GameEvent, GameState, Outcome, Phase, PlayerId, PlayerS
 import { PUBLIC } from "./types";
 import { applyEvent } from "./reduce";
 import { jobFor } from "./overrides";
-import { roleHandler } from "./roles";
 import { honesty, honestyOf } from "./shares";
 
 /** The game is finished: it ended (design §6.2) or the host ended it early (§16). */
@@ -24,7 +23,7 @@ type Ending = [failure: "theft" | null] | [failure: "bust", escapees: readonly P
 export function ranking(state: GameState): RankEntry[] {
   const entries = state.playerOrder.map((id): RankEntry => {
     const p = state.players[id] as PlayerState;
-    return { player: id, role: p.role, stash: p.stash };
+    return { player: id, stash: p.stash };
   });
   return entries.sort((a, b) => b.stash - a.stash); // stable: seat order for equal stashes
 }
@@ -38,25 +37,22 @@ export function leadersOf(ranked: readonly RankEntry[]): PlayerId[] {
 /**
  * design §8.5 "Who can win, by ending": a success is won by every player tied
  * for the biggest stash (the whole crew when every stash is equal, §8.2). A
- * heist sunk by theft is won only by the players whose role handler's own rule
- * wins it (the Mole and the Fixer, each copy on its own, §11.3), else by
- * nobody. A bust is won by the escapees tied for the biggest stash among them,
- * any role (§5.5). The full ranking is always kept (§8.6). Unless the game
+ * heist sunk by theft is won by nobody. A bust is won by the escapees tied for
+ * the biggest stash among them (§5.5). The full ranking is always kept (§8.6). Unless the game
  * busted, the kitty and any unsplit duffel pay for the getaway car (§6.3).
  */
 export function outcomeFor(state: GameState, ...[failure, escapees]: Ending): Outcome {
   const ranked = ranking(state);
   const top = leadersOf(ranked);
-  const getaway = state.kitty + state.setAside;
+  const getaway = state.kitty;
   if (failure === null) return { result: "success", ranking: ranked, winners: top, getaway };
   if (failure === "bust") {
-    // design §5.5, §8.3, §8.5: the escapees tied for the biggest stash among them win, whatever their role.
+    // design §5.5, §8.3, §8.5: the escapees tied for the biggest stash among them win.
     const best = Math.max(...escapees.map((id) => (state.players[id] as PlayerState).stash));
     const winners = state.playerOrder.filter((id) => escapees.includes(id) && (state.players[id] as PlayerState).stash === best);
     return { result: "failed", reason: "bust", escapees: [...escapees], ranking: ranked, winners };
   }
-  const winners = state.playerOrder.filter((id) => roleHandler((state.players[id] as PlayerState).role).winsSunk?.(state, id) ?? false);
-  return { result: "failed", reason: failure, ranking: ranked, winners, getaway };
+  return { result: "failed", reason: failure, ranking: ranked, winners: [], getaway };
 }
 
 /**

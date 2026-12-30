@@ -13,9 +13,7 @@ export type EventEffect =
   /** Lockdown: one random open room (never one in `spares`, nor the Rooftop) is closed this round, named on the flip. */
   | { readonly kind: "lockdown"; readonly spares: readonly RoomId[] }
   /** Audit: every room shows how many coins reached the duffel from it this round. */
-  | { readonly kind: "audit" }
-  /** Inside tip: one random player privately learns another player's role. */
-  | { readonly kind: "insideTip" };
+  | { readonly kind: "audit" };
 
 export interface EventDef {
   readonly id: EventId;
@@ -23,12 +21,11 @@ export interface EventDef {
   readonly effect: EventEffect;
 }
 
-/** The four cards of design §13. */
+/** The three cards of design §13. */
 export const EVENTS: Readonly<Record<EventId, EventDef>> = {
   shiftChange: { id: "shiftChange", name: "Shift change", effect: { kind: "roomSurge", room: "vault", extraCoins: 1 } },
   lockdown: { id: "lockdown", name: "Lockdown", effect: { kind: "lockdown", spares: ["lobby"] } },
   audit: { id: "audit", name: "Audit", effect: { kind: "audit" } },
-  insideTip: { id: "insideTip", name: "Inside tip", effect: { kind: "insideTip" } },
 };
 
 /** The deck: one of each card. Every flip draws from the whole deck, so a card can repeat (owner, 6 Nov). design §13 */

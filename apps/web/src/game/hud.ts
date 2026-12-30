@@ -1,14 +1,12 @@
 // Pure helpers behind the game screen: what the HUD, seats, move panel and alibi
 // pop-up show, read only from the player's own view (and the public timers).
-// docs/m2-plan.md M2-6; design §5, §5.4, §6, §11.5, §13
-import { MEETING_TITLE } from "@skimjob/engine";
+// docs/m2-plan.md M2-6; design §5, §5.4, §6, §13
 import type { Control } from "./host";
 import type { JobDef, RoomId, RulesetDef } from "@skimjob/content";
 import {
   eventsFor,
   jobFor,
   rulesetOf,
-  rolesFor,
   type GameCreated,
   type Outcome,
   type PlayerId,
@@ -47,10 +45,9 @@ export const jobOf = (view: PlayerView): JobDef => {
 export const crewSize = (view: PlayerView) => view.players.length + 1;
 
 /**
- * Your pocket in the top bar: the coins you skimmed and still hold, your stash above the share (owner, 19 Nov).
- * A perk comes out of the pocket first, then the share: below the share it is 0, never negative. design §7, §12
+ * Your pocket in the top bar: the coins you skimmed and still hold, your stash above the share (owner, 19 Nov). design §7
  */
-export const pocketOf = (view: PlayerView): number => Math.max(0, view.me.stash - view.share);
+export const pocketOf = (view: PlayerView): number => view.me.stash - view.share;
 
 /** Coins the bank started with: its pile per player times the crew. design §6.1 */
 export const bankTotal = (view: PlayerView): number => jobOf(view).bank.coinsPerPlayer * crewSize(view);
@@ -64,11 +61,11 @@ export interface SeatInfo {
   readonly isBot: boolean;
   readonly you: boolean;
   /**
-   * What they have done in the window now, for the crew card: locked in a move,
-   * posted an alibi or voted; null if not yet (or nothing to do). Public for
-   * everyone (owner, 2 Nov and 18 Nov); what they picked never is. design §5.1, §9.5, §10.1
+   * What they have done in the window now, for the crew card: locked in a move
+   * or posted an alibi; null if not yet (or nothing to do). Public for everyone
+   * (owner, 2 Nov and 18 Nov); what they picked never is. design §5.1, §10.1
    */
-  readonly done: "locked in" | "alibi in" | "voted" | null;
+  readonly done: "locked in" | "alibi in" | null;
 }
 
 /** A human seat's presence as the live channel sends it (apps/server live.ts `SeatPresence`). */
@@ -115,7 +112,6 @@ export function seatsOf(view: PlayerView): SeatInfo[] {
   const marks = new Map<PlayerId, SeatInfo["done"]>([
     ...view.lockedIn.map((id) => [id, "locked in"] as const),
     ...view.alibisIn.map((id) => [id, "alibi in"] as const),
-    ...view.voted.map((id) => [id, "voted"] as const),
   ]);
   return order.map((p) => ({
     id: p.id,
@@ -148,22 +144,9 @@ export function phaseInfo(view: PlayerView): PhaseInfo {
       return { title: "Setting up the job", timerKey: null, timerLabel: "" };
     case "planning":
       return { title: "Planning: pick a room", timerKey: `round:${p.round}`, timerLabel: "locks in" };
-    case "awaitingMeeting":
-      return {
-        title: `${MEETING_TITLE[p.meeting]} next`,
-        timerKey: view.scheduledMeeting ? `openMeeting:${view.scheduledMeeting.meetingId}` : null,
-        timerLabel: "opens in",
-      };
     case "alibi":
       // design §10: the alibi window after a round resolves.
       return { title: "Alibis", timerKey: `alibi:${p.round}`, timerLabel: "closes in" };
-    case "result":
-      // design §9.3: the result window, when an emergency can be called.
-      return { title: `Round ${p.round} result`, timerKey: view.pendingEmergency ? null : `result:${p.round}`, timerLabel: "next round in" };
-    case "meeting":
-      return { title: "Crew meeting", timerKey: `closeMeeting:${p.meetingId}`, timerLabel: "votes close in" };
-    case "shakedownPending":
-      return { title: "Shakedown pending", timerKey: `resolveShakedown:${p.meetingId}`, timerLabel: "lands in" };
     case "aborted":
       return { title: "Game ended", timerKey: null, timerLabel: "" };
     case "ended":
@@ -176,9 +159,9 @@ export function phaseInfo(view: PlayerView): PhaseInfo {
 }
 
 /**
- * The deadline `key` names. A round, alibi window or vote window (`round:<n>`,
- * `alibi:<n>`, `closeMeeting:<id>`) ends at the earlier of its own deadline and
- * its early end (`roundEarly:<n>` …), set once the whole crew has acted
+ * The deadline `key` names. A round or alibi window (`round:<n>`, `alibi:<n>`)
+ * ends at the earlier of its own deadline and its early end
+ * (`roundEarly:<n>` …), set once the whole crew has acted
  * (owner, 2 Nov and 18 Nov; design §17.3).
  */
 export function timerFor(timers: readonly Timer[], key: string | null): Timer | null {
@@ -282,7 +265,7 @@ export function roomOptions(view: PlayerView): RoomOption[] {
 export const defaultRoom = (view: PlayerView): RoomId => jobOf(view).defaultRoom;
 
 /** The latest round that has resolved (0 before the first). */
-const lastResolved = (view: PlayerView): number => (view.phase.kind === "planning" ? view.phase.round - 1 : view.phase.kind === "result" || view.phase.kind === "alibi" ? view.phase.round : view.round);
+const lastResolved = (view: PlayerView): number => (view.phase.kind === "planning" ? view.phase.round - 1 : view.phase.kind === "alibi" ? view.phase.round : view.round);
 
 /** The latest round you missed, if it is the round that just resolved (shown on the move panel). design §3.3 */
 export function justMissed(view: PlayerView): { readonly round: number; readonly room: RoomId } | null {

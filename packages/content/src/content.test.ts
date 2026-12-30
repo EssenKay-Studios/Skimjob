@@ -1,21 +1,12 @@
 // The content data is self-consistent and matches the design numbers.
-// design §3, §5, §6, §7, §9.3, §11, §13
+// design §3, §5, §6, §7, §13
 import { describe, expect, it } from "vitest";
 import {
   BANK_JOB,
-  EMERGENCY_POOL,
-  PERKS,
-  PERK_IDS,
-  PERK_TEXT,
-  PERK_TIERS,
   EVENTS,
   EVENT_DECK,
   JOBS,
-  MAX_PLAYERS,
-  MAX_ROLE_COPIES,
   MIN_PLAYERS,
-  ROLES,
-  ROLE_DEAL,
   RULESETS,
   LEARN_SEATS,
   VOICES,
@@ -111,82 +102,9 @@ describe("First National Bank endings — design §6.2, §7.5", () => {
   });
 });
 
-describe("the emergency pool — design §9.3", () => {
-  it("1 emergency meeting for 3–6 players, 2 for 7–12", () => {
-    for (let n = MIN_PLAYERS; n <= MAX_PLAYERS; n++) expect(EMERGENCY_POOL[n], `${n} players`).toBe(n <= 6 ? 1 : 2);
-  });
-});
-
-describe("roles — design §11.1, §11.2", () => {
-  it("the ten roles, each with a matching id", () => {
-    expect(Object.keys(ROLES)).toEqual(["lookout", "locksmith", "detective", "auditor", "smoothTalker", "hacker", "electrician", "priest", "mole", "fixer"]);
-    for (const [id, def] of Object.entries(ROLES)) expect(def.id).toBe(id);
-  });
-
-  it("eyes spot theft, shadows make it possible: five of each", () => {
-    const of = (kind: string) => Object.values(ROLES).filter((r) => r.kind === kind).map((r) => r.id);
-    expect(of("eyes")).toEqual(["lookout", "detective", "auditor", "smoothTalker", "priest"]);
-    expect(of("shadows")).toEqual(["locksmith", "hacker", "electrician", "mole", "fixer"]);
-  });
-
-  it("powers and frequencies: every round, passive, once between meetings, once per game (§11.2)", () => {
-    const powers = Object.fromEntries(Object.values(ROLES).map((r) => [r.id, r.power]));
-    expect(powers).toEqual({
-      lookout: { kind: "lookout", extraRooms: 1 },
-      locksmith: { kind: "muffle", fewerRings: 1 },
-      detective: { kind: "detect" },
-      auditor: { kind: "audit", perStretch: 1 },
-      smoothTalker: { kind: "voteWeight", weight: 2 },
-      hacker: { kind: "hide", perStretch: 1 },
-      electrician: { kind: "blackout", perStretch: 1 },
-      priest: { kind: "absolve", perStretch: 1 },
-      mole: { kind: "ring", perStretch: 1 },
-      fixer: { kind: "reopen", perGame: 1 },
-    });
-  });
-
-  it("perks: six in three tiers (Stamped alibi removed, owner 13 Nov), each costing its tier in coins — design §12", () => {
-    expect(PERK_IDS).toEqual(["tail", "ballot", "softShoes", "blackout", "bail", "plantEvidence"]);
-    for (const tier of PERK_TIERS) expect(PERK_IDS.some((id) => PERKS[id].tier === tier), `tier ${tier}`).toBe(true);
-    for (const id of PERK_IDS) expect(PERKS[id].cost, id).toBe(PERKS[id].tier);
-    expect(PERK_IDS.filter((id) => PERKS[id].tier === 1)).toEqual(["tail", "ballot"]);
-    expect(PERK_IDS.filter((id) => PERKS[id].tier === 2)).toEqual(["softShoes", "blackout"]);
-    expect(PERK_IDS.filter((id) => PERKS[id].tier === 3)).toEqual(["bail", "plantEvidence"]);
-    // §20.3: every perk has its line.
-    expect(Object.keys(PERK_TEXT)).toEqual([...PERK_IDS]);
-  });
-});
-
-describe("the deal by crew size — design §11.3, §19.2 seam 8", () => {
-  const kinds = { eyes: Object.values(ROLES).filter((r) => r.kind === "eyes").length, shadows: Object.values(ROLES).filter((r) => r.kind === "shadows").length };
-
-  it("every player gets a role, eyes and shadows within one of each other", () => {
-    for (let n = MIN_PLAYERS; n <= MAX_PLAYERS; n++) {
-      const deal = ROLE_DEAL[n];
-      expect(deal, `${n}`).toBeDefined();
-      if (!deal) continue;
-      expect(deal.eyes + deal.shadows + deal.either, `${n}`).toBe(n);
-      expect(Math.abs(deal.eyes - deal.shadows), `${n}`).toBe(0);
-      expect(deal.either, `${n}`).toBe(n % 2);
-    }
-  });
-
-  it("up to 10 players every role is distinct; at 11–12 a role may repeat, at most twice", () => {
-    expect(MAX_ROLE_COPIES).toBe(2);
-    for (let n = MIN_PLAYERS; n <= MAX_PLAYERS; n++) {
-      const deal = ROLE_DEAL[n] as (typeof ROLE_DEAL)[number];
-      const most = { eyes: deal.eyes + deal.either, shadows: deal.shadows + deal.either };
-      for (const kind of ["eyes", "shadows"] as const) {
-        if (n <= 10) expect(most[kind], `${n} ${kind}`).toBeLessThanOrEqual(kinds[kind]);
-        expect(most[kind], `${n} ${kind}`).toBeLessThanOrEqual(kinds[kind] * MAX_ROLE_COPIES);
-      }
-    }
-  });
-});
-
 describe("events deck content — design §13", () => {
-  it("has four cards with matching ids, and room cards name rooms of the bank", () => {
-    expect(EVENT_DECK).toHaveLength(4);
+  it("has three cards with matching ids, and room cards name rooms of the bank", () => {
+    expect(EVENT_DECK).toHaveLength(3);
     expect(EVENT_DECK).not.toContain("policePatrol");
     for (const id of EVENT_DECK) {
       const def = EVENTS[id];
@@ -199,21 +117,17 @@ describe("events deck content — design §13", () => {
 
 describe("rulesets select content — design §14, §19.2 seam 3", () => {
   for (const r of Object.values(RULESETS)) {
-    it(`${r.id}: names only roles, perks and cards that exist, and unique guide steps`, () => {
-      for (const role of r.roles) expect(ROLES).toHaveProperty(role);
-      for (const perk of r.perks) expect(PERKS).toHaveProperty(perk);
+    it(`${r.id}: names only cards that exist, and unique guide steps`, () => {
       for (const card of r.events) expect(EVENTS).toHaveProperty(card);
       expect(new Set(r.guide.map((s) => s.id)).size).toBe(r.guide.length);
     });
   }
 
-  it("Learn the game: the four roles, one per seat, a small bank, about 6 rounds, no shop, no events, a guide", () => {
+  it("Learn the game: you plus 3 bots, a small bank, about 6 rounds, no events, a guide", () => {
     const learn = RULESETS.learn!;
-    expect(learn.roles).toEqual(["lookout", "locksmith", "detective", "hacker"]);
     expect(LEARN_SEATS).toBe(4);
     expect(learn.bank!.coinsPerPlayer).toBeLessThan(BANK_JOB.bank.coinsPerPlayer);
     expect(learn.roundCap).toBe(6);
-    expect(learn.perks).toEqual([]);
     expect(learn.events).toEqual([]);
     expect(learn.guide.length).toBeGreaterThan(0);
   });

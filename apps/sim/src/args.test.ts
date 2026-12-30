@@ -55,8 +55,6 @@ describe("parseSimArgs", () => {
       seed: "sim",
       job: "bank",
       eventsEnabled: false,
-      roleList: "exact",
-      voteVisibility: "hiddenThenRevealed",
       contentOverrides: null,
       outDir: "sim-output",
       json: false,
@@ -71,11 +69,11 @@ describe("parseSimArgs", () => {
   it("reads every option", () => {
     const o = run([
       "-n", "7", "-p", "3-4", "-b", "random", "-s", "x", "--job", "bank",
-      "--role-list", "hidden", "--votes", "secret", "--out", "here", "--json",
+      "--out", "here", "--json",
     ]);
     expect(o).toMatchObject({
       games: 7, playerCounts: [3, 4], mix: [{ personality: "random", weight: 1 }], seed: "x",
-      roleList: "hidden", voteVisibility: "secret", outDir: "here", json: true,
+      outDir: "here", json: true,
     });
     expect(run(["--no-files"]).outDir).toBeNull();
     // design §13: the events deck.
@@ -84,17 +82,15 @@ describe("parseSimArgs", () => {
 
   it("reads overrides inline or from a file, and reports bad JSON", () => {
     expect(run(["--overrides", '{"alarm":{"bulbs":5}}']).contentOverrides).toEqual({ alarm: { bulbs: 5 } });
-    expect(run(["--overrides", "o.json"], (p) => (p === "o.json" ? '{"shakedown":{}}' : "")).contentOverrides).toEqual({ shakedown: {} });
+    expect(run(["--overrides", "o.json"], (p) => (p === "o.json" ? '{"alarm":{}}' : "")).contentOverrides).toEqual({ alarm: {} });
     expect(error(["--overrides", "{nope"])).toMatch(/--overrides/);
   });
 
   it("refuses bad values and unknown options", () => {
     expect(error(["-n", "0"])).toMatch(/--games/);
     expect(error(["-n", "2.5"])).toMatch(/--games/);
-    // design §11.3: every player gets a role from the one deal; the R6 deck, deal and pool options are gone.
-    for (const gone of ["--deck", "--deal", "--role-pool"]) expect(error([gone, "x"])).toMatch(gone.slice(2));
-    expect(error(["--role-list", "some"])).toMatch(/--role-list/);
-    expect(error(["--votes", "loud"])).toMatch(/--votes/);
+    // No roles or votes (owner, 30 Dec): their options are gone.
+    for (const gone of ["--role-list", "--votes"]) expect(error([gone, "x"])).toMatch(gone.slice(2));
     expect(error(["--frob"])).toMatch(/frob/);
     expect(error(["stray"])).toMatch(/stray|positional/i);
     // An empty --out would resolve to the directory pnpm was run from (PR #10 QA).

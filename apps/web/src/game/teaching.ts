@@ -7,7 +7,7 @@ import type { PlayerView } from "@skimjob/engine";
 import { jobOf } from "./hud";
 
 /** Priority order: the most serious first, so a queue never opens with the bell. */
-const ORDER: readonly LessonId[] = ["raid", "oneStar", "shakedown", "powerCut", "missing", "bell"];
+const ORDER: readonly LessonId[] = ["raid", "oneStar", "missing", "bell"];
 
 /** The lessons whose trigger is on in this view. */
 export function happened(view: PlayerView): ReadonlySet<LessonId> {
@@ -16,8 +16,6 @@ export function happened(view: PlayerView): ReadonlySet<LessonId> {
   const out = new Set<LessonId>();
   for (const e of recent) {
     if (e.type === "roomRaided") out.add("raid");
-    else if (e.type === "shakedownResolved") out.add("shakedown");
-    else if (e.type === "powerCut") out.add("powerCut");
     else if (e.type === "roundResolved" && e.missing > 0) out.add("missing");
     else if (e.type === "bellsRung" && Object.values(e.bells).some((n) => n > 0)) out.add("bell");
   }
@@ -25,12 +23,9 @@ export function happened(view: PlayerView): ReadonlySet<LessonId> {
   return out;
 }
 
-/** The vote window owns the screen while a meeting runs: one sheet at a time (§20.6). */
-export const heldByMeeting = (view: PlayerView): boolean => view.phase.kind === "meeting" || view.phase.kind === "shakedownPending";
-
-/** The lesson to show now, or null: Tips off, the game over (the reveal has the floor), a meeting open, nothing new, or everything already seen. */
+/** The lesson to show now, or null: Tips off, the game over (the reveal has the floor), nothing new, or everything already seen. */
 export function dueLesson(view: PlayerView, seen: ReadonlySet<string>, tips: boolean): LessonId | null {
-  if (!tips || view.phase.kind === "ended" || heldByMeeting(view)) return null;
+  if (!tips || view.phase.kind === "ended") return null;
   const now = happened(view);
   return ORDER.find((id) => now.has(id) && !seen.has(id)) ?? null;
 }

@@ -1,7 +1,7 @@
 // Shape checks for the JSON files the suite reads back (shard files for
 // `merge`, a baseline for `--compare`): a bad file gets a clear message, never
 // a crash halfway through. They come from disk, so they're untrusted.
-import { isSetup, type SuiteOptions } from "./matrix";
+import type { SuiteOptions } from "./matrix";
 import { REPORT_FORMAT, REPORT_KIND, SHARD_KIND, type ShardFile, type SuiteReport } from "./report";
 import type { Tally } from "./tally";
 
@@ -12,23 +12,13 @@ const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 
 const TALLY_COUNTS = [
-  "games", "successes", "failures", "busts", "theftFailures", "wholeCrewWins", "capStalls", "noWinner", "sharedWin",
-  "shakedowns", "shakedownsCaught", "rejections",
+  "games", "successes", "failures", "busts", "theftFailures", "wholeCrewWins", "capStalls", "noWinner", "sharedWin", "rejections",
 ] as const satisfies readonly (keyof Tally)[];
-
-function seatsProblem(v: unknown, what: string): string | null {
-  if (!isObj(v)) return `${what} isn't an object`;
-  for (const [k, s] of Object.entries(v)) {
-    const ok = isObj(s) && isInt(s.seats) && isNum(s.credit) && isNum(s.fair) && isNum(s.successCredit) && isNum(s.spent);
-    if (!ok) return `${what}.${k} isn't { seats, credit, fair, successCredit, spent }`;
-  }
-  return null;
-}
 
 export function tallyProblem(v: unknown): string | null {
   if (!isObj(v)) return "tally isn't an object";
   for (const k of TALLY_COUNTS) if (!isInt(v[k]) || (v[k] as number) < 0) return `tally.${k} isn't a count`;
-  return seatsProblem(v.roles, "tally.roles") ?? seatsProblem(v.personalities, "tally.personalities");
+  return null;
 }
 
 function optionsProblem(v: unknown): string | null {
@@ -36,7 +26,6 @@ function optionsProblem(v: unknown): string | null {
   const o = v as Partial<Record<keyof SuiteOptions, unknown>>;
   if (!isStr(o.seed)) return "options.seed isn't a string";
   if (!Array.isArray(o.playerCounts) || !o.playerCounts.every(isInt)) return "options.playerCounts isn't a list of player counts";
-  if (!Array.isArray(o.setups) || !o.setups.every(isSetup)) return "options.setups isn't a list of setups";
   if (!Array.isArray(o.events) || !o.events.every((e) => typeof e === "boolean")) return "options.events isn't a list of booleans";
   if (!Array.isArray(o.mix) || !o.mix.every((m) => isObj(m) && isStr(m.personality) && isNum(m.weight))) return "options.mix isn't a bot mix";
   for (const k of ["ciHalfWidth", "minGames", "maxGames", "batch"] as const) if (!isNum(o[k]) || (o[k] as number) <= 0) return `options.${k} isn't a positive number`;
@@ -57,7 +46,7 @@ export function checkShard(v: unknown): ShardFile | string {
   if (!Array.isArray(v.cells)) return "cells isn't a list";
   for (const [i, c] of v.cells.entries()) {
     if (!isObj(c) || !isStr(c.key)) return `cell ${i + 1} has no key`;
-    if (!isInt(c.players) || !isSetup(c.setup) || typeof c.events !== "boolean" || typeof c.gated !== "boolean") return `cell ${c.key} lacks its settings`;
+    if (!isInt(c.players) || typeof c.events !== "boolean" || typeof c.gated !== "boolean") return `cell ${c.key} lacks its settings`;
     if (!isInt(c.batches) || typeof c.converged !== "boolean") return `cell ${c.key} lacks batches/converged`;
   }
   return v as unknown as ShardFile;
@@ -78,13 +67,6 @@ export function checkReport(v: unknown): SuiteReport | string {
       const ok = isObj(r) && (r.rate === null || isNum(r.rate)) && (r.halfWidth === null || isNum(r.halfWidth)) && checkProblem(r.check);
       if (!ok) return `cell ${c.key} rate ${id} isn't a rate`;
     }
-  }
-  if (!Array.isArray(v.parity)) return "parity isn't a list";
-  for (const [i, p] of v.parity.entries()) {
-    if (!isObj(p) || !isStr(p.key) || !(p.spread === null || isNum(p.spread)) || !checkProblem(p.check) || p.check === null) return `parity group ${i + 1} isn't { key, spread, check }`;
-    // team / stars arrived with the split gate; an older baseline has neither.
-    if (p.team !== undefined && (!isObj(p.team) || !(p.team.spread === null || isNum(p.team.spread)) || !checkProblem(p.team.check) || p.team.check === null)) return `parity group ${p.key} team isn't { spread, check }`;
-    if (p.stars !== undefined && (!Array.isArray(p.stars) || !p.stars.every((x) => isObj(x) && isStr(x.role) && isNum(x.relative) && checkProblem(x.check)))) return `parity group ${p.key} stars isn't a list of { role, relative, check }`;
   }
   return v as unknown as SuiteReport;
 }

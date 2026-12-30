@@ -2,52 +2,9 @@
 //
 // Player commands are what a client (human or bot) sends. System commands are
 // sent by the server scheduler or the simulator: the engine has no clock, so it
-// never decides by itself that time is up or picks a meeting time.
-import type { RoleId, RoomId } from "@skimjob/content";
+// never decides by itself that time is up.
+import type { RoomId } from "@skimjob/content";
 import type { PlayerId } from "./config";
-
-/** Role powers used as part of a move. design §11.1 */
-export type AbilityUse =
-  /**
-   * Lookout: also see who was in these rooms this round. 1 to the role's
-   * `extraRooms` (content) distinct rooms in play.
-   */
-  | { readonly kind: "lookout"; readonly rooms: readonly RoomId[] }
-  /** Hacker: hide `room`'s bell (an open room) from everyone else this round. Once between meetings. */
-  | { readonly kind: "hide"; readonly room: RoomId }
-  /** Electrician: black out `room` next round: no sightings, cameras offline. Once between meetings. */
-  | { readonly kind: "blackout"; readonly room: RoomId }
-  /** Priest: at this round's split, set aside whatever `target` holds above the share. Once between meetings. */
-  | { readonly kind: "absolve"; readonly target: PlayerId }
-  /** Mole: ring `room` once (not the Rooftop or a taped-off room). Once between meetings. design §5.2 */
-  | { readonly kind: "ring"; readonly room: RoomId }
-  /** Fixer: tear the tape off taped-off `room`; it reopens next round. Once per game. design §5.3 */
-  | { readonly kind: "reopen"; readonly room: RoomId };
-
-/**
- * A perk bought on the black market and used at once, while planning (design
- * §12); Bail is the one held item.
- * - tail: next round, also see who was in `room`.
- * - ballot: see `target`'s vote at the next meeting (also in Secret mode).
- * - softShoes: next round, your coins don't ring at all.
- * - blackout: next round, `room` goes dark (announced like a power cut).
- * - bail: held until a shakedown passes against you; then you choose whether to use it (§9.6).
- * - plantEvidence: this round, `target` appears in `room`'s camera, Lookout and Tail feeds.
- */
-export type PerkUse =
-  | { readonly kind: "tail"; readonly room: RoomId }
-  | { readonly kind: "ballot"; readonly target: PlayerId }
-  | { readonly kind: "softShoes" }
-  | { readonly kind: "blackout"; readonly room: RoomId }
-  | { readonly kind: "bail" }
-  | { readonly kind: "plantEvidence"; readonly target: PlayerId; readonly room: RoomId };
-
-/** Role powers used outside a move, with `useAbility`. design §11.1, §17.2 */
-export type InstantAbility =
-  /** Auditor: how many coins reached the duffel from `room` in the latest resolved round. Once between meetings. */
-  | { readonly kind: "audit"; readonly room: RoomId }
-  /** Detective: how many coins `target` grabbed in the latest resolved round. Every round. */
-  | { readonly kind: "detect"; readonly target: PlayerId };
 
 /**
  * One player's secret move for a round: a room, and the coins grabbed there
@@ -66,55 +23,16 @@ export interface Move {
   readonly pocket: number;
   /** Required when `room` is a watcher room (Security): which room to watch. design §3.1 */
   readonly watch?: RoomId;
-  readonly ability?: AbilityUse;
 }
-
-/** A vote in a crew meeting: shake someone down, or skip. design §11.2 */
-export type VoteChoice =
-  | { readonly kind: "shakedown"; readonly target: PlayerId }
-  | { readonly kind: "skip" };
-
-/** A private trust mark on one player's alibi in one round. design §10 */
-export type AlibiMark = "trusted" | "liar";
 
 export type PlayerCommand =
   | { readonly type: "submitMove"; readonly player: PlayerId; readonly move: Move }
   /** Say (truthfully or not) you were in `room` in `round`, only in that round's alibi window; once, never changed. design §10 */
-  | { readonly type: "postAlibi"; readonly player: PlayerId; readonly round: number; readonly room: RoomId }
-  /**
-   * Mark `target`'s alibi for played `round` Trusted or Liar for your own notes, or clear it (null);
-   * changeable any time. Only you ever see it. design §10
-   */
-  | { readonly type: "markAlibi"; readonly player: PlayerId; readonly round: number; readonly target: PlayerId; readonly mark: AlibiMark | null }
-  /**
-   * Claim (truthfully or not) to be `role`: public, changes no rule. Once per
-   * stretch; any role the content knows. design §11.3
-   */
-  | { readonly type: "claimRole"; readonly player: PlayerId; readonly role: RoleId }
-  /**
-   * `slot` is an opaque label for the proposed time (e.g. an ISO timestamp).
-   * The engine stores it and only ever compares slots for equality; it never
-   * reads one as a time.
-   */
-  | { readonly type: "proposeMeeting"; readonly player: PlayerId; readonly slot: string }
-  | { readonly type: "acceptMeeting"; readonly player: PlayerId; readonly proposalId: string }
-  /** Spend one of the crew's emergency meetings, only in the result window. design §9.3 */
-  | { readonly type: "callEmergency"; readonly player: PlayerId }
-  | { readonly type: "castVote"; readonly player: PlayerId; readonly vote: VoteChoice }
-  /** Leave a vote in advance for the next meeting you might miss. design §11.2 */
-  | { readonly type: "sealVote"; readonly player: PlayerId; readonly vote: VoteChoice }
-  /** A role power used outside a move (Auditor, Detective). design §11.1, §17.2 */
-  | { readonly type: "useAbility"; readonly player: PlayerId; readonly ability: InstantAbility }
-  /** Buy one of this game's perks with coins from your stash and use it, while planning; one per round. design §12 */
-  | { readonly type: "buyPerk"; readonly player: PlayerId; readonly perk: PerkUse }
-  /** The target of a passed shakedown, holding Bail: use it (the shakedown falls through) or not. Final once answered. design §9.6 */
-  | { readonly type: "chooseBail"; readonly player: PlayerId; readonly use: boolean };
+  | { readonly type: "postAlibi"; readonly player: PlayerId; readonly round: number; readonly room: RoomId };
 
 /**
- * Which deadline has passed. The engine has no clock, and several deadlines can
- * be pending at once (e.g. the round deadline and an emergency meeting's notice
- * period during planning), so the scheduler must say which one it means. The
- * engine rejects a deadline that isn't currently pending. design §4.1, §11.1
+ * Which deadline has passed. The engine has no clock, so the scheduler must say
+ * which one it means; the engine rejects a deadline that isn't pending. design §4.1
  */
 export type Deadline =
   /**
@@ -123,31 +41,10 @@ export type Deadline =
    * or late deadline can't resolve the next round early. design §4.2
    */
   | { readonly kind: "round"; readonly round: number }
-  /** `round`'s alibi window has ended: the no-alibi facts, then any meeting it called, the result window or the next round. design §4.1, §10 */
-  | { readonly kind: "alibi"; readonly round: number }
-  /** The result window after `round` has closed with no emergency called: the next round starts. design §9.3 */
-  | { readonly kind: "result"; readonly round: number }
-  /** A scheduled meeting's slot, or an emergency's notice period, has arrived: open the vote window. design §9.3, §9.4 */
-  | { readonly kind: "openMeeting"; readonly meetingId: string }
-  /** The open vote window has ended: tally and shakedown, then the result window or the next round. design §9.5, §9.6 */
-  | { readonly kind: "closeMeeting"; readonly meetingId: string }
-  /**
-   * The Bail choice window after a shakedown vote passed (`shakedownPending`)
-   * has ended: the shakedown falls through if its target chose to use Bail,
-   * else the stash opens; then go on as after the meeting. design §9.6, §12
-   */
-  | { readonly kind: "resolveShakedown"; readonly meetingId: string };
+  /** `round`'s alibi window has ended: the no-alibi facts, then the next round. design §4.1, §10 */
+  | { readonly kind: "alibi"; readonly round: number };
 
-export type SystemCommand =
-  /** The host ended the game early (the server checks who asked). design §6.2, §16 */
-  | { readonly type: "abortGame" }
-  | { readonly type: "advance"; readonly deadline: Deadline }
-  /**
-   * Nobody locked in a slot for the meeting the round called (`meetingId`, the
-   * next one), so the server picks it. Emits `meetingScheduled` with
-   * `proposalId: null`. design §9.4
-   */
-  | { readonly type: "scheduleMeeting"; readonly meetingId: string; readonly slot: string };
+export type SystemCommand = { readonly type: "abortGame" } | { readonly type: "advance"; readonly deadline: Deadline };
 
 export type Command = PlayerCommand | SystemCommand;
 export type CommandType = Command["type"];

@@ -14,12 +14,11 @@ import { buildServer } from "./server";
 import { SESSION_TTL_MS, type LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { insertUser, testDb } from "./testkit";
-import { TIMINGS } from "./timing";
+import { TIMING } from "./timing";
 
 const quick = { interval: 1, timeout: 5000 };
-const H1 = TIMINGS["1h"];
-/** Every role can be dealt. */
-const HOUR: Partial<LobbySettings> = { sessionLength: "1h", roleList: "possible" };
+const H1 = TIMING;
+const HOUR: Partial<LobbySettings> = {};
 
 let db: Db;
 let clock: FakeClock;
@@ -53,7 +52,7 @@ interface Seat {
   readonly player: string;
   readonly seat: number;
 }
-/** The host and `guests` absent people (no bots: nobody calls an emergency at random), started. */
+/** The host and `guests` absent people (no bots), started. */
 async function startGame(guests: number, settings: Partial<LobbySettings> = HOUR) {
   const host = (await req("POST", "/auth/guest", null, { nickname: "Host" })).session!;
   const game = (await req("POST", "/games", host, { settings })).body;
@@ -150,7 +149,7 @@ describe("pause and resume (design §15, §4.1)", () => {
     const paused = await deadlines(id);
     expect(paused.every((r) => r.paused)).toBe(true);
     // Far past every due time: nothing fires while paused.
-    const pausedFor = 2 * (H1.roundMs + H1.resultMs) * 3;
+    const pausedFor = 2 * (H1.roundMs + H1.alibiMs) * 3;
     clock.advance(pausedFor);
     expect(await app.scheduler.tick()).toBe(0);
     expect((await load(id)).phase).toEqual({ kind: "planning", round: 1 });
@@ -168,7 +167,7 @@ describe("pause and resume (design §15, §4.1)", () => {
   });
 
   it("a deadline already due when the host pauses never fires after the pause is acknowledged (the tick re-checks under the lock)", async () => {
-    const { id, seats } = await startGame(2, { sessionLength: "1h" });
+    const { id, seats } = await startGame(2);
     clock.advance(H1.roundMs + 1000); // round:1 is due
     const acked: number[] = [];
     // The host's pause lands between the tick's select (outside the lock) and the apply.
@@ -193,7 +192,7 @@ describe("pause and resume (design §15, §4.1)", () => {
   });
 
   it("the guarded send skips a row that was extended or removed since the select", async () => {
-    const { id } = await startGame(2, { sessionLength: "1h" });
+    const { id } = await startGame(2);
     clock.advance(H1.roundMs + 1000);
     const cmd = { type: "advance", deadline: { kind: "round", round: 1 } } as const;
     await db.query("update deadlines set due_at = due_at + interval '1 hour' where game_id = $1 and key = 'round:1'", [id]);
@@ -302,7 +301,7 @@ describe("end the game early (design §6.2, §16)", () => {
 
 describe("replace an inactive player with a bot, and hand the seat back (design §15)", () => {
   it(`offered after ${REPLACE_AFTER_MISSED_ROUNDS} missed rounds in a row; the bot plays the seat; the player or host takes it back`, async () => {
-    const { id, seats } = await startGame(2, { sessionLength: "1h" });
+    const { id, seats } = await startGame(2);
     const [host, guest] = seats as [Seat, Seat];
     const standIn = `/games/${id}/seats/${guest.seat}/stand-in`;
     expect((await req("POST", standIn, host.who)).status).toBe(409); // not idle yet
@@ -343,7 +342,6 @@ describe("replace an inactive player with a bot, and hand the seat back (design 
     expect(gc.control().standIns).toEqual([]);
     // The seat is theirs again; the bot's move for this round is final (design §3.2).
     expect(await gc.send({ cmd: lobbyMove })).toMatchObject({ rejected: true, reason: "your move is locked in for this round" });
-    expect(await gc.send({ cmd: { type: "markAlibi", round: 1, target: host.player, mark: "trusted" } })).toMatchObject({ ok: true });
   });
 });
 
@@ -365,7 +363,7 @@ describe("kick in the lobby (design §15)", () => {
 
 describe("resilience", () => {
   it("an open socket is closed (4401) once its session expires", async () => {
-    const { id, seats } = await startGame(2, { sessionLength: "1h" });
+    const { id, seats } = await startGame(2);
     const c = await Client.open(id, seats[1]!.who);
     expect(await c.send({ chat: { text: "hi" } })).toMatchObject({ ok: true });
     clock.advance(SESSION_TTL_MS + 1000);

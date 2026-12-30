@@ -1,6 +1,6 @@
 // Planning together: the plan order, a room's budget shared by everyone heading
 // there, lies by personality, split offers and the story the bot keeps. design §19.3, §15.2
-import { replay, setupEvents, viewFor, type GameState, type PlayerId } from "@skimjob/engine";
+import { replay, ringsOf, roomDef, setupEvents, viewFor, type GameState, type PlayerId } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { botRandom, chooseAlibi, createBot, decide } from "./bot";
 import { PERSONALITIES, type Personality, type PersonalityId } from "./personalities";
@@ -9,7 +9,7 @@ import { createBots, runBotGame } from "./run";
 import { lineFor, offerAnswer, planLine } from "./talk";
 import { config, run } from "./testkit";
 import type { Heard } from "./whisper";
-import { jobThisRound, myRings } from "./alarm";
+import { jobThisRound } from "./alarm";
 
 /** A game on the real job's numbers (5 bulbs, the Vault's 3 coins; 4 players, so 5 rooms), `ana` to plan round 1. */
 function real(n = 4, seed = "plan-0"): GameState {
@@ -80,12 +80,6 @@ describe("a room's rings are shared by everyone heading there — design §19.3,
     expect(share(s, [{ id: "ben", coins: null, bot: false, weight: 0.2 }])).toBe(2);
   });
 
-  it("the Locksmith's grab rings one fewer, through the engine's ringsOf, so its share buys one more coin", () => {
-    const s = withBells(real(), { vault: 3 }); // 2 rings left: 1 each
-    const locksmith = { ...s, players: { ...s.players, ana: { ...s.players.ana!, role: "locksmith" } } } satisfies GameState;
-    expect([share(s, [bot("ben")]), share(locksmith, [bot("ben")])]).toEqual([1, 2]);
-  });
-
   it("two bots heading to one room settle on an even split, the earlier taking the remainder; with too little, the later goes elsewhere", () => {
     const settle = (st: GameState) => {
       const order = planOrder("crew-v", 1, ["ana", "ben"]);
@@ -132,7 +126,6 @@ describe("a room's rings are shared by everyone heading there — design §19.3,
       { type: "postAlibi", player: "ben", round: 1, room: "vault" },
       { type: "advance", deadline: { kind: "alibi", round: 1 } },
     );
-    if (st.phase.kind === "result") st = run(st, { type: "advance", deadline: { kind: "result", round: 1 } });
     expect(st.phase.kind).toBe("planning");
     const person = { ...st, config: { ...st.config, players: st.config.players.map((p) => (p.id === "ben" ? { ...p, isBot: false } : p)) } } satisfies GameState;
     const vault = (s2: GameState, heard: readonly Heard[] = []) => plans(s2, exact(PERSONALITIES.greedy), heard, ["ana"], 200).filter((p) => p.move.room === "vault").length;
@@ -235,8 +228,8 @@ describe("one split for every bot in a room — design §19.3", () => {
         const job = jobThisRound(view);
         const stated = said.filter((h) => (h.whisper as { room: string }).room === room);
         const left = view.bells[room] === undefined ? 0 : 5 - view.bells[room]!;
-        // The bots' rings are the engine's (a Locksmith's one fewer).
-        const rings = here.reduce((n, b) => n + myRings(viewFor(st, b), job, room, told.get(b)!.coins), 0) + stated.reduce((n, h) => n + ((h.whisper as { coins: number | null }).coins ?? 0), 0);
+        // The bots' rings are the engine's.
+        const rings = here.reduce((n, b) => n + ringsOf(roomDef(job, room), told.get(b)!.coins), 0) + stated.reduce((n, h) => n + ((h.whisper as { coins: number | null }).coins ?? 0), 0);
         expect(rings, `${k} ${room}`).toBeLessThanOrEqual(left);
         // Every bot there works out the same split, whatever its trust in the people.
         for (const b of here) {
@@ -282,7 +275,7 @@ describe("lies in plans, over whole games — design §19.3", () => {
     const count = lies(n, games);
     expect(count.witnessed).toBe(0);
     expect(count.coin).toBeGreaterThan(0);
-    expect(count.room * 3).toBeLessThan(count.coin);
+    expect(count.room * 2).toBeLessThan(count.coin);
   }, 60_000);
 });
 

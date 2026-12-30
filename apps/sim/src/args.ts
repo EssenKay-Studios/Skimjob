@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@skimjob/content";
 import { PERSONALITIES, type PersonalityId } from "@skimjob/bots";
-import type { RoleListSetting, VoteVisibility } from "@skimjob/engine";
 import { defaultWorkers } from "./pool";
 
 export interface MixEntry {
@@ -22,9 +21,6 @@ export interface SimOptions {
   readonly job: string;
   /** The events deck (design §13). Off by default. */
   readonly eventsEnabled: boolean;
-  /** The role list (design §11.3). */
-  readonly roleList: RoleListSetting;
-  readonly voteVisibility: VoteVisibility;
   /** Parsed but not yet checked: the engine's validateConfig checks it (untrusted JSON). */
   readonly contentOverrides: unknown;
   /** Directory for per-game CSV/JSON, or null for none. */
@@ -52,8 +48,6 @@ Usage: pnpm sim -- [options]
   -s, --seed <seed>       base seed; same options + seed = same results (default "sim")
       --job <id>          job (default bank)
       --events            event cards: a 4-in-10 chance each round from round 2 (design §13)
-      --role-list <mode>  exact | possible | hidden (default exact)
-      --votes <mode>      hiddenThenRevealed | open | secret (default hiddenThenRevealed)
       --overrides <json>  content overrides as inline JSON or a path to a JSON file, e.g.
                           '{"alarm":{"bulbs":5},"rooms":{"vault":{"coins":4}}}'
       --out <dir>         where per-game CSV/JSON go (default sim-output)
@@ -111,8 +105,6 @@ export function parseOverrides(value: string, readFile: (path: string) => string
   return JSON.parse(text) as unknown;
 }
 
-const ROLE_LISTS: readonly string[] = ["exact", "possible", "hidden"];
-const VOTES: readonly string[] = ["hiddenThenRevealed", "open", "secret"];
 
 /** Parse argv (without node and the script). A leading "--" from `pnpm sim -- …` is ignored. */
 export function parseSimArgs(argv: readonly string[], readFile?: (path: string) => string): ParsedArgs {
@@ -131,8 +123,6 @@ export function parseSimArgs(argv: readonly string[], readFile?: (path: string) 
         seed: { type: "string", short: "s" },
         job: { type: "string" },
         events: { type: "boolean" },
-        "role-list": { type: "string" },
-        votes: { type: "string" },
         overrides: { type: "string" },
         out: { type: "string" },
         files: { type: "boolean" },
@@ -153,10 +143,6 @@ export function parseSimArgs(argv: readonly string[], readFile?: (path: string) 
   if (typeof playerCounts === "string") return error(playerCounts);
   const mix = values.bots === undefined ? DEFAULT_MIX : parseMix(values.bots);
   if (typeof mix === "string") return error(mix);
-  const roleList = values["role-list"] ?? "exact";
-  if (!ROLE_LISTS.includes(roleList)) return error(`--role-list must be one of ${ROLE_LISTS.join(", ")}`);
-  const votes = values.votes ?? "hiddenThenRevealed";
-  if (!VOTES.includes(votes)) return error(`--votes must be one of ${VOTES.join(", ")}`);
   let contentOverrides: unknown = null;
   if (values.overrides !== undefined) {
     try {
@@ -180,8 +166,6 @@ export function parseSimArgs(argv: readonly string[], readFile?: (path: string) 
       seed: values.seed ?? "sim",
       job: values.job ?? "bank",
       eventsEnabled: values.events ?? false,
-      roleList: roleList as RoleListSetting,
-      voteVisibility: votes as VoteVisibility,
       contentOverrides,
       outDir: values.files === false ? null : (values.out ?? "sim-output"),
       json: values.json ?? false,

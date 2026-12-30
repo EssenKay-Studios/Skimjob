@@ -5,16 +5,14 @@ import type { PlayerView } from "@skimjob/engine";
 import { describe, expect, it, vi } from "vitest";
 import { dueBotLines, botLinesKey, dueStep, guideKey, guideOf, scriptedMessage, loadStamps, stampDueLines } from "./guide";
 
-type Ev = Record<string, unknown> & { type: string };
-const view = (o: { ruleset?: string; round?: number; phase?: string; lockedIn?: boolean; events?: Ev[] } = {}): PlayerView =>
+const view = (o: { ruleset?: string; round?: number; phase?: string; lockedIn?: boolean } = {}): PlayerView =>
   ({
     me: { id: "p1" },
     round: o.round ?? 1,
     phase: { kind: o.phase ?? "planning", round: o.round ?? 1 },
     lockedIn: o.lockedIn ? ["p1"] : [],
     alibisIn: [],
-    voted: [],
-    ledger: [{ type: "gameCreated", ruleset: o.ruleset ?? "learn" }, ...(o.events ?? [])].map((event, seq) => ({ seq, event })),
+    ledger: [{ seq: 0, event: { type: "gameCreated", ruleset: o.ruleset ?? "learn" } }],
   }) as unknown as PlayerView;
 
 const learn = guideOf(view());
@@ -29,35 +27,30 @@ function queue(v: PlayerView, seen: Set<string> = new Set()): string[] {
 }
 
 describe("which guide step is due — design §14", () => {
-  it("opens round 1 with the welcome, your role and your move, then the alibi once you lock in", () => {
+  it("opens round 1 with the welcome and your move, then the alibi once you lock in", () => {
     const seen = new Set<string>();
-    expect(queue(view(), seen)).toEqual(["welcome", "role", "move"]);
+    expect(queue(view(), seen)).toEqual(["welcome", "move"]);
     expect(queue(view({ lockedIn: true }), seen)).toEqual(["alibi"]);
   });
 
   const before = (round: number) => new Set(learn.filter((s) => s.round !== undefined && s.round < round).map((s) => s.id));
 
-  it("teaches the snapshot card in round 2 and trust marks in round 3", () => {
+  it("teaches the snapshot card in round 2, and the ending in round 5", () => {
     expect(queue(view({ round: 2 }), before(2))).toEqual(["snapshot"]);
-    expect(queue(view({ round: 3 }), before(3))).toEqual(["marks"]);
-  });
-
-  it("explains meetings in the first planning after one, and the ending in round 5", () => {
-    expect(queue(view({ round: 4, events: [{ type: "meetingClosed" }] }), before(4))).toEqual(["meeting"]);
     expect(queue(view({ round: 5 }), before(5))).toEqual(["end"]);
   });
 
-  it("never shows a step twice, nor before its round or its event", () => {
-    expect(queue(view(), new Set(["welcome", "role", "move"]))).toEqual([]);
+  it("never shows a step twice, nor before its round", () => {
+    expect(queue(view(), new Set(["welcome", "move"]))).toEqual([]);
     expect(queue(view({ round: 4 }), before(4))).toEqual([]);
   });
 
-  it("shows a step it missed at the next planning: a round taken up by a meeting's card loses nothing", () => {
-    expect(queue(view({ round: 3 }), before(2))).toEqual(["snapshot", "marks"]);
+  it("shows a step it missed at the next planning", () => {
+    expect(queue(view({ round: 5 }), before(2))).toEqual(["snapshot", "end"]);
   });
 
-  it("waits outside planning: the alibi pop-up, meetings, the result and the reveal own the screen", () => {
-    for (const phase of ["alibi", "meeting", "result", "ended"]) expect(dueStep(view({ phase }), learn, new Set())).toBeNull();
+  it("waits outside planning: the alibi pop-up and the reveal own the screen", () => {
+    for (const phase of ["alibi", "ended"]) expect(dueStep(view({ phase }), learn, new Set())).toBeNull();
   });
 
   it("has no guide in an ordinary game, or one set up before rulesets", () => {
@@ -84,9 +77,8 @@ describe("guide text — design §14, §10", () => {
     expect(text("alibi")).toMatch(/Here it waits for you\..*miss them and the crew sees the room you were really in/);
   });
 
-  it("teaches the snapshot card and marking a crook Trusted or Liar", () => {
+  it("teaches the snapshot card", () => {
     expect(text("snapshot")).toMatch(/dashed ring/);
-    expect(text("marks")).toMatch(/Trusted or Liar/);
   });
 
   it("never mentions a plan board, pledges or a Stamped alibi (owner, 13 Nov)", () => {
@@ -109,7 +101,6 @@ describe("scripted bot chat lines — design §14", () => {
     expect(dueBotLines(crew())).toEqual([]);
     expect(dueBotLines(crew({ round: 2 })).map((l) => l.id)).toEqual(["hello"]);
     expect(dueBotLines(crew({ round: 3 })).map((l) => l.id)).toEqual(["hello", "dm"]);
-    expect(dueBotLines(crew({ round: 4, events: [{ type: "meetingClosed" }] })).map((l) => l.id)).toEqual(["hello", "dm", "vote"]);
   });
 
   it("is silent in a game whose ruleset has none", () => {

@@ -1,40 +1,14 @@
-// Deterministic game setup: validate the config, pick rooms by player count,
-// deal one secret role per seat and deal the black market. design §3.1, §6.1,
-// §11.3, §12, §16
+// Deterministic game setup: validate the config and pick rooms by player count. design §3.1, §6.1, §16
 //
 // Emits, in order: gameCreated (public, no seed), rngSeeded (reveal),
-// roomsSet (public), bankFilled (public), one roleDealt per seat in seat order (private),
-// roleListShown (public, unless the list is hidden), shopDealt (public),
-// roundStarted for round 1 (public), and rngAdvanced (reveal) with the RNG state after setup. Nobody is told anyone
-// else's role (no automatic reveals).
-import {
-  CONTENT_VERSION,
-  DEFAULT_RULESET,
-  RULESETS,
-  JOBS,
-  MAX_PLAYERS,
-  MAX_ROLE_COPIES,
-  MIN_PLAYERS,
-  ROLES,
-  PERKS,
-  PERK_TIERS,
-  ROLE_DEAL,
-  type JobId,
-  type PerkId,
-  type RoleId,
-  type RoleKind,
-  type RoomId,
-} from "@skimjob/content";
-import type { GameConfig, GameEvent, GameState, RngState, RoleListSetting, VoteVisibility } from "./types";
-import { PUBLIC, REVEAL, privateTo } from "./types";
-import { pick, seedRng, shuffle } from "./rng";
+// roomsSet (public), bankFilled (public) and roundStarted for round 1 (public).
+import { CONTENT_VERSION, DEFAULT_RULESET, RULESETS, JOBS, MAX_PLAYERS, MIN_PLAYERS, type JobId, type RoomId } from "@skimjob/content";
+import type { GameConfig, GameEvent, GameState } from "./types";
+import { PUBLIC, REVEAL } from "./types";
 import { replay } from "./reduce";
 import { show } from "./check";
 import { jobById, roomsInPlay } from "./job";
-import { jobFor, rulesetOf, validateOverrides } from "./overrides";
-
-const VOTE_VISIBILITIES: readonly string[] = ["hiddenThenRevealed", "open", "secret"] satisfies readonly VoteVisibility[];
-const ROLE_LISTS: readonly string[] = ["exact", "possible", "hidden"] satisfies readonly RoleListSetting[];
+import { jobFor, validateOverrides } from "./overrides";
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
@@ -57,13 +31,9 @@ export const isSafePlayerId = (id: unknown): id is string =>
 export function validateConfig(config: unknown): string[] {
   if (!isObject(config)) return ["config must be an object"];
   const errors: string[] = [];
-  const { seed, players, job, ruleset, roleList, eventsEnabled, voteVisibility, contentOverrides } = config;
+  const { seed, players, job, ruleset, eventsEnabled, contentOverrides } = config;
   if (typeof seed !== "string") errors.push("seed must be a string");
   if (typeof eventsEnabled !== "boolean") errors.push("eventsEnabled must be a boolean");
-  if (roleList !== undefined && (typeof roleList !== "string" || !ROLE_LISTS.includes(roleList))) errors.push(`roleList must be one of ${ROLE_LISTS.join(", ")}`);
-  if (typeof voteVisibility !== "string" || !VOTE_VISIBILITIES.includes(voteVisibility)) {
-    errors.push(`voteVisibility must be one of ${VOTE_VISIBILITIES.join(", ")}`);
-  }
   if (ruleset !== undefined && (typeof ruleset !== "string" || !Object.hasOwn(RULESETS, ruleset))) errors.push(`unknown ruleset ${show(ruleset)}`);
   if (typeof job !== "string" || !Object.hasOwn(JOBS, job)) errors.push(`unknown job ${show(job)}`);
   // design §17.4: overrides name the job's rooms, so they're checked once the job is known.
@@ -82,9 +52,6 @@ export function validateConfig(config: unknown): string[] {
     else if (!players.every((p) => isSafePlayerId(p.id))) {
       errors.push(`player ids must match ${PLAYER_ID_PATTERN} and not be ${RESERVED_PLAYER_IDS.join(", ")}`);
     } else if (new Set(players.map((p) => p.id)).size !== players.length) errors.push("player ids must be unique");
-    if (errors.length === 0 && !dealFits(rulesetOf(config as Pick<GameConfig, "ruleset">).roles, players.length)) {
-      errors.push(`the ruleset's roles can't deal ${players.length} players`);
-    }
   }
   return errors;
 }
@@ -94,92 +61,10 @@ export function roomsFor(job: JobId, playerCount: number): RoomId[] {
   return roomsInPlay(jobById(job), playerCount);
 }
 
-const roleListOf = (config: GameConfig): RoleListSetting => config.roleList ?? "exact";
-
-/** Every role, in content order. */
-const ALL_ROLES: readonly RoleId[] = Object.keys(ROLES);
-
-/** `pool`'s roles of `kind`, in content order. */
-const ofKind = (pool: readonly RoleId[], kind: RoleKind): RoleId[] => ALL_ROLES.filter((r) => pool.includes(r) && (ROLES[r] as (typeof ROLES)[string]).kind === kind);
-
-/** Whether `pool` holds enough roles of each kind, at most `MAX_ROLE_COPIES` each, for a crew of `crew`. design §11.3, §19.2 seam 3 */
-function dealFits(pool: readonly RoleId[], crew: number): boolean {
-  const counts = ROLE_DEAL[crew];
-  if (!counts) return false;
-  const most = (kind: RoleKind) => ofKind(pool, kind).length * MAX_ROLE_COPIES;
-  const eyes = most("eyes");
-  const shadows = most("shadows");
-  return eyes >= counts.eyes + counts.either && shadows >= counts.shadows + counts.either;
-}
-
-/**
- * One role per seat, in seat order (design §11.3, owner 6 Nov): every player
- * gets a role, the counts of eyes and shadows by crew size come from content
- * (`ROLE_DEAL`, seam 8), an odd crew's extra seat goes to either kind at
- * random. The roles come from the game's ruleset (seam 3). Each kind's roles
- * are drawn distinct while they last, then any role of that kind may repeat,
- * at most `MAX_ROLE_COPIES` times. Every role, the Mole and Fixer included, is
- * dealt at random with the seeded RNG.
- */
-export function dealRoles(config: GameConfig, rng: RngState): { readonly value: RoleId[]; readonly rng: RngState } {
-  const counts = ROLE_DEAL[config.players.length];
-  if (!counts) throw new Error(`no role deal for ${config.players.length} players`);
-  const draw = <T>(r: { readonly value: T; readonly rng: RngState }): T => {
-    rng = r.rng;
-    return r.value;
-  };
-  const extraEyes = counts.either > 0 ? draw(pick(rng, [true, false])) : false;
-  const seats: Record<RoleKind, number> = { eyes: counts.eyes + (extraEyes ? counts.either : 0), shadows: counts.shadows + (extraEyes ? 0 : counts.either) };
-  const dealt: RoleId[] = [];
-  for (const kind of ["eyes", "shadows"] as const) {
-    const pool = ofKind(rulesetOf(config).roles, kind);
-    const distinct = draw(shuffle(rng, pool)).slice(0, seats[kind]);
-    const copies = new Map(distinct.map((r) => [r, 1]));
-    while (distinct.length < seats[kind]) {
-      const role = draw(pick(rng, pool.filter((r) => (copies.get(r) ?? 0) < MAX_ROLE_COPIES)));
-      copies.set(role, (copies.get(role) ?? 0) + 1);
-      distinct.push(role);
-    }
-    dealt.push(...distinct);
-  }
-  return { value: draw(shuffle(rng, dealt)), rng };
-}
-
-/**
- * The black market's perks, one per tier, drawn with the game's seed from the
- * ruleset's perks; a tier with none has no perk, so a ruleset without perks has
- * no shop (design §14). In Open vote mode the Check ballot is left out: ballots
- * are already public (owner, 9 Nov, #187). design §12
- */
-function dealShop(config: GameConfig, rng: RngState): { readonly value: PerkId[]; readonly rng: RngState } {
-  const perks: PerkId[] = [];
-  const offered = rulesetOf(config).perks;
-  for (const tier of PERK_TIERS) {
-    const pool = offered.filter((id) => PERKS[id].tier === tier && !(id === "ballot" && config.voteVisibility === "open"));
-    if (pool.length === 0) continue;
-    const drawn = pick(rng, pool);
-    rng = drawn.rng;
-    perks.push(drawn.value);
-  }
-  return { value: perks, rng };
-}
-
-/** Roles in content order, so a list never tells seats apart. */
-const inContentOrder = (list: readonly RoleId[]): RoleId[] => [...list].sort((a, b) => ALL_ROLES.indexOf(a) - ALL_ROLES.indexOf(b));
-
-/** The public role list (design §11.3): every role dealt, with its count, or every role that could be; nothing when hidden. */
-function roleListEvents(config: GameConfig, dealt: readonly RoleId[]): GameEvent[] {
-  const list = roleListOf(config);
-  if (list === "hidden") return [];
-  return [{ type: "roleListShown", visibility: PUBLIC, list, roles: list === "exact" ? inContentOrder(dealt) : inContentOrder(rulesetOf(config).roles) }];
-}
-
 /** The setup events for a new game. Pure: same config, same events. */
 export function setupEvents(config: GameConfig): GameEvent[] {
   const errors = validateConfig(config);
   if (errors.length > 0) throw new Error(`invalid game config: ${errors.join("; ")}`);
-  const dealt = dealRoles(config, seedRng(config.seed));
-  const shop = dealShop(config, dealt.rng);
   return [
     {
       type: "gameCreated",
@@ -187,28 +72,15 @@ export function setupEvents(config: GameConfig): GameEvent[] {
       players: config.players,
       job: config.job,
       ruleset: config.ruleset ?? DEFAULT_RULESET,
-      roleList: roleListOf(config),
       eventsEnabled: config.eventsEnabled,
-      voteVisibility: config.voteVisibility,
       contentVersion: CONTENT_VERSION,
       contentOverrides: config.contentOverrides ?? null,
     },
     { type: "rngSeeded", visibility: REVEAL, seed: config.seed },
     { type: "roomsSet", visibility: PUBLIC, rooms: roomsFor(config.job, config.players.length) },
     { type: "bankFilled", visibility: PUBLIC, coins: jobFor(config).bank.coinsPerPlayer * config.players.length },
-    ...config.players.map(
-      (seat, i): GameEvent => ({
-        type: "roleDealt",
-        visibility: privateTo(seat.id),
-        player: seat.id,
-        role: dealt.value[i] as RoleId,
-      }),
-    ),
-    ...roleListEvents(config, dealt.value),
-    { type: "shopDealt", visibility: PUBLIC, perks: shop.value },
     // Round 1 opens for planning as soon as the game is set up. design §4, §5.1
     { type: "roundStarted", visibility: PUBLIC, round: 1 },
-    { type: "rngAdvanced", visibility: REVEAL, words: shop.rng.words },
   ];
 }
 

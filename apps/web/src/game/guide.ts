@@ -9,18 +9,13 @@ import { rulesetOfView, seatsOf } from "./hud";
 /** This game's guide steps, in order; none for a ruleset without a guide. */
 export const guideOf = (view: PlayerView): readonly GuideStep[] => rulesetOfView(view).guide;
 
-/**
- * Whether `step`'s moment has come: from its round on (a planning taken up by a meeting's
- * card doesn't lose it), once you lock in and after its event, as it asks.
- */
-const isNow = (view: PlayerView, step: Pick<GuideStep, "round" | "lockedIn" | "after">): boolean =>
-  (step.round === undefined || view.round >= step.round) &&
-  (!step.lockedIn || view.lockedIn.includes(view.me.id)) &&
-  (step.after === undefined || view.ledger.some((x) => x.event.type === step.after));
+/** Whether `step`'s moment has come: from its round on, once you lock in, as it asks. */
+const isNow = (view: PlayerView, step: Pick<GuideStep, "round" | "lockedIn">): boolean =>
+  (step.round === undefined || view.round >= step.round) && (!step.lockedIn || view.lockedIn.includes(view.me.id));
 
 /**
  * The first step not yet seen whose moment is now, or null. Only while planning: the alibi
- * pop-up, a meeting and the reveal own the screen at the other times.
+ * pop-up and the reveal own the screen at the other times.
  */
 export function dueStep(view: PlayerView, guide: readonly GuideStep[], seen: ReadonlySet<string>): GuideStep | null {
   if (view.phase.kind !== "planning") return null;

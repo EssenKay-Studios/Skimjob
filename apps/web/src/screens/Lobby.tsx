@@ -27,41 +27,9 @@ const onOff: readonly SegmentedOption<boolean>[] = [
 
 /** Host settings in the order shown. Labels are the client's; values are the server's (settings.ts). */
 const SETTINGS = [
-  {
-    key: "sessionLength",
-    label: "Session length",
-    options: [
-      { value: "15m", label: "15 min" },
-      { value: "1h", label: "1 hour" },
-      { value: "3h", label: "3 hours" },
-      { value: "1d", label: "1 day" },
-      { value: "3d", label: "3 days" },
-      { value: "1w", label: "1 week" },
-    ],
-  },
-  {
-    key: "voteVisibility",
-    label: "Votes",
-    options: [
-      { value: "hiddenThenRevealed", label: "Hidden, then shown" },
-      { value: "open", label: "Open" },
-      { value: "secret", label: "Secret" },
-    ],
-  },
-  {
-    // design §11.3: what the crew is told about the roles dealt (every player gets one).
-    key: "roleList",
-    label: "Role list",
-    hint: "What everyone is told about the roles dealt",
-    options: [
-      { value: "exact", label: "Exact" },
-      { value: "possible", label: "Possible" },
-      { value: "hidden", label: "Hidden" },
-    ],
-  },
   { key: "eventsEnabled", label: "Bank events", options: onOff },
   { key: "dmNotices", label: "DM notices", hint: "Everyone sees that a DM was sent", options: onOff },
-] as const satisfies readonly { key: keyof LobbySettings; label: string; hint?: string; options: readonly SegmentedOption<string | boolean>[] }[];
+] as const satisfies readonly { key: keyof LobbySettings; label: string; hint?: string; options: readonly SegmentedOption<boolean>[] }[];
 
 export function Lobby({ id }: { id: string }) {
   const toast = useToast();

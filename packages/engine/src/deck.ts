@@ -4,8 +4,8 @@
 // Cards are data in @skimjob/content; each kind of effect is one small
 // function here. All draws go through the command's `Draw`.
 import { EVENTS, EVENT_CHANCE, EVENTS_FROM_ROUND, type EventDef, type EventId, type EventEffect, type JobDef, type RoomId } from "@skimjob/content";
-import type { ActiveCard, GameConfig, GameEvent, GameState, PlayerState } from "./types";
-import { PUBLIC, privateTo } from "./types";
+import type { ActiveCard, GameConfig, GameEvent, GameState } from "./types";
+import { PUBLIC } from "./types";
 import type { Draw } from "./handle";
 import { eventsFor, jobFor, rulesetOf, type EventTable } from "./overrides";
 import { applyEvent } from "./reduce";
@@ -40,27 +40,19 @@ function applies(started: GameState, card: string): boolean {
 
 /**
  * The flip of `card` in a round that has just started (`started`). Lockdown
- * names one closable room; Inside tip tells a random player another player's
- * role, privately, as the card flips. design §13
+ * names one closable room. design §13
  */
-function flip(started: GameState, round: number, card: string, draw: Draw): GameEvent[] {
+function flip(started: GameState, round: number, card: string, draw: Draw): GameEvent {
   const effect = cardDef(card, eventsFor(started.config)).effect;
-  const flipped = (room: RoomId | null): GameEvent => ({ type: "eventFlipped", visibility: PUBLIC, round, card, room });
-  if (effect.kind === "lockdown") return [flipped(draw.pick(closable(started, effect.spares)))];
-  if (effect.kind !== "insideTip") return [flipped(null)];
-  const player = draw.pick(started.playerOrder);
-  const subject = draw.pick(started.playerOrder.filter((id) => id !== player));
-  const { role } = started.players[subject] as PlayerState;
-  return [flipped(null), { type: "insideTip", visibility: privateTo(player), player, round, subject, role }];
+  const room = effect.kind === "lockdown" ? draw.pick(closable(started, effect.spares)) : null;
+  return { type: "eventFlipped", visibility: PUBLIC, round, card, room };
 }
 
 /**
  * `roundStarted`, then from round 2 (events on) a 4-in-10 chance of a card,
  * drawn at random from the whole deck, so cards can repeat (owner, 6 Nov). A
  * card that can't apply is redrawn from the cards that can, so a flip always
- * lands a card (owner, 8 Nov; Audit and Inside tip always apply). design §13
- * Then each blackout for this round (an Electrician's, or a Blackout perk) is announced, with no source,
- * in the game's room order, so neither the order nor the source shows who cut it or when (§11.1, §12, §18).
+ * lands a card (owner, 8 Nov; Audit always applies). design §13
  */
 export function startRound(state: GameState, round: number, draw: Draw): GameEvent[] {
   const started: GameEvent = { type: "roundStarted", visibility: PUBLIC, round };
@@ -71,10 +63,9 @@ export function startRound(state: GameState, round: number, draw: Draw): GameEve
     if (drawn !== null) {
       const now = applyEvent(state, started);
       const card = applies(now, drawn) ? drawn : draw.pick(deck.filter((c) => applies(now, c)));
-      events.push(...flip(now, round, card, draw));
+      events.push(flip(now, round, card, draw));
     }
   }
-  for (const room of state.rooms.filter((r) => state.cutsPending.includes(r))) events.push({ type: "powerCut", visibility: PUBLIC, round, room });
   return events;
 }
 

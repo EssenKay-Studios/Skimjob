@@ -1,6 +1,6 @@
 // The chat on the game screen (M2-8b): a panel of the game shell, a side tab
 // from 1024 px and a bottom sheet below that. Read marks are kept per game in
-// localStorage. design §12.1, ui-style §10, docs/m2-plan.md M2-8
+// localStorage. design §15.2, ui-style §10, docs/m2-plan.md M2-8
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerId, PlayerView } from "@skimjob/engine";
 import { ChatPanel, type ChatDrafts, type ChatPerson } from "../components/Chat";
@@ -114,7 +114,7 @@ export function useChatPlace(): [ThreadId, (t: ThreadId) => void, readonly Playe
 /** The chat panel for the game shell, and the unread count for its tab (the read marks and the feed live here, so they follow the game while the panel is closed). */
 export function useGameChat({ gameId, view, channel, dmNotices }: { gameId: string; view: PlayerView; channel: GameChannel; dmNotices: boolean }) {
   const [read, onRead] = useChatRead(gameId, view.me.id);
-  // Held here, not in the panel: the shell unmounts the panel when its sheet closes or a meeting takes the sheet.
+  // Held here, not in the panel: the shell unmounts the panel when its sheet closes.
   const [drafts, setDrafts] = useState<ChatDrafts>({});
   const onDraft = useCallback((thread: ThreadId, text: string) => setDrafts((d) => ({ ...d, [thread]: text })), []);
   const [thread, onThread, opened, scroll] = useChatPlace();

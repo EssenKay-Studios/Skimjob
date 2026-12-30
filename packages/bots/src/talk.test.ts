@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, PHRASE_KINDS, PHRASES, VOICES } from "@skimjob/content";
 import { createGame, handleCommand, isOver, viewFor, type GameState, type PlayerView } from "@skimjob/engine";
 import { botRandom } from "./bot";
-import { accused } from "./claims";
 import { PERSONALITIES, type Personality, type PersonalityId } from "./personalities";
 import { lastResolvedRound, ofType, saidRooms } from "./read";
 import { createBots, deadlinesDue } from "./run";
 import { lineFor, lineText, type Line, type TalkTrigger } from "./talk";
-import { closeResult, config, emergencyMeeting, game, round, run } from "./testkit";
+import { config, game, round, run } from "./testkit";
 
 const exact = (base: Personality, change: Partial<Personality> = {}): Personality => ({ ...base, noise: 0, ...change });
 const TRIGGERS: readonly TalkTrigger[] = [{ kind: "moment" }, { kind: "named" }, { kind: "asked", ask: "where" }, { kind: "asked", ask: "suspect" }, { kind: "asked", ask: "pocket" }, { kind: "asked", ask: "other" }];
@@ -21,12 +20,12 @@ const lines = (view: PlayerView, p: Personality, trigger: TalkTrigger) =>
 function liar(): GameState {
   let s = game(4);
   for (let r = 1; r <= 2; r++) s = round(s, { ana: { room: "vault" }, ben: { room: "vault", pocket: 3, alibi: "lobby" }, carl: { room: "office" }, dee: { room: "office" } });
-  return closeResult(s);
+  return s;
 }
 
 describe("a bot's answers come from its own view (design §15.2)", () => {
-  it("asked who it suspects: its board's top suspect, with the reason kind; nobody yet is a deflection", () => {
-    expect(lines(viewFor(liar(), "ana"), PERSONALITIES.honest, { kind: "asked", ask: "suspect" })).toEqual(Array(40).fill({ kind: "accuseSeen", player: "ben" }));
+  it("asked who it suspects: its top suspect; nobody yet is a deflection", () => {
+    expect(lines(viewFor(liar(), "ana"), PERSONALITIES.honest, { kind: "asked", ask: "suspect" })).toEqual(Array(40).fill({ kind: "accuse", player: "ben" }));
     expect(lines(viewFor(game(4), "ana"), PERSONALITIES.honest, { kind: "asked", ask: "suspect" })).toEqual(Array(40).fill({ kind: "deflect" }));
   });
 
@@ -34,10 +33,10 @@ describe("a bot's answers come from its own view (design §15.2)", () => {
     const heard = [{ from: "ana", whisper: { kind: "distrust" as const, round: 1, player: "dee" } }];
     const view = viewFor(game(4), "carl");
     expect(lineFor(view, PERSONALITIES.honest, botRandom("x"), { kind: "asked", ask: "suspect" }, heard)).toEqual({ kind: "deflect" });
-    for (let i = 0; i < 40; i++) expect(lineFor(view, PERSONALITIES.honest, botRandom(`m${i}`), { kind: "moment" }, heard)?.kind ?? "none").not.toMatch(/^accuse/);
+    for (let i = 0; i < 40; i++) expect(lineFor(view, PERSONALITIES.honest, botRandom(`m${i}`), { kind: "moment" }, heard)?.kind ?? "none").not.toBe("accuse");
   });
 
-  it("from the second round, a person's warning it believes makes a plain accusation, with no board evidence (design §19.3)", () => {
+  it("from the second round, a person's warning it believes makes an accusation, with no evidence of its own (design §19.3)", () => {
     const view = viewFor(round(game(4), { ana: { room: "lobby" }, ben: { room: "lobby" }, carl: { room: "office" }, dee: { room: "office" } }), "carl");
     const heard = [{ from: "ana", whisper: { kind: "distrust" as const, round: 1, player: "dee" } }];
     expect(lineFor(view, PERSONALITIES.honest, botRandom("x"), { kind: "asked", ask: "suspect" }, heard)).toEqual({ kind: "accuse", player: "dee" });
@@ -70,27 +69,16 @@ describe("a bot's answers come from its own view (design §15.2)", () => {
 });
 
 describe("what a bot volunteers at a moment (design §15.2)", () => {
-  it("while planning: last round's missing coins, where it was, its suspect, a defence when the crew suspects it; about half the time nothing", () => {
+  it("while planning: last round's missing coins, where it was, its suspect, who it trusts; about half the time nothing", () => {
     const view = viewFor(liar(), "ana");
     const said = lines(view, exact(PERSONALITIES.honest), { kind: "moment" });
     expect(said.length).toBeGreaterThan(8);
     expect(said.length).toBeLessThan(32);
-    // Ana shared the Vault with the pocketing Ben, so the crew's public suspicion of the missing coins is on her too: she may defend her alibi.
-    expect(accused(view)).toBe("suspected");
-    for (const l of said) expect([{ kind: "missing", n: 3 }, { kind: "was", room: "vault" }, { kind: "accuseSeen", player: "ben" }, { kind: "trust", player: "carl" }, { kind: "defend" }]).toContainEqual(l);
+    for (const l of said) expect([{ kind: "missing", n: 3 }, { kind: "was", room: "vault" }, { kind: "accuse", player: "ben" }, { kind: "trust", player: "carl" }]).toContainEqual(l);
     expect(new Set(said.map((l) => l.kind)).size).toBeGreaterThan(1);
   });
 
-  it("at a meeting: its own ballot, its suspect, a defence when it is the crew's top suspect", () => {
-    const open = emergencyMeeting(round(game(4), { ana: { room: "vault" }, ben: { room: "vault", pocket: 3, alibi: null }, carl: { room: "office" }, dee: { room: "office" } }), "ana");
-    const s = run(open, { type: "castVote", player: "ana", vote: { kind: "shakedown", target: "ben" } }, { type: "castVote", player: "carl", vote: { kind: "skip" } });
-    expect(lines(viewFor(s, "ana"), PERSONALITIES.honest, { kind: "moment" }).map((l) => l.kind)).toContain("vote");
-    for (const l of lines(viewFor(s, "ana"), PERSONALITIES.honest, { kind: "moment" })) if (l.kind === "vote") expect(l.player).toBe("ben");
-    expect(lines(viewFor(s, "carl"), PERSONALITIES.honest, { kind: "moment" }).map((l) => l.kind)).toContain("skip");
-    expect(lines(viewFor(s, "dee"), PERSONALITIES.honest, { kind: "moment" }).some((l) => l.kind === "vote" || l.kind === "skip")).toBe(false);
-  });
-
-  it("says nothing at a moment outside planning and meetings, and is deterministic", () => {
+  it("says nothing at a moment outside planning, and is deterministic", () => {
     const alibi = { ...viewFor(liar(), "ana"), phase: { kind: "alibi" as const, round: 3 } };
     expect(lines(alibi, PERSONALITIES.honest, { kind: "moment" })).toEqual([]);
     const view = viewFor(liar(), "ana");
@@ -131,8 +119,6 @@ describe("no line contradicts the bot's story, and Honest only says true things 
             if (line.kind === "going") expect([p.lie, line.room]).toEqual([0, view.me.move?.room]);
             if (line.kind === "deny" && p.lie === 0) expect(grab?.pocket).toBe(0);
             if (line.kind === "admit") expect([p.lie, line.n]).toEqual([0, grab?.pocket]);
-            if (line.kind === "vote") expect(view.me.vote).toEqual({ kind: "shakedown", target: line.player });
-            if (line.kind === "skip") expect(view.me.vote).toEqual({ kind: "skip" });
             if (line.kind === "missing") expect(line.n).toBe(ofType(view.ledger, "roundResolved").find((e) => e.round === last)?.missing);
             if (line.kind === "raid") expect(ofType(view.ledger, "roomRaided").some((e) => e.round === last && e.room === line.room)).toBe(true);
             if (line.kind === "bell") expect(line.n).toBe(view.bells[line.room!]);
@@ -161,17 +147,17 @@ describe("a line's words (design §15.2, §16)", () => {
 
   it("come from the catalog in the bot's voice, with the view's names", () => {
     for (const v of VOICES) {
-      const text = lineText(view, { kind: "accuseSeen", player: "ben" }, v.id, botRandom("x"), [])!;
-      expect(PHRASES[v.id].accuseSeen.map((t) => t.replace("{name}", "ben"))).toContain(text);
+      const text = lineText(view, { kind: "accuse", player: "ben" }, v.id, botRandom("x"), [])!;
+      expect(PHRASES[v.id].accuse.map((t) => t.replace("{name}", "ben"))).toContain(text);
     }
     expect(lineText(view, { kind: "bell", room: "vault", n: 3 }, "deadpan", () => 0, [])).toBe("Vault bell: 3.");
   });
 
   it("never repeat one of its last lines, case and punctuation aside; with none left it says nothing", () => {
-    const all = PHRASES.deadpan.skip;
+    const all = PHRASES.deadpan.defend;
     const rest = all.slice(1).map((t) => t.toUpperCase().replace(/\./g, "!"));
-    for (let i = 0; i < 20; i++) expect(lineText(view, { kind: "skip" }, "deadpan", botRandom(`r${i}`), rest)).toBe(all[0]);
-    expect(lineText(view, { kind: "skip" }, "deadpan", botRandom("x"), all)).toBeNull();
+    for (let i = 0; i < 20; i++) expect(lineText(view, { kind: "defend" }, "deadpan", botRandom(`r${i}`), rest)).toBe(all[0]);
+    expect(lineText(view, { kind: "defend" }, "deadpan", botRandom("x"), all)).toBeNull();
   });
 
   it("drop a line a long nickname pushes over the limits, never cut it", () => {
@@ -185,6 +171,5 @@ describe("a line's words (design §15.2, §16)", () => {
         expect([...text].length).toBeLessThanOrEqual(BOT_LINE_MAX_CHARS);
       }
     }
-    expect(lineText(long, { kind: "vote", player: "ben" }, "deadpan", botRandom("x"), [])).toBeNull();
   });
 });

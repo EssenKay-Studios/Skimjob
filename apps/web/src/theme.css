@@ -46,7 +46,6 @@
   --paper-hi: #fffdf8;
   --paper2: #f3ede0;
   --oat: #e3dacc;
-  --sight-l: #d9e6f1;
   --manilla: #ebdbbc;
   --card-sand: #f1dec4;
   --plinth: #e8d4b6;
@@ -73,33 +72,8 @@
   /* Light washes for result banners (M2-7). */
   --good-l: #e2ebd2;
   --bad-l: #f4d5cf;
-  /* Case board lead kinds (#245, ui-style §6 icon blobs): the strong colour (dot, swatch) and the tint (blob). */
-  --lead-room: #9a5541;
-  --lead-room-l: #ecd9cf;
-  --lead-meeting: #6b5aa6;
-  --lead-meeting-l: #e2ddf0;
-  --lead-market: #3d5a80;
-  --lead-market-l: #d8e0ea;
-  --lead-missing: #c4932f;
-  --lead-missing-l: #f5e7c4;
-  --lead-wanted: #c46686;
-  --lead-wanted-l: #f3dce5;
-  --lead-round: #6a9bcc;
-  --lead-round-l: #dce8f4;
-  --lead-crew: #788c5d;
-  --lead-crew-l: #e1e8d6;
-  --lead-end: #4a403a;
-  --lead-end-l: #e3dacc;
-  /* A scroll row's soft edges (mask-image): fades the first and last 14 px. */
-  --edge-fade: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent);
-  --sight-l: #dde8f3;
-  /* Vote tallies (ui-style "Vote window"): the leading option, and the one that passed. */
-  --tally-lead: #f2b640;
-  --tally-pass: #2f6b2a;
-  /* The vote dialog's backdrop. */
+  /* The dialog backdrop. */
   --scrim: #2a232066;
-  /* A crook's name tag on the trust-mark pop-over (design §10): light yellow, ink text. */
-  --note-yellow: #fbf0b8;
   /* Dashed rules between rows and under headers (ui-style §4). */
   --rule: #2a232040;
   /* Premium ("crew pass") card */
@@ -212,7 +186,6 @@
   /* Hand-drawn radii (uneven corners, so boxes never look machine-cut) and a card's drop shadow (M2-10). */
   --radius-chip: 8px 10px 7px 9px;
   --radius-card: 6px 8px 5px 9px;
-  --radius-bubble: 12px 14px 11px 15px;
   --radius-tab: 10px 13px 0 0;
   --radius-clip: 6px;
   --radius-blob: 50% 46% 52% 48%; /* round-ish blobs: coins, dots */

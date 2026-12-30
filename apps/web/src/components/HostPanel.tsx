@@ -5,7 +5,7 @@
 import type { SeatOffer } from "../game/host";
 import { Button, DangerButton } from "./Button";
 import { Chip } from "./Chip";
-import { Banner } from "./MeetingKit";
+import { Banner } from "./Dialog";
 import "./host.css";
 
 /** Everyone: the host stopped every clock. */
@@ -33,7 +33,7 @@ export function StandInBanner({ busy, onTakeBack }: { busy: boolean; onTakeBack:
 
 export interface HostPanelProps {
   readonly paused: boolean;
-  /** There's a phase clock to add time to (planning or an open meeting). */
+  /** There's a phase clock to add time to (planning). */
   readonly canExtend: boolean;
   readonly offers: readonly SeatOffer[];
   readonly busy: boolean;

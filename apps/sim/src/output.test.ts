@@ -9,8 +9,8 @@ import { formatReport } from "./report";
 import { gameRec, seat } from "./testkit";
 
 const games = [
-  gameRec({ seed: "a,b", players: 2, playerRecords: [seat({ id: "p1" }), seat({ id: "p2", role: "priest" })], winners: ["p1"] }),
-  gameRec({ seed: "c", players: 2, result: "failed", reason: "bust", playerRecords: [seat({ id: "p1", role: "mole" }), seat({ id: "p2" })] }),
+  gameRec({ seed: "a,b", players: 2, playerRecords: [seat({ id: "p1" }), seat({ id: "p2" })], winners: ["p1"] }),
+  gameRec({ seed: "c", players: 2, result: "failed", reason: "bust", playerRecords: [seat({ id: "p1" }), seat({ id: "p2" })] }),
 ];
 
 describe("CSV", () => {
@@ -72,15 +72,14 @@ describe("prepareOutDir — checked before any game runs (PR #10 QA)", () => {
 describe("formatReport", () => {
   it("shows every design §21 metric with its target, one column per player count", () => {
     const text = formatReport(summarize([...games, { ...games[0]!, players: 3 }]), "title");
-    for (const label of ["Heist success rate", "Bust rate", "Raids per game", "Games with a raid", "Rooftop stalls", "Shakedown accuracy", "Win rate, honest", "Win rate, moderate", "Win rate, heavy", "Ended at the cap", "Sunk by theft", "of those, won by a Mole or Fixer"]) {
+    for (const label of ["Heist success rate", "Bust rate", "Raids per game", "Games with a raid", "Rooftop stalls", "Win rate, honest", "Win rate, moderate", "Win rate, heavy", "Ended at the cap", "Sunk by theft"]) {
       expect(text).toContain(label);
     }
     expect(text).toMatch(/2p\s+3p\s+all/);
     expect(text).toContain("55–70%");
     // design §17.4: heavy pocketing "should lose more often than it wins".
     expect(text).toMatch(/Win rate, heavy[^\n]*< 50%/);
-    // design §21 G5: each role's win rate ÷ the average seat's, with its band.
-    expect(text).toContain("Role win rate ÷ the average seat's, all endings (design §21 G5: 0.75–1.33)");
+    expect(text).toContain("Personality win share in successful heists");
   });
   it("warns about refused commands", () => {
     const text = formatReport(summarize([gameRec({ playerRecords: [seat()], rejections: 2 })]), "t");

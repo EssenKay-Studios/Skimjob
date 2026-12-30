@@ -1,9 +1,8 @@
 /* Game screen (M2-6): HUD, seats, move panel, records, game over.
    ui-style §8 (in-game HUD), §10 (mobile), "Applying this to Skimjob". Tokens only. */
 
-/* The panels of the "This round" column and of Crew (the crew, then your role) stack. */
-.round,
-.crew-panel {
+/* The panels of the "This round" column stack. */
+.round {
   display: grid;
   gap: 18px;
   align-content: start;
@@ -68,11 +67,6 @@
 .hud__clock svg {
   width: 100%;
   height: 100%;
-}
-.hud__alert {
-  margin-top: 6px;
-  color: var(--bad);
-  font-weight: 650;
 }
 /* The three money drawings, set further apart than the other stats. */
 .hud__stats {
@@ -223,16 +217,6 @@
 .move__warn {
   background: var(--bad-l);
 }
-.move__power {
-  display: grid;
-  gap: 6px;
-}
-.move__power-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 15px;
-}
 .move__missed {
   padding: 8px 12px;
   border-radius: 8px 10px 7px 11px;
@@ -249,7 +233,7 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-/* A 24-character name stays inside the panel (a power can point at a player). */
+/* A long room name stays inside the panel. */
 .move__chips .btn {
   max-width: 100%;
   white-space: normal;
@@ -428,16 +412,6 @@
 }
 .shell-chat .chat__head {
   display: none;
-}
-
-/* The "While you were away" recap above the shell, in the shell's column. */
-.game-away {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 0 var(--gutter-r) 0 var(--gutter-l);
-}
-.page:has(.shell--wide) .game-away {
-  max-width: var(--shell-max-w);
 }
 
 /* ---------- Laptop columns (the shell's side tabs and right column are narrow) ---------- */

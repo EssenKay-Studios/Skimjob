@@ -1,7 +1,7 @@
 // Chat client logic (M2-8b): feed state, threads, unread, composer limits,
-// evidence cards. design §12.1, docs/m2-plan.md M2-8
+// evidence cards. design §15.2, docs/m2-plan.md M2-8
 import { describe, expect, it } from "vitest";
-import type { CaseFileEvent, GameEvent, LoggedEvent, PublicEvent } from "@skimjob/engine";
+import type { CaseFileEvent, GameEvent, LoggedEvent } from "@skimjob/engine";
 import { sampleEvents } from "../../../../packages/engine/src/types/samples";
 import { checkChatText } from "../../../server/src/chat";
 import * as server from "../../../server/src/settings";
@@ -81,7 +81,7 @@ describe("server frames", () => {
   });
 });
 
-describe("threads and unread (design §12.1: crew chat plus private DMs)", () => {
+describe("threads and unread (design §15.2: crew chat plus private DMs)", () => {
   const s = fold({
     type: "history",
     history: {
@@ -127,7 +127,7 @@ describe("read marks across tabs (QA, PR #38)", () => {
 });
 
 describe("feedFor", () => {
-  it("shows DM notices in the crew feed only, folding a run for the same two players (design §12.1)", () => {
+  it("shows DM notices in the crew feed only, folding a run for the same two players (design §15.2)", () => {
     const s = fold({
       type: "history",
       history: { messages: [msg("a", "p1", null, 1), msg("b", "p1", "p2", 6)], dmNotices: [notice("p2", "p3", 2), notice("p3", "p2", 3), notice("p2", "p3", 4)] },
@@ -141,16 +141,15 @@ describe("feedFor", () => {
     expect(noticeText(notice("p2", "p3", 1), name)).toBe("Ben is DMing Cyd");
   });
 
-  it("keeps quiet events (alibis, round starts) out of the feed, and only public ones in; role claims show", () => {
+  it("keeps quiet events (alibis, round starts) out of the feed: only the end of the job shows", () => {
     const pub = (e: GameEvent) => feedWorthy(e);
     // design §15.2: the round summary stays out of crew chat.
     expect(pub(sampleEvents.roundResolved)).toBe(false);
     expect(pub(sampleEvents.eventFlipped)).toBe(false);
-    expect(pub(sampleEvents.emergencyMeetingCalled)).toBe(true);
-    expect(pub(sampleEvents.perkSold)).toBe(true);
-        const said = (statement: object) => ({ type: "said", visibility: { kind: "public" }, statement }) as GameEvent;
+    expect(pub(sampleEvents.gameEnded)).toBe(true);
+    expect(pub(sampleEvents.gameAborted)).toBe(true);
+    const said = (statement: object) => ({ type: "said", visibility: { kind: "public" }, statement }) as GameEvent;
     expect(pub(said({ kind: "alibi", player: "p1", round: 1, room: "lobby" }))).toBe(false);
-    expect(pub(said({ kind: "role", player: "p1", role: "lookout", stretch: 1 }))).toBe(true);
     expect(pub(sampleEvents.roundStarted)).toBe(false);
     expect(pub(sampleEvents.roomSighting)).toBe(false);
   });
@@ -202,7 +201,7 @@ describe("composer limits (server: 500 characters, 8 messages per 10 s)", () => 
   });
 });
 
-describe("evidence cards (design §12.1)", () => {
+describe("evidence cards (design §15.2)", () => {
   const caseFile = (events: CaseFileEvent[]): LoggedEvent<CaseFileEvent>[] => events.map((event, i) => ({ seq: i + 1, event }));
 
   it("read from the reader's side, for every case-file event type", () => {
@@ -220,18 +219,8 @@ describe("evidence cards (design §12.1)", () => {
     expect(cardText({ type: "fromTheFuture", payload: {} }, "p1", { me: "p2", name })).toBe("A case-file entry (fromTheFuture).");
   });
 
-  it("offers only entries the server will accept: no secret ballots, sealed votes or open-meeting ballots (design §11.2)", () => {
-    const cast = sampleEvents.voteCast as unknown as CaseFileEvent & { meetingId: string };
-    const secret = { ...cast, visibility: { kind: "secret", player: "ben" } } as unknown as CaseFileEvent;
-    const view = {
-      caseFile: caseFile([sampleEvents.roomSighting, sampleEvents.voteSealed as CaseFileEvent, cast, secret]),
-      ledger: [] as LoggedEvent<PublicEvent>[],
-    };
-    expect(shareableEntries(view).map((e) => e.event.type)).toEqual(["roomSighting"]);
-    // Role cards never show (design §8, PM decision on PR #38): the deal, an Inside tip.
-    const roles = { caseFile: caseFile([sampleEvents.roleDealt, sampleEvents.insideTip, sampleEvents.coinsGrabbed]), ledger: [] };
-    expect(shareableEntries(roles).map((e) => e.event.type)).toEqual(["coinsGrabbed"]);
-    const closed = { ...view, ledger: [{ seq: 9, event: { ...sampleEvents.meetingClosed, meetingId: cast.meetingId } as PublicEvent }] };
-    expect(shareableEntries(closed).map((e) => e.seq)).toEqual([3, 1]); // newest first
+  it("offers every case-file entry, newest first", () => {
+    const view = { caseFile: caseFile([sampleEvents.roomSighting, sampleEvents.coinsGrabbed]) };
+    expect(shareableEntries(view).map((e) => e.event.type)).toEqual(["coinsGrabbed", "roomSighting"]);
   });
 });

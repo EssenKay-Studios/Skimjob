@@ -2,11 +2,10 @@
 // effect on the rules. design §17.4 "config overrides"
 import { describe, expect, it } from "vitest";
 import { handleThroughResult } from "./result.testkit";
-import { BANK_JOB, CONTENT_VERSION, EVENTS, ROLES } from "@skimjob/content";
-import type { Command, ContentOverrides, GameConfig, GameEvent, GameState } from "./types";
-import { setupEvents, validateConfig } from "./setup";
-import { replay } from "./reduce";
-import { eventsFor, jobFor, overrideEvents, overrideJob, overrideRoles, rolesFor, validateOverrides } from "./overrides";
+import { BANK_JOB, CONTENT_VERSION, EVENTS } from "@skimjob/content";
+import type { Command, ContentOverrides, GameConfig, GameState } from "./types";
+import { createGame, setupEvents, validateConfig } from "./setup";
+import { eventsFor, jobFor, overrideEvents, overrideJob, validateOverrides } from "./overrides";
 import { viewFor } from "./view";
 
 function config(players: number, contentOverrides?: unknown): GameConfig {
@@ -15,20 +14,12 @@ function config(players: number, contentOverrides?: unknown): GameConfig {
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: false,
-    voteVisibility: "hiddenThenRevealed",
     ...(contentOverrides !== undefined && { contentOverrides: contentOverrides as ContentOverrides }),
   };
 }
 
-/** A new game with chosen roles (seat i gets roles[i], a Lookout if missing). */
-function game(cfg: GameConfig, roles: string[] = []): GameState {
-  const log = setupEvents(cfg).map((e, i, all): GameEvent => {
-    if (e.type !== "roleDealt") return e;
-    const seat = all.slice(0, i).filter((x) => x.type === "roleDealt").length;
-    return { ...e, role: roles[seat] ?? "lookout" };
-  });
-  return replay(cfg, log);
-}
+/** A new game. */
+const game = (cfg: GameConfig): GameState => createGame(cfg);
 
 function run(state: GameState, ...commands: Command[]): GameState {
   return commands.reduce<GameState>((s, c) => {
@@ -58,8 +49,6 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
         bank: { coinsPerPlayer: 20 },
         alarm: { bulbs: 5, tapedRounds: 3, bustStars: 4 },
         roundCap: 9,
-        perks: { bail: { cost: 4 } },
-        roles: { auditor: { perStretch: 2 }, lookout: { extraRooms: 2 }, hacker: { perStretch: 6 }, mole: { perStretch: 2 } },
       }),
     ).toEqual([]);
   });
@@ -73,8 +62,6 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
     // R6 Heat and police activity are gone (design §5).
     expect(errs({ heat: {} })).toEqual(["contentOverrides.heat is not an overridable section"]);
     expect(errs({ police: {} })).toEqual(["contentOverrides.police is not an overridable section"]);
-    // A shakedown takes what is above the share (design §9.6): no shakedown numbers to override.
-    expect(errs({ shakedown: { cleanBelow: 5 } })).toEqual(["contentOverrides.shakedown is not an overridable section"]);
   });
 
   it("rejects rooms the job doesn't have, including prototype keys from JSON.parse", () => {
@@ -96,9 +83,6 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
     expect(errs({ alarm: { bulbs: 0 } })).toEqual(["contentOverrides.alarm.bulbs must be a whole number, 1 or more"]);
     expect(errs({ alarm: { tapedRounds: 0 } })).toHaveLength(1);
     expect(errs({ alarm: { bustStars: 1.5 } })).toHaveLength(1);
-    expect(errs({ perks: { tail: { cost: -1 } } })).toHaveLength(1);
-    expect(errs({ perks: { jetpack: { cost: 1 } } })).toEqual(["contentOverrides.perks.jetpack: no such perk"]);
-    expect(errs({ roles: { mole: { perStretch: 0 } } })).toHaveLength(1);
   });
 
   it("rejects unknown fields, so a typo isn't silently ignored", () => {
@@ -115,20 +99,12 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
     }
   });
 
-  it("a coin room keeps 1 coin or more and a no-coin room stays at 0 (design §3.2); powers only for the role that has them", () => {
+  it("a coin room keeps 1 coin or more and a no-coin room stays at 0 (design §3.2)", () => {
     expect(errs({ rooms: { lobby: { coins: 0 } } })).toEqual(["contentOverrides.rooms.lobby.coins must be a whole number, 1 or more"]);
     expect(errs({ rooms: { rooftop: { coins: 2 } } })).toEqual(["contentOverrides.rooms.rooftop.coins is not an overridable field"]);
     expect(errs({ rooms: { security: { coins: 0 } } })).toEqual(["contentOverrides.rooms.security.coins is not an overridable field"]);
     expect(errs({ rooms: { rooftop: { quietCoins: 1 } } })).toEqual(["contentOverrides.rooms.rooftop.quietCoins is not an overridable field"]);
     expect(errs({ rooms: { depositBoxes: { capacity: { max: 2 } } } })).toEqual(["contentOverrides.rooms.depositBoxes.capacity is not an overridable field"]);
-    expect(errs({ roles: { hacker: { extraRooms: 2 } } })).toEqual(["contentOverrides.roles.hacker.extraRooms is not an overridable field"]);
-    expect(errs({ roles: { lookout: { perStretch: 2 } } })).toHaveLength(1);
-    expect(errs({ roles: { wizard: { perStretch: 2 } } })).toEqual(["contentOverrides.roles.wizard: no such role"]);
-    // design §12: roles earn nothing; there are no tokens to tune.
-    expect(errs({ roles: { lookout: { rewardCount: 2 } } })).toEqual(["contentOverrides.roles.lookout.rewardCount is not an overridable field"]);
-    expect(errs({ roles: { mole: { perStretch: 2 } } })).toEqual([]);
-    expect(errs({ roles: { mole: { perGame: 3 } } })).toEqual(["contentOverrides.roles.mole.perGame is not an overridable field"]);
-    expect(errs({ roles: { fixer: { stopAt: 90 } } })).toEqual(["contentOverrides.roles.fixer.stopAt is not an overridable field"]);
   });
 
   it("event cards: each card tunes only its own effect's numbers (design §13, balance pass 2)", () => {
@@ -159,7 +135,7 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
 
 describe("merging overrides (design §17.4)", () => {
   it("changes only the named numbers and never the shipped content", () => {
-    const before = JSON.stringify([BANK_JOB, ROLES]);
+    const before = JSON.stringify(BANK_JOB);
     const job = overrideJob(BANK_JOB, { rooms: { vault: { coins: 9 } }, bank: { coinsPerPlayer: 5 }, alarm: { bustStars: 2 } });
     expect(job.rooms.vault).toEqual({ ...BANK_JOB.rooms.vault, coins: 9 });
     expect(job.rooms.office).toBe(BANK_JOB.rooms.office);
@@ -167,15 +143,11 @@ describe("merging overrides (design §17.4)", () => {
     expect(job.alarm).toEqual({ ...BANK_JOB.alarm, bustStars: 2 });
     expect(job.roundCap).toBe(BANK_JOB.roundCap);
     expect(overrideJob(BANK_JOB, { roundCap: 6 }).roundCap).toBe(6);
-    const roles = overrideRoles(ROLES, { roles: { lookout: { extraRooms: 2 } } });
-    expect(roles.lookout).toEqual({ ...ROLES.lookout, power: { kind: "lookout", extraRooms: 2 } });
-    expect(roles.locksmith).toBe(ROLES.locksmith);
-    expect(JSON.stringify([BANK_JOB, ROLES])).toBe(before);
+    expect(JSON.stringify(BANK_JOB)).toBe(before);
   });
 
   it("no overrides plays the shipped content", () => {
     expect(jobFor(config(4))).toBe(BANK_JOB);
-    expect(rolesFor(config(4, null))).toBe(ROLES);
   });
 });
 
@@ -191,7 +163,7 @@ describe("overrides in play (design §17.4)", () => {
   });
 
   it("room coins and noise, the bank and the alarm numbers change resolution (design §3.1, §5, §6.1)", () => {
-    // A bank of 120: no third goes, so no regular meeting interrupts the script (design §9.1).
+    // A bank of 120 (design §6.1).
     const s0 = game(config(3, { rooms: { vault: { coins: 9, quietCoins: 9 } }, bank: { coinsPerPlayer: 40 }, alarm: { bulbs: 2 } }));
     expect(s0.bank).toBe(120);
     const s1 = after(s0, () => submit("p0", { room: "vault", duffel: 0, pocket: 9 }), () => submit("p1", { room: "vault", duffel: 9 }), () => submit("p2", { room: "vault", duffel: 9 }), ROUND);
@@ -216,11 +188,4 @@ describe("overrides in play (design §17.4)", () => {
     expect(s.round).toBe(2);
   });
 
-  it("role numbers change powers (design §8)", () => {
-    const cfg = config(5, { roles: { lookout: { extraRooms: 2 } } });
-    const s0 = game(cfg, ["lookout", "lookout"]);
-    // The Lookout may now watch two rooms.
-    const s1 = run(s0, submit("p0", { room: "lobby", ability: { kind: "lookout", rooms: ["vault", "office"] } }));
-    expect(s1.moves.p0?.ability).toEqual({ kind: "lookout", rooms: ["vault", "office"] });
-  });
 });

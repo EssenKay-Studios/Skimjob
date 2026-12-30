@@ -1,5 +1,5 @@
 // Render checks for "This round"'s recap (design §15.6): a list with one sticker per line, public
-// lines on the paper and yours in the "Only you" band (design §11.1), and one quiet line when empty.
+// lines on the paper and your cameras' in the "Only you" band, and one quiet line when empty.
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,18 +13,16 @@ const CREW: ReadonlyMap<string, SeatLook> = new Map([["p2", { name: "Ben", look:
 const html = (lines: readonly RecapLine[]) => renderToStaticMarkup(createElement(RoundRecap, { round: 3, lines, crew: CREW, bulbs: 5, bustStars: 3 }));
 
 describe("the round recap", () => {
-  it("is a labelled list: public lines plain, yours in the Only you band with whose line it is", () => {
+  it("is a labelled list: public lines plain, your cameras' in the Only you band", () => {
     const out = html([
       { id: "raid", art: "raid", room: "vault", info: { kind: "recap", id: "raid", alarm: BANK_JOB.alarm }, text: "Vault raided: 5 coins seized" },
       { id: "cams", art: "camera", room: "vault", only: "cameras", players: ["p2"], taken: 5, info: { kind: "recap", id: "security", alarm: BANK_JOB.alarm }, text: "Cameras: Ben in the Vault, 5 taken" },
-      { id: "tip", art: "tip", only: "you", info: { kind: "recap", id: "insideTip", alarm: BANK_JOB.alarm }, text: "Inside tip: Ben is the Mole" },
     ]);
     expect(out).toMatch(/^<ul class="recap" aria-label="What round 3 did">/);
-    expect(out.match(/<li /g)).toHaveLength(3);
-    expect(out.match(/class="recap-scene recap-scene--/g)).toHaveLength(3);
-    expect(out.match(/class="power-note"/g)).toHaveLength(2);
+    expect(out.match(/<li /g)).toHaveLength(2);
+    expect(out.match(/class="recap-scene recap-scene--/g)).toHaveLength(2);
+    expect(out.match(/class="only-you"/g)).toHaveLength(1);
     expect(out).toContain("Only you · your cameras");
-    expect(out).toContain("Only you</span>"); // something said only to you: no "· your …"
     expect(out).not.toContain("Vault raided: 5 coins seized</span></span></div>");
     // The scenes are decorative (the text names it all): the raid draws the Vault, the cameras put Ben in frame with the coins taken.
     expect(out).toMatch(/class="recap-scene recap-scene--raid" aria-hidden="true"/);
@@ -52,13 +50,13 @@ describe("the round recap", () => {
   it("ends every line with an \"i\" named for it, that says why it happened (design §15.6)", () => {
     const out = html([
       { id: "raid", art: "raid", room: "vault", info: { kind: "recap", id: "raid", alarm: BANK_JOB.alarm }, text: "Vault raided: 5 coins seized" },
-      { id: "sold", art: "perk", perk: "softShoes", info: { kind: "perk", id: "softShoes" }, text: "Someone bought Soft shoes" },
-      { id: "look", art: "camera", room: "office", role: "lookout", only: "power", info: { kind: "role", id: "lookout" }, text: "Lookout: Ben in the Office" },
+      { id: "cool", art: "cool", room: "office", from: 4, to: 2, info: { kind: "recap", id: "cool", alarm: BANK_JOB.alarm }, text: "Rooftop cooled the Office" },
+      { id: "cams", art: "camera", room: "office", only: "cameras", players: ["p2"], taken: 2, info: { kind: "recap", id: "security", alarm: BANK_JOB.alarm }, text: "Cameras: Ben in the Office, 2 taken" },
     ]);
     expect(out.match(/class="infotip__btn"/g)).toHaveLength(3);
     expect(out).toContain('aria-label="About: Vault raided: 5 coins seized"');
-    expect(out).toContain('aria-label="About: Someone bought Soft shoes"');
-    expect(out).toContain('aria-label="About: Lookout: Ben in the Office"');
+    expect(out).toContain('aria-label="About: Rooftop cooled the Office"');
+    expect(out).toContain('aria-label="About: Cameras: Ben in the Office, 2 taken"');
   });
 
   it("shows one quiet line for a round with nothing to list", () => {

@@ -7,13 +7,10 @@ import { useChatPlace } from "./GameChat";
 import { Avatar } from "../components/Avatar";
 import { BankDoodle } from "../components/BankDoodle";
 import { ArtSections, BankSection } from "./GalleryArt";
-import { CaseSections } from "./GalleryCase";
-import { RolesGallery } from "./GalleryRoles";
 import { HostSection } from "./GalleryHost";
 import { AlibiSection } from "./GalleryAlibi";
 import { RevealSection } from "./GalleryReveal";
 import { InfoTipSection } from "./GalleryInfoTip";
-import { MarketSection } from "./GalleryMarket";
 import { RecapSection } from "./GalleryRecap";
 import { TeachingSection } from "./GalleryTeaching";
 import { ShellSection } from "./GalleryShell";
@@ -30,11 +27,10 @@ import { MaskMark, Wordmark } from "../components/Wordmark";
 import { Clock, Lock } from "../components/icons";
 import { BANK_JOB } from "@skimjob/content";
 import { AlarmBell, BellKindIcon, QuietBell, WantedStars } from "../components/Bell";
-import { PowerNote } from "../components/PowerNote";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { CoinBags } from "../components/CoinBags";
 import { bagCoins, MoneyArt, safeCoins } from "../components/MoneyBag";
-import { Banner, ClockFace, DialogSheet, ProtectedBanner, TallyBars } from "../components/MeetingKit";
+import { Banner, DialogSheet } from "../components/Dialog";
 import { navigate } from "../router";
 
 const SWATCHES: readonly [string, string][] = [
@@ -60,8 +56,6 @@ const SWATCHES: readonly [string, string][] = [
   ["--gold", "#e2b858"],
   ["--good-l", "#e2ebd2"],
   ["--bad-l", "#f4d5cf"],
-  ["--tally-lead", "#f2b640"],
-  ["--tally-pass", "#2f6b2a"],
 ];
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
@@ -198,9 +192,9 @@ export function Gallery() {
               <MyGames
                 seed="g-mygames"
                 games={[
-                  { id: "g1", status: "running", nickname: "Mara Vox", youAreHost: true, host: "Mara Vox", seats: 6, sessionLength: "1d" },
-                  { id: "g2", status: "lobby", nickname: "Dez", youAreHost: false, host: "Lucky Lou", seats: 3, sessionLength: "1h" },
-                  { id: "g3", status: "ended", nickname: "Extraordinarily Long Lou", youAreHost: false, host: "Priya K", seats: 12, sessionLength: "1w" },
+                  { id: "g1", status: "running", nickname: "Mara Vox", youAreHost: true, host: "Mara Vox", seats: 6 },
+                  { id: "g2", status: "lobby", nickname: "Dez", youAreHost: false, host: "Lucky Lou", seats: 3 },
+                  { id: "g3", status: "ended", nickname: "Extraordinarily Long Lou", youAreHost: false, host: "Priya K", seats: 12 },
                 ]}
               />
               <MyGames seed="g-mygames-empty" games={[]} />
@@ -293,7 +287,7 @@ export function Gallery() {
               <div className="g-col">
                 <Toast text="Dez locked in a move." tone="good" seed="g-toast1" />
                 <Toast text="Raid! The Vault is taped off. Wanted 2." tone="bad" seed="g-toast2" />
-                <Toast text="Meeting at 8 pm tonight." seed="g-toast3" />
+                <Toast text="Round 3 starts." seed="g-toast3" />
               </div>
               <div className="g-row">
                 <Button variant="secondary" seed="g-pop" onClick={() => toast("A fresh toast pops in.", "good")}>
@@ -324,18 +318,14 @@ export function Gallery() {
               <ChatSamples />
             </Section>
 
-            <CaseSections />
-
             <AlibiSection />
             <RecapSection />
 
             <RevealSection />
 
-            <Section id="meet" title="Meetings kit" note="M2-7 · clock face, tally bars, protection and result banners, vote dialog sheet">
-              <MeetingKitSamples />
+            <Section id="dialogs" title="Dialogs" note="a taped note and the dialog sheet the pop-ups open in">
+              <DialogSamples />
             </Section>
-
-            <RolesGallery />
 
             <HostSection />
 
@@ -349,7 +339,6 @@ export function Gallery() {
             <Section id="money-bags" title="Top bar money" note="stash pouch and share duffel draw one coin per coin up to the cap; the safe empties as a share of the starting bank">
               <MoneySamples />
             </Section>
-            <MarketSection />
           </div>
         </SketchFrame>
       </main>
@@ -392,9 +381,8 @@ function GameKitSamples() {
         <AlarmBell bulbs={bulbs} lit={2} />
         <AlarmBell bulbs={bulbs} lit={bulbs} />
         <AlarmBell bulbs={bulbs} lit={1} preview={2} />
-        <AlarmBell bulbs={bulbs} lit={0} hidden />
         <AlarmBell bulbs={bulbs} lit={2} size="xs" />
-        <span className="meta">empty · 2 lit · all lit, one ring from a raid · your grab would add 2 (dashed) · hidden by the Hacker · narrow rooms</span>
+        <span className="meta">empty · 2 lit · all lit, one ring from a raid · your grab would add 2 (dashed) · narrow rooms</span>
       </div>
       <div className="g-row g-row--center">
         <QuietBell kind="cools" />
@@ -404,10 +392,6 @@ function GameKitSamples() {
         <BellKindIcon kind="cools" />
         <BellKindIcon kind="silent" />
         <span className="meta">the Rooftop cools the hottest bell · Security never rings · narrow · the rulebook's room icons</span>
-      </div>
-      <div className="g-row">
-        <PowerNote>Cutting the lights in the Vault next round: nobody there is seen, its cameras go dark.</PowerNote>
-        <span className="meta">your power, private to you: at lock-in, on the round's card</span>
       </div>
       <div className="g-row g-row--center">
         {Array.from({ length: bustStars + 1 }, (_, n) => (
@@ -428,43 +412,20 @@ function GameKitSamples() {
   );
 }
 
-/** The meetings and voting building blocks (M2-7), live. */
-function MeetingKitSamples() {
+/** The taped note and the dialog sheet, live. */
+function DialogSamples() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="g-row g-row--center">
-        {[42_000, 5 * 60_000 + 12_000, 29 * 60_000].map((ms) => (
-          <ClockFace key={ms} ms={ms} />
-        ))}
-        <span className="meta">0:42 / 5:12 / 29:00 left</span>
-      </div>
-      <TallyBars
-        label="Sample tally"
-        rows={[
-          { key: "a", label: "Dez", votes: 3, share: 1, passed: true },
-          { key: "b", label: "Mo", votes: 2, share: 2 / 3 },
-          { key: "skip", label: "Skip", votes: 1, share: 1 / 3 },
-        ]}
-      />
-      <TallyBars
-        label="Sample live tally"
-        rows={[
-          { key: "a", label: "Ana", votes: 2, share: 1, leading: true },
-          { key: "skip", label: "Skip", votes: 1, share: 0.5 },
-        ]}
-      />
-      <ProtectedBanner seed="g-b1">until the next regular meeting</ProtectedBanner>
-      <Banner seed="g-b3" title="A shakedown fell through.">
-        Nobody's stash was opened.
+      <Banner seed="g-b3" title="A bot is playing your seat.">
+        Take it back any time.
       </Banner>
       <Button variant="secondary" seed="g-dialog" onClick={() => setOpen(true)}>
         Open the dialog sheet
       </Button>
       <DialogSheet open={open} onClose={() => setOpen(false)} seed="g-dialog-sheet" labelledBy="g-dialog-h">
-        <p className="kicker">Meeting 1</p>
-        <h2 id="g-dialog-h">Who's skimming?</h2>
-        <p>The vote window opens in this sheet. Esc, the backdrop or the button closes it.</p>
+        <h2 id="g-dialog-h">A dialog sheet</h2>
+        <p>The pop-ups open in this sheet. Esc, the backdrop or the button closes it.</p>
         <Button variant="primary" seed="g-dialog-close" onClick={() => setOpen(false)}>
           Close
         </Button>
@@ -485,7 +446,7 @@ const G_HISTORY: ChatMessage[] = [
   { id: "g1", from: "dez", to: null, at: gAt(1), verified: false, text: "Who went to the Vault in round 2? The duffel came up short." },
   { id: "g2", from: "lou", to: null, at: gAt(2), verified: false, text: "Not me. <b>Promise</b> **really**. Supercalifragilisticexpialidociousvaultdoorsquad" },
   { id: "g3", from: "dez", to: null, at: gAt(3), verified: true, card: G_SIGHTING },
-  { id: "g4", from: "lou", to: "me", at: gAt(4), verified: false, text: "Back me up at the meeting?" },
+  { id: "g4", from: "lou", to: "me", at: gAt(4), verified: false, text: "Back me up in the chat?" },
 ];
 
 /** The chat panel (M2-8b) with sample talk; sending works locally. */

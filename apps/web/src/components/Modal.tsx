@@ -2,7 +2,7 @@
 // the focus trap, the inert page behind and the focus going back to the opener
 // come from the browser. This adds the tap outside (on the dialog box itself,
 // which the sheets stretch over the viewport), the page scroll lock, and the
-// order of nested modals (the vote window opens over a bottom sheet).
+// order of nested modals (a dialog can open over a bottom sheet).
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** How many modals are open: the page scroll stays locked until the last one closes. Every increment has its cleanup in the same effect, so React's StrictMode double run (mount, clean up, mount) still balances. */
@@ -45,7 +45,7 @@ export function Modal({ open, onClose, className, labelledBy, children }: ModalP
         ref={ref}
         className={className}
         aria-labelledby={labelledBy}
-        // React passes close and cancel up the component tree: a dialog opened inside this one (the vote window over a sheet) must not close it too.
+        // React passes close and cancel up the component tree: a dialog opened inside this one (a dialog over a sheet) must not close it too.
         onClose={(e) => e.target === e.currentTarget && onClose()}
         onCancel={(e) => {
           if (e.target !== e.currentTarget) return;

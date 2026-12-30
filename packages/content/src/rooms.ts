@@ -27,7 +27,7 @@ export interface RoomDef {
   /**
    * The Rooftop: lying low there cools the hottest bell (design §5.6), it is
    * the only escape on a bust (§5.5), and nothing can ring it, so it is never
-   * raided (§5.5, §11.1).
+   * raided (§5.5).
    */
   readonly lieLow: boolean;
   readonly info: RoomInfo;

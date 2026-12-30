@@ -6,9 +6,9 @@
 // The scheduler (M2-4) doesn't exist yet, so deadlines are sent through
 // app.live.system as soon as everyone has acted (like runBotGame's stand-in).
 // People are played by bot logic (or a script) over their own sockets.
-// design §17.2, §17.3, §13, §11, §16.1, §7
+// design §17.2, §17.3, §13, §16, §7
 import { createBot, PERSONALITIES, type Agent } from "@skimjob/bots";
-import { BANK_JOB, MAX_ROLE_COPIES, ROLES } from "@skimjob/content";
+import { BANK_JOB } from "@skimjob/content";
 import { canSee, replay, viewFor, type GameEvent, type GameState, type PlayerView, type SystemCommand } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,6 @@ import { buildServer } from "./server";
 import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
-
 
 const quick = { interval: 1, timeout: 5000 };
 const clock = fakeClock(Date.UTC(2026, 10, 1));
@@ -168,20 +167,9 @@ const load = async (id: string) => (await store.load(id))!;
 /** The deadline that would pass next (runBotGame's order). M2-4 replaces this with real timers. */
 function nextDeadline(state: GameState): SystemCommand[] {
   const phase = state.phase;
-  if (phase.kind === "meeting") return [{ type: "advance", deadline: { kind: "closeMeeting", meetingId: phase.meetingId } }];
-  if (phase.kind === "shakedownPending") return [{ type: "advance", deadline: { kind: "resolveShakedown", meetingId: phase.meetingId } }];
-  if (state.pendingEmergency) {
-    return [{ type: "advance", deadline: { kind: "openMeeting", meetingId: state.pendingEmergency.meetingId } }];
-  }
   if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
-  // design §9.3: the result window closes when nobody called an emergency.
   // design §10: the alibi window closes after every round that goes on.
   if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
-  if (phase.kind === "result") return [{ type: "advance", deadline: { kind: "result", round: phase.round } }];
-  if (phase.kind === "awaitingMeeting") {
-    const schedule: SystemCommand[] = state.scheduledMeeting ? [] : [{ type: "scheduleMeeting", meetingId: phase.meetingId, slot: `server-${phase.meetingId}` }];
-    return [...schedule, { type: "advance", deadline: { kind: "openMeeting", meetingId: phase.meetingId } }];
-  }
   return [];
 }
 const passDeadline = async (id: string) => {
@@ -230,11 +218,11 @@ async function play(game: Game, clients: readonly (Client | null)[], brains: rea
  * Nothing forbidden ever reached this socket: only its own views, ledger
  * public, case file its own, no reveal (or seed) before the end, the reveal
  * only what canSee allows after it, no server-only fields, every event real,
- * and replies only to its own commands. Ends on the final view. design §13, §17.2, §11.2
+ * and replies only to its own commands. Ends on the final view. design §13, §17.2
  */
 async function assertCleanSocket(c: Client, final: GameState) {
   if (c.closed === null) await c.barrier();
-  // Chat (M2-8a, design §12.1): crew messages and this seat's own DMs only;
+  // Chat (M2-8a, design §15.2): crew messages and this seat's own DMs only;
   // others' DMs at most as a bare notice { from, to, at }.
   const chatFor = (m: ChatMessage) => {
     expect(m.to === null || m.from === c.player || m.to === c.player).toBe(true);
@@ -293,12 +281,10 @@ function assertReveal(c: Client, final: GameState) {
   expect(ranking.map((r) => r.player).sort()).toEqual([...final.playerOrder].sort());
   for (const r of ranking) {
     const p = final.players[r.player]!;
-    expect([r.role, r.stash]).toEqual([p.role, p.stash]);
+    expect(r.stash).toBe(p.stash);
   }
   for (let i = 1; i < ranking.length; i++) expect(ranking[i - 1]!.stash).toBeGreaterThanOrEqual(ranking[i]!.stash);
   if (reveal.outcome.result === "success") expect(winners.length).toBeGreaterThan(0);
-  // The reveal shows every role. design §13
-  expect(reveal.log.filter((e) => e.event.type === "roleDealt")).toHaveLength(final.playerOrder.length);
 }
 
 async function finish(game: Game, clients: readonly Client[], refused: readonly Refusal[], botRefusalsBefore: number) {
@@ -316,11 +302,10 @@ async function finish(game: Game, clients: readonly Client[], refused: readonly 
   return final;
 }
 
-/** A person who plays a fixed room with nothing pocketed, votes skip, and does nothing else. */
+/** A person who plays a fixed room with nothing pocketed, and does nothing else. */
 const steadyBrain =
   (room: string, pocketAll = false): Brain =>
   (view) => {
-    if (view.phase.kind === "meeting") return view.me.vote ? [] : [{ type: "castVote", vote: { kind: "skip" } }];
     if (view.phase.kind !== "planning" || view.me.move) return [];
     // design §13 Lockdown, §5.3: a closed or taped-off room is refused, so the Lobby (or the Office) instead.
     const closed = (r: string) => r === view.card?.room || Object.hasOwn(view.taped, r);
@@ -330,57 +315,48 @@ const steadyBrain =
     return [{ type: "submitMove", move: pick === "security" ? { room: pick, duffel: 0, pocket: 0, watch: "vault" } : { room: pick, duffel: pocketAll ? 0 : coins, pocket: pocketAll ? coins : 0 } }];
   };
 
-const typesIn = (s: GameState) => new Set(s.log.map((e) => e.type));
-
 // ---------------------------------------------------------------- the stories
 
 describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
   it("host creates a game, guests join by invite, bots fill the seats, and a full game plays to the reveal", async () => {
     const before = app.live.botRefusals.length;
-    const game = await startGame(3, 5, { voteVisibility: "hiddenThenRevealed", eventsEnabled: true });
+    const game = await startGame(3, 5, { eventsEnabled: true });
     const clients = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
-    // Some talk on the way (M2-8a): crew chat, a DM between seats 1 and 2, an evidence card.
+    // Some talk on the way (M2-8a): crew chat and a DM between seats 1 and 2.
     const [p0, p1, p2] = clients as [Client, Client, Client];
     expect(await p0.chat({ text: "let's be careful" })).toMatchObject({ ok: true });
     expect(await p0.chat({ to: p1.player, text: "side deal: vault, split 50/50" })).toMatchObject({ ok: true });
-    // Role cards are refused (design §8, PR #38).
-    const role = p1.lastView().caseFile.find((e) => e.event.type === "roleDealt")!;
-    expect(await p1.chat({ to: p0.player, evidence: role.seq })).toMatchObject({ rejected: true });
     const refused = await play(game, clients, brainsFor(game));
     const final = await finish(game, clients, refused, before);
     expect(p2.raw.join()).not.toMatch(/side deal|"verified":true/);
-    // The refused role card sent no notice (the bots' whispers, #352, send theirs).
+    // The one DM between people sent one notice (the bots' whispers, #352, send theirs).
     expect(p2.messages.filter((m) => "dmNotice" in m && game.humans.some((h) => h.player === m.dmNotice.from))).toHaveLength(1);
     expect(final.playerOrder).toEqual(Array.from({ length: 8 }, (_, i) => playerIdFor(i)));
-    // A bust (design §5.5) can end the game before the first meeting, after round 3.
-    if (final.resolvedRound > 3) expect(typesIn(final)).toContain("meetingClosed");
     // The lobby shows the game as ended.
     expect((await lobby(game.id, game.humans[0]!.who)).status).toBe("ended");
   }, 60_000);
 
-  it("a player disconnects mid-meeting and reconnects: they get the current view with their own ballot, and play on", async () => {
+  it("a player disconnects mid-round and reconnects: they get the current view with their own move, and play on", async () => {
     const before = app.live.botRefusals.length;
-    const game = await startGame(3, 3, { voteVisibility: "open" });
+    const game = await startGame(3, 3);
     const clients: (Client | null)[] = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
     const brains = brainsFor(game);
-    // Play until the first meeting is open.
-    expect(await play(game, clients, brains, (s) => s.phase.kind === "meeting")).toEqual([]);
-    const meetingId = (await load(game.id)).meeting!.id;
+    // Play until round 2's planning.
+    expect(await play(game, clients, brains, (s) => s.phase.kind === "planning" && s.phase.round === 2)).toEqual([]);
     const leaver = clients[0]!;
-    const target = game.humans[1]!.player;
-    expect(await leaver.send({ type: "castVote", vote: { kind: "shakedown", target } })).toMatchObject({ ok: true });
+    const move = { room: "lobby", duffel: 1, pocket: 0 };
+    expect(await leaver.send({ type: "submitMove", move })).toMatchObject({ ok: true });
     leaver.close();
     await vi.waitFor(() => expect(leaver.closed).not.toBeNull(), quick);
-    // While they're away, the others vote (open votes: public changes they'll miss).
+    // While they're away, another locks in (a public change they'll miss).
     clients[0] = null;
-    for (const c of clients) if (c) expect(await c.send({ type: "castVote", vote: { kind: "skip" } })).toMatchObject({ ok: true });
-    await clients[1]!.barrier(); // the bots' answers to the last vote land after its reply
+    expect(await clients[1]!.send({ type: "submitMove", move })).toMatchObject({ ok: true });
+    await clients[1]!.barrier();
     const mid = await load(game.id);
-    expect(mid.meeting?.id).toBe(meetingId);
     const back = await Client.open(game.id, game.humans[0]!);
     expect(back.lastView()).toEqual(viewFor(mid, game.humans[0]!.player));
-    expect(back.lastView().me.vote).toEqual({ kind: "shakedown", target });
-    expect(back.lastView().ledger.length).toBeGreaterThan(leaver.lastView().ledger.length);
+    expect(back.lastView().me.move).toEqual(move);
+    expect(back.lastView().lockedIn.length).toBeGreaterThan(leaver.lastView().lockedIn.length);
     clients[0] = back;
     const refused = await play(game, clients, brains);
     await finish(game, [leaver, ...(clients as Client[])], refused, before);
@@ -455,52 +431,10 @@ describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
     void before;
   }, 60_000);
 
-  it("an emergency meeting in the result window: refused while planning, a second call is refused, the next round waits for the vote", async () => {
-    const game = await startGame(4, 0, { eventsEnabled: false });
-    const clients = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
-    const [a, b, c, d] = clients as [Client, Client, Client, Client];
-    // design §9.3: only between a round's result and the next planning.
-    expect(await a.send({ type: "callEmergency" })).toMatchObject({ rejected: true });
-    expect(await b.send({ type: "submitMove", move: { room: "office", duffel: 2, pocket: 0 } })).toMatchObject({ ok: true });
-    await app.live.system(game.id, { type: "advance", deadline: { kind: "round", round: 1 } });
-    // design §10: the alibi window comes first, and no emergency is called in it.
-    expect((await load(game.id)).phase).toEqual({ kind: "alibi", round: 1 });
-    expect(await a.send({ type: "callEmergency" })).toMatchObject({ rejected: true });
-    await app.live.system(game.id, { type: "advance", deadline: { kind: "alibi", round: 1 } });
-    expect((await load(game.id)).phase).toEqual({ kind: "result", round: 1 });
-    // The crew's pool (1 for 4 players): the caller is named; the notice period is the server's.
-    expect(await a.send({ type: "callEmergency" })).toMatchObject({ ok: true });
-    for (const x of clients) {
-      await x.barrier();
-      expect(x.lastView().pendingEmergency).toEqual({ meetingId: "emergency-1", by: a.player });
-      expect(x.lastView().emergencies).toBe(0);
-    }
-    expect(await c.send({ type: "callEmergency" })).toMatchObject({ rejected: true });
-    // No round clock runs: the result window's deadline is refused until the meeting closes.
-    await expect(app.live.system(game.id, { type: "advance", deadline: { kind: "result", round: 1 } })).rejects.toThrow(/refused/);
-    await app.live.system(game.id, { type: "advance", deadline: { kind: "openMeeting", meetingId: "emergency-1" } });
-    await expect(app.live.system(game.id, { type: "advance", deadline: { kind: "round", round: 2 } })).rejects.toThrow(/refused/);
-    expect(await d.send({ type: "submitMove", move: { room: "office", duffel: 2, pocket: 0 } })).toMatchObject({ rejected: true });
-    for (const x of [b, c, d]) expect(await x.send({ type: "castVote", vote: { kind: "shakedown", target: a.player } })).toMatchObject({ ok: true });
-    expect(await a.send({ type: "callEmergency" })).toMatchObject({ rejected: true });
-    await passDeadline(game.id); // close
-    while ((await load(game.id)).phase.kind === "shakedownPending") await passDeadline(game.id);
-    const after = await load(game.id);
-    expect(after.phase).toEqual({ kind: "planning", round: 2 });
-    expect(after.log.some((e) => e.type === "shakedownResolved" && e.target === a.player)).toBe(true);
-    const refused = await play(game, clients, clients.map(() => steadyBrain("office")));
-    const final = await finish(game, clients, refused, app.live.botRefusals.length);
-    expect(final.log.filter((e) => e.type === "meetingOpened" && e.kind === "emergency")).toHaveLength(1);
-  }, 60_000);
-
-  it("a 12-player game deals every role, two of them twice, and plays to the reveal (design §11.3)", async () => {
+  it("a 12-player game plays to the reveal", async () => {
     const before = app.live.botRefusals.length;
-    const game = await startGame(2, 10, { eventsEnabled: true, voteVisibility: "secret" });
+    const game = await startGame(2, 10, { eventsEnabled: true });
     const clients = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
-    const state = await load(game.id);
-    const roles = state.playerOrder.map((p) => state.players[p]!.role);
-    expect([...new Set(roles)].sort()).toEqual(Object.keys(ROLES).sort());
-    for (const r of new Set(roles)) expect(roles.filter((x) => x === r).length).toBeLessThanOrEqual(MAX_ROLE_COPIES);
     const refused = await play(game, clients, brainsFor(game));
     const final = await finish(game, clients, refused, before);
     expect(final.playerOrder).toHaveLength(12);
@@ -516,18 +450,14 @@ describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
     for (const c of clients) expect(c.lastView().ledger.filter((e) => e.event.type === "roomRaided")).toHaveLength(3);
   }, 60_000);
 
-  it("the heist is sunk by theft: one thief pockets every Lobby coin while two lie low, to the round cap below the honesty line (design §6.2, §8.4)", async () => {
+  it("the heist is sunk by theft: one thief pockets every Lobby coin while two lie low, to the round cap below the honesty line (design §6.2)", async () => {
     const game = await startGame(3, 0, { eventsEnabled: false });
     const clients = await Promise.all(game.humans.map((h) => Client.open(game.id, h)));
     // The Lobby's coin rings (owner, 19 Nov); the two on the Rooftop cool it back each round (design §5.6), so it is never raided.
     const refused = await play(game, clients, clients.map((_, i) => steadyBrain(i === 0 ? "lobby" : "rooftop", true)));
     const final = await finish(game, clients, refused, app.live.botRefusals.length);
-    // Only a Mole or Fixer dealt here wins a heist sunk by theft (design §8.4, their handlers).
-    const sunkWinners = final.playerOrder.filter((p) => ["mole", "fixer"].includes(final.players[p]!.role));
-    expect(final.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "theft", winners: sunkWinners } });
+    expect(final.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "theft", winners: [] } });
     expect([final.round, final.reached, final.share, final.bank, final.wanted]).toEqual([BANK_JOB.roundCap, 0, 0, 48 - BANK_JOB.roundCap, 0]);
-    // design §6.2, §9.1: a regular meeting only at a third of the bank gone (48 → 32), which 12 coins never reach.
-    expect(final.log.filter((e) => e.type === "meetingOpened")).toEqual([]);
   }, 60_000);
 
   it("hostile input over a socket is refused and the game carries on (bad shapes, forged ids, system commands)", async () => {
@@ -536,14 +466,13 @@ describe("scenarios: end-to-end stories over HTTP + WebSocket", () => {
     const before = await load(game.id);
     const hostile: unknown[] = [
       { type: "advance", deadline: { kind: "round", round: 1 } },
-      { type: "scheduleMeeting", meetingId: "meeting-1", slot: "now" },
       { type: "submitMove", move: { room: "vault", duffel: 0, pocket: 999 } },
       { type: "submitMove", move: { room: "lobby", pocket: -1 } },
-      { type: "castVote", vote: { kind: "shakedown", target: "p99" } },
+      { type: "castVote", vote: { kind: "skip" } },
       // A value with no string form (JSON can make one). The engine throws on it (see the
       // engine's invariants.prop.test.ts, HOSTILE); the server must still just refuse.
       JSON.parse('{"type":"submitMove","move":{"room":{"toString":null},"pocket":0}}'),
-      JSON.parse('{"type":"acceptMeeting","proposalId":{"toString":null}}'),
+      JSON.parse('{"type":"postAlibi","round":1,"room":{"toString":null}}'),
     ];
     for (const cmd of hostile) expect(await a!.send(cmd)).toMatchObject({ rejected: true });
     expect((await load(game.id)).log).toEqual(before.log);

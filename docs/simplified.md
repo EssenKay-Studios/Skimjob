@@ -2,6 +2,8 @@
 
 *3–4 Nov 2026 · Karthik (owner) + PM. Status: **approved, not built.** Built straight on `main`; cleanup first (S0 docs, C code). Every rule below was agreed with the owner on 4 Nov; numbers marked [tunable] are starting values for the simulator. This is the plan for the next milestone, and the brief for the orchestrator that runs it. A later, separate paid version, **Skimjob Advanced**, builds on this one: `docs/advanced.md`.*
 
+*30 Dec 2026 (owner):* the cleanup for the redesign removed roles, perks and the black market, meetings, votes and shakedowns, trust marks, notes and pins, the case board and multi-day sessions (one live pace now). Where this plan still describes them, `docs/design.md` and `docs/decisions.md` ("Owner decisions, 30 Dec") win. `docs/advanced.md` and `docs/archive/` are deleted; git keeps them.
+
 **Words used throughout:** a **raid** is the police hitting one room; a **bust** is the whole heist failing because Wanted reached 3.
 
 ## Why
@@ -196,7 +198,7 @@ Tokens and their 20 triggers; the R6 shop and perk pool; temperament tags; the R
 
 ### A12. Built so Skimjob Advanced can follow
 
-`docs/advanced.md` is a later, separate paid version in which **players keep some of the facts by hand** (and can fake them) instead of the system showing them. For it to be a layer on R7 rather than another rewrite, R7 builds in ten seams. They are seams, not stub code: nothing for Advanced is built now. The reviewer checks them on every S3/S4 PR.
+Skimjob Advanced is a later, separate paid version in which **players keep some of the facts by hand** (and can fake them) instead of the system showing them. For it to be a layer on R7 rather than another rewrite, R7 builds in ten seams. They are seams, not stub code: nothing for Advanced is built now. The reviewer checks them on every S3/S4 PR.
 
 1. **Which facts are public is content, never hard-coded.** Bells, the duffel total per round, the bank pile, missing coins and honesty are entries in a content fact catalogue with a visibility setting (all public in R7). The engine emits every such fact through one helper that reads it. Advanced switches some to private-to-a-role.
 2. **The case board's trust levels are generic.** "Fact", "Seen by you", "Shared evidence" and "Said" are data, and an entry's level comes from its event's source, so Advanced adds one level per role ("Reported by the Teller", "Reported by the Lookout"), each with its badge from content, without redesigning the ledger.
@@ -273,7 +275,7 @@ Rule changes keep the engine's non-negotiables (`CLAUDE.md`): deterministic, eve
 
 Three cleanup rules hold from start to finish:
 1. **Replace, don't add.** A PR that supersedes R6 code deletes it in the same PR. No flags, fallbacks, compatibility shims, "legacy" folders or commented-out code.
-2. **Docs say only what is true now.** Anything no longer applicable leaves the live docs. History lives only in `docs/archive/` (and git); nothing live links to it as guidance.
+2. **Docs say only what is true now.** Anything no longer applicable leaves the live docs. History lives only in git; nothing live links to it as guidance.
 3. **No placeholders for Advanced.** Advanced gets seams (A12), not stub code.
 
 "Straight on `main`" means each PR merges into `main` through the usual gate (`CLAUDE.md`: never push to `main`); there is just no integration branch.
@@ -374,4 +376,4 @@ Take a `pg_dump` on Lightsail first.
 
 ## Out of scope for R7
 
-M2-14 and M2-15 (parked), M3 (Flutter, push, quiet hours), M4 (more content), and **Skimjob Advanced** (`docs/advanced.md`), the later paid version.
+M2-14 and M2-15 (parked), M3 (Flutter, push, quiet hours), M4 (more content), and **Skimjob Advanced**, the later paid version.

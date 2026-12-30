@@ -1,7 +1,7 @@
 // The end-of-game reveal, worked out from the log (design §8, §15.5). Only in a
 // view once the game has ended (`PlayerView.reveal.summary`), and built from
 // the same events as `reveal.log`, so it never holds anything that log doesn't.
-import type { PerkId, RoleId, RoomId } from "@skimjob/content";
+import type { RoomId } from "@skimjob/content";
 import type { PlayerId } from "./config";
 import type { DuffelSplit, GameEvent, Outcome, RoundResolved } from "./events";
 
@@ -10,16 +10,10 @@ export interface RevealSeat {
   readonly player: PlayerId;
   /** 1-based place in the final ranking (tie-broken; a full tie keeps seat order). design §3 */
   readonly place: number;
-  /** The role dealt at setup. */
-  readonly dealtRole: RoleId;
-  /** The role at the end; the one scored and judged. design §10 */
-  readonly role: RoleId;
   readonly stash: number;
   /** Tied for the biggest stash (no tie-break, design §8.5). */
   readonly topGroup: boolean;
   readonly winner: boolean;
-  /** Every perk bought, in order. design §12, §15.5 */
-  readonly perksBought: readonly PerkId[];
 }
 
 /** Why the game ended the way it did, and who that makes the winners. design §8 */
@@ -30,9 +24,9 @@ export interface RevealEnding {
   readonly topGroup: readonly PlayerId[];
   readonly winners: readonly PlayerId[];
   /**
-   * `success`: the top group wins. `failedTopWins`: someone won the failure
-   * (a Rooftop escapee on a bust, a Mole or Fixer at the top on a heist sunk by
-   * theft). `failedNobody`: nobody did, so the ranking is a loss.
+   * `success`: the top group wins. `failedTopWins`: a Rooftop escapee won the
+   * bust. `failedNobody`: nobody did (every heist sunk by theft, a bust with
+   * nobody on the Rooftop), so the ranking is a loss.
    */
   readonly why: "success" | "failedTopWins" | "failedNobody";
 }
@@ -45,26 +39,16 @@ export interface RevealMove {
   readonly pocket: number;
   /** Missed the deadline and got the default move. design §5.1 */
   readonly missed: boolean;
-  /** The room in their posted alibi for this round, or null if they posted none. design §11.3 */
+  /** The room in their posted alibi for this round, or null if they posted none. design §10.1 */
   readonly alibi: RoomId | null;
 }
 
-/**
- * A line of the timeline. Most hidden actions come as the event itself
- * (`event`: powers used or already done, absolves, perks bought, Bail
- * choices, Inside tips) next to the public ones that matter (meetings,
- * shakedowns, raids, power cuts). The rest are worked out, because one event
- * alone can't say them.
- */
-export type RevealItem =
-  | { readonly kind: "event"; readonly event: GameEvent }
-  /** A public role claim next to the truth (the claimer's role when they claimed). design §11.3 */
-  | { readonly kind: "claim"; readonly player: PlayerId; readonly claimed: RoleId; readonly real: RoleId };
+/** A line of the timeline: a hidden or public event that matters (raids, event cards). */
+export type RevealItem = { readonly kind: "event"; readonly event: GameEvent };
 
 /**
- * Round `round` of the timeline (0: setup), with the meeting that follows it.
- * `stashes` is each player's stash once the round and its
- * meeting are done: the stash over time. design §13
+ * Round `round` of the timeline (0: setup). `stashes` is each player's stash
+ * once the round is done: the stash over time. design §13
  */
 export interface RevealRound {
   readonly round: number;

@@ -1,33 +1,27 @@
 // /game/:id: the game screen, mounted in the GameShell (design §15.6). HUD, seats,
-// move panel, the alibi pop-up and the round's snapshot card (design §10), ledger and case file, and the game-over ranking, all
+// move panel, the alibi pop-up and the round's snapshot card (design §10), and the game-over ranking, all
 // from the player's own view over the live channel, and the chat (M2-8b,
-// GameChat.tsx), meetings and votes (M2-7, Meetings.tsx) and the bank board
-// (M2-9 art, figures from the view only: game/board.ts), and (M2-10) the
-// ledger / case file sheet, the "While you were away" recap and the private
-// notes and pins (game/notes.ts), the host strip (M2-13, GameHost.tsx) and
-// (M2-11) the end-of-game reveal (components/Reveal.tsx, from `view.reveal.summary`).
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { caseData, MEETING_TITLE, type CaseData, type PlayerView, type RoomId } from "@skimjob/engine";
+// GameChat.tsx) and the bank board (M2-9 art, figures from the view only: game/board.ts),
+// the host strip (M2-13, GameHost.tsx) and (M2-11) the end-of-game reveal
+// (components/Reveal.tsx, from `view.reveal.summary`).
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { PlayerView, RoomId } from "@skimjob/engine";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { WantedStars } from "../components/Bell";
 import { HonestyMeter } from "../components/HonestyMeter";
 import { bagCoins, MoneyBag, safeCoins } from "../components/MoneyBag";
 import { GameShell, type ShellPanel } from "../components/GameShell";
-import { Bubble, Clock, EventCard, Evidence, Star } from "../components/icons";
+import { Bubble, Clock, EventCard, Star } from "../components/icons";
 import { InfoTip, MoreInGame } from "../components/InfoTip";
 import { BankCutaway } from "../art/BankCutaway";
 import type { BankRoomId } from "../art/bankLayout";
 import { CrookAvatar } from "../art/Crook";
 import { AlibiPopup } from "../components/AlibiPopup";
 import { CardKey, SnapshotCard } from "../components/SnapshotCard";
-import { myMarks, snapshotOf, snapshotRounds } from "../game/snapshot";
+import { snapshotOf, snapshotRounds } from "../game/snapshot";
 import { EndingNote, Reveal } from "../components/Reveal";
 import { RulebookSheet } from "../components/Rulebook";
-import { AwayRecap } from "../components/AwayRecap";
-import { CaseBoard } from "../components/CaseBoard";
-import { useAwayRecap, usePins, useSeatNotes, type NotesLoad } from "../game/notes";
-import type { DescribeContext } from "@skimjob/engine";
 import { BustedSpot, JobDoneSpot } from "../art/Spots";
 import { SketchFrame } from "../components/SketchFrame";
 import { useToast } from "../components/Toast";
@@ -35,7 +29,7 @@ import { Underline } from "../components/Underline";
 import { boardScene, seatLooks } from "../game/board";
 import { recapOf, recapRound } from "../game/recap";
 import { RoundRecap } from "../components/RoundRecap";
-import { cardName, describeEvent, roleName, roomName } from "@skimjob/engine";
+import { cardName, describeEvent, roomName } from "@skimjob/engine";
 import {
   alibiDue,
   bankTotal,
@@ -54,13 +48,9 @@ import {
   type Timer,
 } from "../game/hud";
 import { endingText } from "../game/reveal";
-import { shareableEntries } from "../game/chat";
-import { withSharedEvidence } from "../game/caseBoard";
-import { openMeetingOf, slotText } from "../game/meeting";
 import { nextStep, type NextStep } from "../game/nextStep";
 import { CountdownBar } from "../components/Countdown";
 import { SkipButton } from "../components/SkipButton";
-import { ClaimRole, DecidingPanel, MeetingNow, MeetingsPanel, ResultDialog, resultCardOf, RoleCard, type VoteDialog } from "./Meetings";
 import { useCountdown, useCountdownBar, useGame, useNow, type ClientCommand, type Connection, type GameChannel, type Reply } from "../game/useGame";
 import { api, ApiError, sentence, UNREACHABLE, type LobbyView } from "../api";
 import { navigate } from "../router";
@@ -70,13 +60,11 @@ import { GameHost, HostMenu } from "./GameHost";
 import { GameMenu } from "../components/GameMenu";
 import { GuidePopup, TeachingPopups } from "../components/TeachingPopup";
 import { useGuide } from "../game/useGuide";
-import { type RoleIntro, useRoleIntro } from "../game/useRoleIntro";
-import { RoleCardDialog } from "../components/RoleCard";
 import { useTips, type TipsState } from "../game/useTips";
 import { TopBar } from "./TopBar";
 import "./game.css";
 
-type Access = { kind: "checking" } | { kind: "ok"; autoMeetings: boolean; dmNotices: boolean; game: LobbyView } | { kind: "lobby" } | { kind: "error"; title: string; text: string };
+type Access = { kind: "checking" } | { kind: "ok"; dmNotices: boolean; game: LobbyView } | { kind: "lobby" } | { kind: "error"; title: string; text: string };
 
 /** Before opening the socket: is this a started game you sit in? (The upgrade's own 401/404 can't be read by a browser.) */
 function useAccess(id: string): Access {
@@ -86,7 +74,7 @@ function useAccess(id: string): Access {
     api<LobbyView>("GET", `/games/${encodeURIComponent(id)}`).then(
       (game) =>
         live &&
-        setAccess(game.status === "lobby" ? { kind: "lobby" } : { kind: "ok", autoMeetings: game.autoMeetings !== false, dmNotices: game.settings.dmNotices !== false, game }),
+        setAccess(game.status === "lobby" ? { kind: "lobby" } : { kind: "ok", dmNotices: game.settings.dmNotices !== false, game }),
       (e: unknown) => {
         if (!live) return;
         if (e instanceof ApiError && e.status === 401) return setAccess({ kind: "error", title: "Sign in first", text: "Join the crew from your invite link, then come back to this game." });
@@ -102,17 +90,13 @@ function useAccess(id: string): Access {
 }
 
 export function Game({ id }: { id: string }) {
-  // The meeting result card you closed; the card and the teaching pop-ups (one sheet at a time, §20.6) both read it.
-  const [cardDismissed, setCardDismissed] = useState<string | null>(null);
   const access = useAccess(id);
   const channel = useGame(id, access.kind === "ok");
   const toast = useToast();
   const tips = useTips();
-  // Another sheet owns the screen: a meeting's result card or the alibi pop-up (one sheet at a time, §20.6).
-  const sheetOpen = channel.view !== null && (resultCardOf(channel.view, cardDismissed) !== null || alibiDue(channel.view) !== null);
-  // Your role card opens first at the start of a game (owner, 19 Nov), then the guide's steps and the teaching pop-ups.
-  const roleIntro = useRoleIntro(id, channel.view, tips.me, sheetOpen);
-  const guide = useGuide(id, channel.view, sheetOpen || roleIntro.open);
+  // Another sheet owns the screen: the alibi pop-up (one sheet at a time, §20.6). Then the guide's steps and the teaching pop-ups.
+  const sheetOpen = channel.view !== null && alibiDue(channel.view) !== null;
+  const guide = useGuide(id, channel.view, sheetOpen);
   const send = async (cmd: ClientCommand, done?: string): Promise<Reply> => {
     const r = await channel.send(cmd);
     if (!r.ok) toast(sentence(r.reason), "bad");
@@ -166,20 +150,16 @@ export function Game({ id }: { id: string }) {
       ) : (
         <>
         <GuidePopup step={guide.step} place={guide.place} onGotIt={guide.gotIt} />
-        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || roleIntro.open || guide.step !== null} onTipsOff={() => tips.change(false)} />}
+        {tips.me && <TeachingPopups view={view} me={tips.me} saving={tips.saving} held={sheetOpen || guide.step !== null} onTipsOff={() => tips.change(false)} />}
         <Board
           view={view}
           timers={channel.timers}
           offset={channel.offset}
           send={send}
-          autoMeetings={access.kind === "ok" ? access.autoMeetings : true}
           gameId={id}
           channel={channel}
           dmNotices={access.kind === "ok" && access.dmNotices}
           host={access.kind === "ok" ? access.game : null}
-          cardDismissed={cardDismissed}
-          onCardDismiss={setCardDismissed}
-          roleIntro={roleIntro}
         />
         </>
       )}
@@ -202,8 +182,6 @@ interface BoardProps {
   readonly timers: readonly Timer[];
   readonly offset: number;
   readonly send: (cmd: ClientCommand, done?: string) => Promise<Reply>;
-  /** Meetings open by themselves when due (no slot proposals). design §9.4 */
-  readonly autoMeetings: boolean;
 }
 
 /** The room tapped on the bank for the round being planned, not yet locked in, and the move's draft (MovePanel). */
@@ -214,9 +192,9 @@ interface Pick {
   readonly setDraft: (patch: Partial<MoveDraft>) => void;
 }
 
-const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null, powerRooms: [], powerPlayer: null };
+const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null };
 
-function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNotices, host, cardDismissed, onCardDismiss, roleIntro }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null; cardDismissed: string | null; onCardDismiss: (meetingId: string) => void; roleIntro: RoleIntro }) {
+function Board({ view, timers, offset, send, gameId, channel, dmNotices, host }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null }) {
   const outcome = outcomeOf(view);
   const planning = view.phase.kind === "planning" ? view.phase.round : null;
   const skipShown = skipInfo(channel.control, view.me.id);
@@ -230,36 +208,11 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
     draft: draft && draft.round === planning ? draft.draft : NO_DRAFT,
     setDraft: (patch) => planning !== null && setDraft((d) => ({ round: planning, draft: { ...(d && d.round === planning ? d.draft : NO_DRAFT), ...patch } })),
   };
-  const ctx = useMemo(() => ({ me: view.me.id, name: namesOf(view), slot: slotText }), [view]);
-  // design §15.3: your private pins, kept per seat on the server (the recap lives in `Away`).
-  // One GET /notes per game page, shared by the recap and the pins.
-  const notes = useSeatNotes(gameId);
-  const pins = usePins(gameId, notes);
-  // design §15.4: the case board, worked out by the engine from your own view (the bots read the same board).
-  // Owner, 19 Nov: evidence shared to you in chat joins the board as its own lead.
-  const caseBoard = useMemo(() => withSharedEvidence(caseData(view, slotText), channel.chat.messages, view.me.id, ctx), [view, channel.chat.messages, ctx]);
-  const shareable = useMemo(() => new Set(shareableEntries(view).map((e) => e.seq)), [view]);
-  const sendChat = channel.sendChat;
-  const share = useCallback(async (seq: number) => {
-    const r = await sendChat({ to: null, evidence: seq });
-    return r.ok ? null : r.reason;
-  }, [sendChat]);
+  const ctx = useMemo(() => ({ me: view.me.id, name: namesOf(view) }), [view]);
   // Every tip ends with "More in This game", which opens the rulebook; so does the Rules button.
   const [rules, setRules] = useState(false);
   const chat = useGameChat({ gameId, view, channel, dmNotices });
   const [open, setOpen] = useState<string | null>(null);
-  // design §15.6: nothing opens by itself; the vote dialog opens from a "Vote now" button (the meeting it was opened for).
-  const [voteFor, setVoteFor] = useState<string | null>(null);
-  const vote = { open: voteFor !== null && voteFor === openMeetingOf(view)?.meetingId, show: () => setVoteFor(openMeetingOf(view)?.meetingId ?? null), hide: () => setVoteFor(null) };
-  // design §11.1: a move power is used in your move, so the role card's "Use power" brings up This round at the move panel (on phones that sheet replaces Crew).
-  const [toMove, setToMove] = useState(0);
-  useEffect(() => {
-    if (toMove) document.getElementById("move-h")?.scrollIntoView({ block: "center" });
-  }, [toMove]);
-  const toMovePanel = () => {
-    setOpen("round");
-    setToMove((n) => n + 1);
-  };
   const panels: readonly ShellPanel[] = [
     {
       id: "round",
@@ -275,28 +228,10 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
               <RecapPanel view={view} />
             </>
           ) : (
-            <Actions view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} pick={pick} vote={vote} />
+            <Actions view={view} timers={timers} offset={offset} send={send} pick={pick} />
           )}
-          {view.reveal && <Reveal summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} marks={myMarks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs} />}
+          {view.reveal && <Reveal summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs} />}
         </div>
-      ),
-    },
-    { id: "case", title: "Case", place: "left", tab: { icon: <Evidence /> }, node: (
-        <CaseBoard
-          data={caseBoard}
-          me={view.me.id}
-          crew={seatLooks(view)}
-          pins={pins}
-          shareable={shareable}
-          share={share}
-          honesty={{ ...view.honesty, line: jobOf(view).honestyLine }}
-          card={(r) => (
-            <>
-              <RoundCard view={view} send={send} round={r} title={`Round ${r}`} board={caseBoard} />
-              <CardKey />
-            </>
-          )}
-        />
       ),
     },
     { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble />, badge: chat.unread }, node: chat.node },
@@ -305,22 +240,13 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       title: "Crew",
       place: "left",
       tab: { icon: <Star /> },
-      // The crew, then your role section (design §11, §15.6).
-      node: (
-        <div className="crew-panel">
-          <Seats view={view} presence={channel.presence} offset={offset} />
-          <RoleCard view={view} send={send} toMove={toMovePanel} />
-        </div>
-      ),
+      node: <Seats view={view} presence={channel.presence} offset={offset} />,
     },
   ];
   return (
     <MoreInGame.Provider value={() => setRules(true)}>
-      <div className="game-away">
-        <Away gameId={gameId} view={view} ctx={ctx} notes={notes} />
-      </div>
       <GameShell
-        status={<Hud view={view} timers={timers} offset={offset} hostPaused={channel.control.pausedAt !== null} skip={skip} />}
+        status={<Hud view={view} timers={timers} offset={offset} skip={skip} />}
         sheetAction={skip}
         board={<BankBoard view={view} pick={planning !== null && !view.me.move ? pick : null} />}
         dock={
@@ -329,10 +255,7 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
               step={nextStep(view, pick.room)}
               timers={timers}
               offset={offset}
-              onAct={(opens) => {
-                setOpen("round");
-                if (opens === "vote") vote.show();
-              }}
+              onAct={() => setOpen("round")}
             />
           )
         }
@@ -342,17 +265,13 @@ function Board({ view, timers, offset, send, autoMeetings, gameId, channel, dmNo
       />
       {/* design §10: the alibi pop-up, over whichever panel is open. */}
       <AlibiAsk view={view} timers={timers} offset={offset} send={send} />
-      {/* design §9.6: the meeting's result card is a dialog of its own, so it shows whichever panel is open. */}
-      <ResultDialog view={view} pins={pins} dismissed={cardDismissed} onDismiss={onCardDismiss} />
       <RulebookSheet open={rules} onClose={() => setRules(false)} view={view} />
-      {/* Owner, 19 Nov: your role card opens by itself at the start of the game. */}
-      <RoleCardDialog view={view} open={roleIntro.open} onClose={roleIntro.close} toMove={toMovePanel} send={send} claim={<ClaimRole view={view} send={send} />} />
     </MoreInGame.Provider>
   );
 }
 
 /** The bottom bar on phones and tablets: the step's label, then its action button or, once done, its countdown. design §15.6 */
-function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonly Timer[]; offset: number; onAct: (opens: "round" | "vote") => void }) {
+function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonly Timer[]; offset: number; onAct: () => void }) {
   const left = useCountdownBar(timers, step.action ? null : (step.timer?.key ?? null), offset);
   return (
     <>
@@ -360,7 +279,7 @@ function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonl
       {step.action ? (
         <>
           <span className="shell__fill" />
-          <Button variant="primary" seed="dock-round" onClick={() => onAct(step.action!.opens)}>
+          <Button variant="primary" seed="dock-round" onClick={onAct}>
             {step.action.text}
           </Button>
         </>
@@ -371,17 +290,9 @@ function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonl
   );
 }
 
-/** design §13: the recap on return. Its own component, so following the view never re-renders the whole screen. */
-function Away({ gameId, view, ctx, notes }: { gameId: string; view: PlayerView; ctx: DescribeContext; notes: NotesLoad }) {
-  const away = useAwayRecap(gameId, view, ctx, notes);
-  return <AwayRecap lines={away.lines} onDismiss={away.dismiss} />;
-}
-
-function Hud({ view, timers, offset, hostPaused, skip }: { view: PlayerView; timers: readonly Timer[]; offset: number; hostPaused: boolean; skip: ReactNode }) {
+function Hud({ view, timers, offset, skip }: { view: PlayerView; timers: readonly Timer[]; offset: number; skip: ReactNode }) {
   const phase = phaseInfo(view);
   const countdown = useCountdown(timers, phase.timerKey, offset);
-  const emergency = view.pendingEmergency;
-  const emergencyIn = useCountdown(timers, emergency ? `openMeeting:${emergency.meetingId}` : null, offset);
   const bust = bustOf(view);
   const { roundCap, honestyLine } = jobOf(view); // design §6.2, §7.5
   return (
@@ -398,15 +309,10 @@ function Hud({ view, timers, offset, hostPaused, skip }: { view: PlayerView; tim
             </span>
             <span className="hud__countdown">
               {phase.timerLabel} <b className="num">{countdown.text}</b>
-              {countdown.paused && (hostPaused ? " (the host paused the game)" : " (paused for the meeting)")}
+              {countdown.paused && " (the host paused the game)"}
             </span>
             {/* design §17.3: every person taps to skip the rest of this window. */}
             {skip}
-          </p>
-        )}
-        {emergency && emergencyIn && (
-          <p className="hud__alert">
-            Emergency meeting in <b className="num">{emergencyIn.text}</b>
           </p>
         )}
       </div>
@@ -515,8 +421,6 @@ function BankBoard({ view, pick }: { view: PlayerView; pick: Pick | null }) {
         selected={scene.selected}
         closed={scene.closed}
         taped={scene.taped}
-        dark={scene.dark}
-        reopened={scene.reopened}
         bells={scene.bells}
         bulbs={jobOf(view).alarm.bulbs}
         pile={view.bank / bankTotal(view)}
@@ -529,7 +433,7 @@ function BankBoard({ view, pick }: { view: PlayerView; pick: Pick | null }) {
 }
 
 /**
- * The crew: who has locked in, posted an alibi or voted in the window now (public, owner 2 and 18 Nov) and
+ * The crew: who has locked in or posted an alibi in the window now (public, owner 2 and 18 Nov) and
  * each person's presence, online now or last seen; bots show as bots. design §5.1
  */
 function Seats({ view, presence, offset }: { view: PlayerView; presence: Presence | null; offset: number }) {
@@ -570,24 +474,18 @@ function Seats({ view, presence, offset }: { view: PlayerView; presence: Presenc
   );
 }
 
-function Actions({ view, timers, offset, send, autoMeetings, pick, vote }: BoardProps & { pick: Pick; vote: VoteDialog }) {
+function Actions({ view, timers, offset, send, pick }: BoardProps & { pick: Pick }) {
   const p = view.phase;
-  const voting = p.kind === "meeting" || p.kind === "shakedownPending";
-  return (
+  return p.kind === "planning" ? (
     <>
-      {p.kind === "meeting" && <MeetingNow view={view} timers={timers} offset={offset} send={send} vote={vote} />}
-      {p.kind === "shakedownPending" && <DecidingPanel view={view} timers={timers} offset={offset} send={send} />}
-      {/* design §10.2: the latest round's card is in This round only while the crew votes or decides a shakedown. */}
-      {voting && <LatestCard view={view} send={send} />}
-      {p.kind === "planning" ? (
-        <>
-          <MovePanel key={p.round} view={view} round={p.round} timers={timers} offset={offset} send={send} pick={pick} />
-          <RecapPanel view={view} folded />
-        </>
-      ) : (
-        <RecapPanel view={view} />
-      )}
-      {!voting && <MeetingsPanel view={view} timers={timers} offset={offset} send={send} autoMeetings={autoMeetings} />}
+      <MovePanel key={p.round} view={view} round={p.round} timers={timers} offset={offset} send={send} pick={pick} />
+      <RecapPanel view={view} folded />
+      <LatestCard view={view} />
+    </>
+  ) : (
+    <>
+      <RecapPanel view={view} />
+      <LatestCard view={view} />
     </>
   );
 }
@@ -607,35 +505,15 @@ function AlibiAsk({ view, timers, offset, send }: { view: PlayerView; timers: re
 }
 
 /** design §10: the latest round's snapshot card, from its alibi window's close until the next one's, and its key. */
-function LatestCard({ view, send }: { view: PlayerView; send: BoardProps["send"] }) {
+function LatestCard({ view }: { view: PlayerView }) {
   const round = snapshotRounds(view).at(-1);
-  const board = useMemo(() => caseData(view), [view]);
-  if (round === undefined) return null;
+  const snap = round === undefined ? null : snapshotOf(view, round);
+  if (!snap) return null;
   return (
     <>
-      <RoundCard view={view} send={send} round={round} board={board} />
+      <SnapshotCard snap={snap} crew={seatLooks(view)} me={view.me.id} bulbs={jobOf(view).alarm.bulbs} />
       <CardKey />
     </>
-  );
-}
-
-/** design §10: `round`'s snapshot card, once its alibi window has closed (This round and the case board). */
-function RoundCard({ view, send, round, title, board }: { view: PlayerView; send: BoardProps["send"]; round: number; title?: string; board: CaseData }) {
-  const snap = snapshotOf(view, round);
-  const cells = new Map(board.grid.flatMap((r) => (r.cells[round - 1] ? [[r.player, r.cells[round - 1]!] as const] : [])));
-  return (
-    snap && (
-      <SnapshotCard
-        snap={snap}
-        title={title}
-        crew={seatLooks(view)}
-        me={view.me.id}
-        marks={myMarks(view)}
-        cells={cells}
-        bulbs={jobOf(view).alarm.bulbs}
-        onMark={(r, target, mark) => void send({ type: "markAlibi", round: r, target, mark })}
-      />
-    )
   );
 }
 
@@ -659,16 +537,8 @@ function RecapPanel({ view, folded = false }: { view: PlayerView; folded?: boole
         </details>
       </SketchFrame>
     );
-  const p = view.phase;
-  // design §9.1–§9.3: what comes next, when the crew waits on it.
-  const next =
-    p.kind === "alibi"
-      ? "The crew is saying where they were."
-      : p.kind === "awaitingMeeting"
-        ? `${MEETING_TITLE[p.meeting]} opens next.`
-        : p.kind === "result" && view.emergencies > 0
-          ? "Anyone can call an emergency meeting before the next round."
-          : null;
+  // design §10: what comes next, when the crew waits on it.
+  const next = view.phase.kind === "alibi" ? "The crew is saying where they were." : null;
   return (
     <SketchFrame as="section" seed="game-recap" radius={16} shadow={0.4} className="panel" aria-labelledby="recap-h">
       <h2 id="recap-h" className="panel__title">
@@ -684,7 +554,7 @@ function RecapPanel({ view, folded = false }: { view: PlayerView; folded?: boole
   );
 }
 
-export function GameOver({ view }: { view: PlayerView }) {
+function GameOver({ view }: { view: PlayerView }) {
   const outcome = outcomeOf(view)!;
   const name = namesOf(view);
   const seats = new Map(seatsOf(view).map((s) => [s.id, s]));
@@ -713,7 +583,6 @@ export function GameOver({ view }: { view: PlayerView }) {
               <CrookAvatar name={name(r.player)} look={looks.get(r.player)?.look ?? 0} tag={looks.get(r.player)?.tag} size={44} bot={seat?.isBot ?? false} expression={winner ? "smug" : won ? "neutral" : "caught"} />
               <span className="ranking__who">
                 <b>{seat?.you ? "You" : name(r.player)}</b>
-                <span className="meta">{roleName(r.role)}</span>
                 {winner && <span className="meta ranking__badge">{ending.badge}</span>}
               </span>
               <span className="ranking__score">

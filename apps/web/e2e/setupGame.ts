@@ -1,8 +1,7 @@
 // Starts a game through the lobby API (M2-2) from inside a browser context, so
 // the context's cookie is the host's session. The lobby screens (M2-5b) do the
 // same with clicks; the game screen tests only need a started game.
-import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { clearMeeting } from "./meetingCards";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /** Every game is seeded, so a spec replays one course of play; a spec that needs a particular course passes its own `seed`. */
 const DEFAULT_SEED = "e2e-default";
@@ -31,20 +30,6 @@ async function ok<T>(res: Awaited<ReturnType<APIRequestContext["post"]>>): Promi
 }
 
 /**
- * With Tips on, your role card opens by itself at the start of a game (owner, 19 Nov; design §15.6). A spec
- * about the teaching pop-ups or the guide marks every game's role card as already shown on this page or
- * browser context, as a player who has closed it once; roles.spec.ts tests the card itself.
- */
-export async function skipRoleIntro(target: Page | BrowserContext): Promise<void> {
-  await target.addInitScript(() => {
-    const get = Storage.prototype.getItem;
-    Storage.prototype.getItem = function (key: string) {
-      return key.startsWith("skimjob.roleIntro.") ? '["shown"]' : get.call(this, key);
-    };
-  });
-}
-
-/**
  * Signs `host` in as a guest, creates a game, seats `guests` (each signed in
  * through the invite) and `bots` bots, and starts it. Tips are switched off for
  * every human (unless `tips`), so a teaching pop-up (design §15.6) never covers
@@ -56,24 +41,19 @@ export async function startGame(
   {
     bots,
     guests = [],
-    sessionLength = "15m",
     nickname = "Host",
-    voteVisibility,
     tips = false,
     seed = DEFAULT_SEED,
   }: {
     bots: number;
     guests?: readonly APIRequestContext[];
-    sessionLength?: string;
     nickname?: string;
-    voteVisibility?: "hiddenThenRevealed" | "open" | "secret";
     tips?: boolean;
     seed?: string;
   },
 ): Promise<StartedGame> {
   await ok(await host.post("/api/auth/guest", { data: { nickname } }));
-  const settings = { sessionLength, ...(voteVisibility && { voteVisibility }) };
-  const game = await ok<StartedGame>(await host.post("/api/games", { data: { settings } }));
+  const game = await ok<StartedGame>(await host.post("/api/games", { data: {} }));
   for (const [i, g] of guests.entries()) await ok(await g.post(`/api/invites/${game.inviteCode}/join`, { data: { nickname: `Guest ${i + 1}` } }));
   if (!tips) for (const who of [host, ...guests]) await ok(await who.patch("/api/me", { data: { tips: false } }));
   for (let i = 0; i < bots; i++) await ok(await host.post(`/api/games/${game.id}/bots`, { data: {} }));
@@ -81,36 +61,13 @@ export async function startGame(
   return game;
 }
 
-/**
- * Waits for a round's result window and spends the crew's emergency (design
- * §9.3): the button only works between a round's result and the next planning;
- * it arms, then calls.
- */
-export async function callEmergency(page: Page): Promise<void> {
-  await clearMeeting(page); // an automatic meeting's result card (a third of the bank gone, a raid) would cover the button
-  const call = page.getByRole("button", { name: "Call an emergency meeting" });
-  await expect(call).toBeEnabled({ timeout: 60_000 });
-  await call.click();
-  await page.getByRole("button", { name: "Sure? Tap again to call it" }).click();
-}
-
-/** design §15.4: the live case board on All rounds (or one round) with every lead opened, so each fact shows ("<trust> <line>"). */
-export async function openLeads(page: Page, round: "All" | 1 = "All"): Promise<Locator> {
-  const board = page.getByRole("region", { name: "Case board" });
-  await board.getByRole("group", { name: "Round", exact: true }).getByRole("button", { name: String(round), exact: true }).click();
-  const leads = board.getByRole("group", { name: "Leads" });
-  const closed = leads.locator('.cb__lead-btn[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
-  return leads;
-}
-
-export type PanelName = "Crew" | "Case" | "Chat" | "This round" | "The result";
+export type PanelName = "Crew" | "Chat" | "This round" | "The result";
 
 /** The game shell's laptop layout (three columns) starts at 1024 px; below it the panels are bottom sheets. */
 export const isWide = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= 1024;
 
 /**
- * Brings a game panel on screen. Laptops: "Crew", "Case" and "Chat" are side tabs, "This round" and
+ * Brings a game panel on screen. Laptops: "Crew" and "Chat" are side tabs, "This round" and
  * "The result" are always there. Below 1024 px: opens its bottom sheet from the tab bar (and closes another
  * sheet that is open). Safe to call twice.
  */
@@ -153,7 +110,7 @@ export async function showResult(page: Page, timeout?: number): Promise<void> {
 
 /**
  * For a loop that plays a whole game: below 1024 px keeps the "This round" sheet (move panel, the snapshot card, "The result")
- * open, as one tap on the tab bar when it isn't (nothing happens while another dialog, the vote window, is open).
+ * open, as one tap on the tab bar when it isn't (nothing happens while another dialog, the alibi pop-up, is open).
  */
 export async function keepRoundOpen(page: Page): Promise<void> {
   if (isWide(page) || (await page.locator("dialog[open]").count())) return;
@@ -164,7 +121,7 @@ export async function keepRoundOpen(page: Page): Promise<void> {
     .catch(() => {});
 }
 
-/** The final ranking in the "The result" panel keeps each row readable: a name and a role stay on one line (no letter-per-line wrapping) and nothing leaves the panel. */
+/** The final ranking in the "The result" panel keeps each row readable: a name and a score stay on one line (no letter-per-line wrapping) and nothing leaves the panel. */
 export async function expectRankingReadable(page: Page): Promise<void> {
   const bad = await page.evaluate(() => {
     const out: string[] = [];

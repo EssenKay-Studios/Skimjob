@@ -20,7 +20,7 @@
   letter-spacing: 0.14em;
   fill: var(--clay-d);
 }
-/* A drawing centred on its card: a perk, a role, the event card, the raccoon. */
+/* The raccoon of a quiet round, centred on its card. */
 .recap-scene__glyph {
   position: absolute;
   inset: 0;
@@ -31,13 +31,6 @@
   width: 40px;
   height: 40px;
   rotate: -4deg;
-}
-/* Beside the players it names: the card sits left of centre (x 58 of 160). */
-.recap-scene__glyph--left {
-  right: 31px;
-}
-.recap-scene--perk .recap-scene__glyph > svg {
-  margin-top: 2px;
 }
 /* The bell (and a cooled bell's before → after), on the room. */
 .recap-scene__bells {
@@ -67,14 +60,6 @@
   display: flex;
   justify-content: center;
   gap: 2px;
-}
-.recap-scene__crooks--side {
-  left: auto;
-  top: 8px;
-  bottom: 8px;
-  right: 6px;
-  flex-direction: column;
-  justify-content: center;
 }
 .recap-scene__more {
   align-self: center;

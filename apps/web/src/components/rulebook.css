@@ -87,13 +87,6 @@
 .rulebook__name b {
   font-size: 20px;
 }
-.rulebook__price {
-  padding: 1px 8px;
-  border: 1.3px solid var(--ink);
-  border-radius: var(--radius-chip);
-  background: var(--gold);
-  font-size: 13px;
-}
 .rulebook__numbers {
   display: grid;
   gap: 6px;

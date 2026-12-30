@@ -63,11 +63,9 @@ const crewSeedOf = (seed: string) => `${seed}/crew`;
  * round's order (`settlePlans`) and tell each other (whispers, kept in memory
  * here); with no people to wait for they lock in at once. Each
  * step, every agent (in seat order) sees its view and what was told to it,
- * and sends its commands; then one deadline passes: an open meeting closes, a
- * pending shakedown's window ends, a called emergency opens, the round resolves,
- * the meeting it called opens (the server picks a slot if
- * nobody locked one in), or its result window closes. Seats without an agent just
- * get default moves, like an absent player.
+ * and sends its commands; then one deadline passes: the round resolves or its
+ * alibi window closes. Seats without an agent just get default moves, like an
+ * absent player.
  */
 export function runBotGame(config: GameConfig, agents: readonly Agent[], options: BotGameOptions = {}): BotGameResult {
   const maxSteps = options.maxSteps ?? 200;
@@ -108,23 +106,11 @@ export function runBotGame(config: GameConfig, agents: readonly Agent[], options
   }
 }
 
-/**
- * The scheduler's next step: an open meeting closes, a pending shakedown's
- * window ends, a called emergency opens, the round resolves, its alibi window
- * closes, the meeting it called opens (the server picks a slot if nobody
- * locked one in), or its result window closes.
- */
+/** The scheduler's next step: the round resolves, or its alibi window closes. */
 export function deadlinesDue(state: GameState): Command[] {
   const phase = state.phase;
-  if (phase.kind === "meeting") return [{ type: "advance", deadline: { kind: "closeMeeting", meetingId: phase.meetingId } }];
-  if (phase.kind === "shakedownPending") return [{ type: "advance", deadline: { kind: "resolveShakedown", meetingId: phase.meetingId } }];
-  if (state.pendingEmergency) return [{ type: "advance", deadline: { kind: "openMeeting", meetingId: state.pendingEmergency.meetingId } }];
   if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
   // design §10: the bots posted theirs; the alibi window closes.
   if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
-  // design §9.3: the bots had their say; nobody called an emergency, so the window closes.
-  if (phase.kind === "result") return [{ type: "advance", deadline: { kind: "result", round: phase.round } }];
-  if (phase.kind !== "awaitingMeeting") return [];
-  const open: Command = { type: "advance", deadline: { kind: "openMeeting", meetingId: phase.meetingId } };
-  return state.scheduledMeeting ? [open] : [{ type: "scheduleMeeting", meetingId: phase.meetingId, slot: `server-${phase.meetingId}` }, open];
+  return [];
 }

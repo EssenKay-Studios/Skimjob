@@ -1,5 +1,5 @@
-// The narrator of the "While you were away" recap (ui-style "Ledger / case
-// file": our own mascot, a raccoon in a mask). Same ink-and-flat-fill look as
+// The narrator of the round recap and the alibi popup (ui-style "Round recap and
+// the round's card": our own mascot, a raccoon in a mask). Same ink-and-flat-fill look as
 // the crooks; it blinks and bobs (ambient motion, off with reduced motion).
 const INK = "var(--art-ink)";
 const L = { stroke: INK, strokeWidth: 2.2, strokeLinejoin: "round", strokeLinecap: "round" } as const;

@@ -9,8 +9,8 @@ import { VOICES } from "./voices";
 /** The slots each kind's lines must carry (the fact), and no others. */
 const SLOTS: Readonly<Record<PhraseKind, readonly string[]>> = {
   bell: ["{room}", "{n}"], raid: ["{room}"], missing: ["{n}"], wanted: ["{n}"], going: ["{room}"], was: ["{room}"],
-  accuseSeen: ["{name}"], accuseQuiet: ["{name}"], accuseRole: ["{name}"], accuse: ["{name}"],
-  defend: [], trust: ["{name}"], vote: ["{name}"], skip: [], deny: [], admit: ["{n}"], deflect: [],
+  accuse: ["{name}"],
+  defend: [], trust: ["{name}"], deny: [], admit: ["{n}"], deflect: [],
   plan: ["{room}", "{n}"], deal: ["{room}", "{n}"], nodeal: ["{room}", "{n}"],
 };
 const rooms = Object.values(BANK_JOB.rooms).map((r) => r.name);
@@ -20,13 +20,13 @@ const all = VOICES.flatMap((v) => PHRASE_KINDS.flatMap((kind) => PHRASES[v.id][k
 const words = (text: string) => text.trim().split(/\s+/).length;
 
 describe("the phrase catalog — design §15.2", () => {
-  it("has about 720 lines, at least 2 per kind and voice, more for the kinds said most", () => {
+  it("has about 690 lines, at least 2 per kind and voice, more for the kinds said most", () => {
     expect(NAME).toHaveLength(24);
-    expect(all.length).toBeGreaterThanOrEqual(700);
+    expect(all.length).toBeGreaterThanOrEqual(680);
     for (const v of VOICES) {
       expect(Object.keys(PHRASES[v.id]).sort()).toEqual([...PHRASE_KINDS].sort());
       for (const kind of PHRASE_KINDS) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(2);
-      for (const kind of ["bell", "missing", "going", "was", "defend", "vote", "plan"] as const) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(8);
+      for (const kind of ["bell", "missing", "going", "was", "defend", "plan"] as const) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(8);
       const lines = PHRASE_KINDS.flatMap((kind) => PHRASES[v.id][kind]);
       expect(new Set(lines).size, `${v.id} repeats a line`).toBe(lines.length);
     }

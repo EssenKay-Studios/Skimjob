@@ -179,14 +179,8 @@ describe("create a game (design §15 setup)", () => {
     expect(game.seats).toEqual([{ seat: 0, nickname: "Karthik", bot: false, host: true, you: true, playerId: null, standIn: false }]);
   });
 
-  it("takes the host's settings: session length, vote visibility, role list, events, DM notices (design §16)", async () => {
-    const settings = {
-      sessionLength: "15m",
-      voteVisibility: "secret",
-      roleList: "hidden",
-      eventsEnabled: false,
-      dmNotices: false,
-    };
+  it("takes the host's settings: events, DM notices (design §16)", async () => {
+    const settings = { eventsEnabled: false, dmNotices: false };
     expect((await host(settings)).game.settings).toEqual(settings);
   });
 
@@ -195,7 +189,7 @@ describe("create a game (design §15 setup)", () => {
     const { storedSettings } = await import("./settings");
     const { who, game } = await host();
     expect(game.settings).not.toHaveProperty("talkingBots");
-    expect(storedSettings({ sessionLength: "3h", talkingBots: false })).toEqual({ ...game.settings, sessionLength: "3h" });
+    expect(storedSettings({ eventsEnabled: false, talkingBots: false })).toEqual({ ...game.settings, eventsEnabled: false });
     await db.query("update games set settings = settings || '{\"talkingBots\": false}'::jsonb where id = $1", [game.id]);
     expect((await call("GET", `/games/${game.id}`, who)).body.settings).toEqual(game.settings);
     expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings: { dmNotices: false } })).body.settings).toEqual({ ...game.settings, dmNotices: false });
@@ -203,10 +197,10 @@ describe("create a game (design §15 setup)", () => {
   });
 
   it.each([
+    // One live pace (owner, 30 Dec) and no roles: the host picks no session length, vote mode, role list, deck or deal.
     [{ sessionLength: "2h" }],
     [{ voteVisibility: "loud" }],
     [{ roleList: "some" }],
-    // design §11.3: every player gets a role by the standard deal; the host picks no deck, roles or deal style.
     [{ deck: "everything" }],
     [{ roles: ["lookout"] }],
     [{ deal: "random" }],
@@ -303,7 +297,7 @@ describe("invites", () => {
 // m2-plan M2-12: "My games" lists every game you hold a seat in.
 describe("my games", () => {
   it("lists the games you're seated in: live ones first, newest first, with your name and role", async () => {
-    const { who, game: lobby } = await host({ sessionLength: "1h" });
+    const { who, game: lobby } = await host();
     const { who: other, game: theirs } = await host();
     await join(theirs.inviteCode, "Kay", who);
     const ana = (await join(lobby.inviteCode, "Ana")).session;
@@ -312,8 +306,8 @@ describe("my games", () => {
     const listed = await call("GET", "/me/games", who);
     expect(listed.status).toBe(200);
     expect(listed.body.games).toEqual([
-      { id: lobby.id, status: "running", nickname: "Karthik", youAreHost: true, host: "Karthik", seats: 3, sessionLength: "1h" },
-      { id: theirs.id, status: "lobby", nickname: "Kay", youAreHost: false, host: "Karthik", seats: 2, sessionLength: DEFAULT_SETTINGS.sessionLength },
+      { id: lobby.id, status: "running", nickname: "Karthik", youAreHost: true, host: "Karthik", seats: 3 },
+      { id: theirs.id, status: "lobby", nickname: "Kay", youAreHost: false, host: "Karthik", seats: 2 },
     ]);
     expect((await call("GET", "/me/games", ana)).body.games).toEqual([expect.objectContaining({ id: lobby.id, youAreHost: false, nickname: "Ana" })]);
     expect((await call("GET", "/me/games", other)).body.games).toEqual([expect.objectContaining({ id: theirs.id, youAreHost: true })]);
@@ -411,39 +405,34 @@ describe("host hand-over", () => {
 
 describe("host settings in the lobby", () => {
   it("the host changes settings before the start; fields not sent are kept; others can't", async () => {
-    const { who, game } = await host({ sessionLength: "15m" });
+    const { who, game } = await host({ dmNotices: false });
     const ana = (await join(game.inviteCode, "Ana")).session!;
-    const res = await call("PATCH", `/games/${game.id}/settings`, who, { settings: { roleList: "possible", eventsEnabled: false } });
+    const res = await call("PATCH", `/games/${game.id}/settings`, who, { settings: { eventsEnabled: false } });
     expect(res.status).toBe(200);
-    expect(res.body.settings).toEqual({ ...DEFAULT_SETTINGS, sessionLength: "15m", roleList: "possible", eventsEnabled: false });
-    expect((await call("GET", `/games/${game.id}`, ana)).body.settings).toMatchObject({ roleList: "possible", eventsEnabled: false });
-    expect((await call("PATCH", `/games/${game.id}/settings`, ana, { settings: { roleList: "hidden" } })).status).toBe(403);
+    expect(res.body.settings).toEqual({ ...DEFAULT_SETTINGS, dmNotices: false, eventsEnabled: false });
+    expect((await call("GET", `/games/${game.id}`, ana)).body.settings).toMatchObject({ eventsEnabled: false });
+    expect((await call("PATCH", `/games/${game.id}/settings`, ana, { settings: { eventsEnabled: true } })).status).toBe(403);
   });
 
-  it.each([[{ roleList: "yes" }], [{ seed: "x" }], ["x"], [[]], [null]])("refuses %j", async (settings) => {
+  it.each([[{ eventsEnabled: "yes" }], [{ seed: "x" }], ["x"], [[]], [null]])("refuses %j", async (settings) => {
     const { who, game } = await host();
     expect((await call("PATCH", `/games/${game.id}/settings`, who, { settings })).status).toBe(400);
     expect((await call("GET", `/games/${game.id}`, who)).body.settings).toEqual(DEFAULT_SETTINGS);
   });
 
-  // design §16: every session length plays the host's role list, events and vote setting.
-  it("every length takes the role list, events and votes", async () => {
+  // design §16: the game plays the host's events setting.
+  it("the engine config takes the events setting", async () => {
     const { gameConfig } = await import("./lobby");
     const seats = [{ seat_no: 0, nickname: "A", is_bot: false }, { seat_no: 1, nickname: "B", is_bot: false }];
-    const host = { ...DEFAULT_SETTINGS, roleList: "hidden", voteVisibility: "open" } as const;
-    for (const sessionLength of ["1h", "15m"] as const) {
-      expect(gameConfig({ ...host, sessionLength }, seats, "s")).toEqual({
-        seed: "s",
-        players: [
-          { id: "p1", name: "A", isBot: false },
-          { id: "p2", name: "B", isBot: false },
-        ],
-        job: "bank",
-        roleList: "hidden",
-        eventsEnabled: true,
-        voteVisibility: "open",
-      });
-    }
+    expect(gameConfig({ ...DEFAULT_SETTINGS, eventsEnabled: false }, seats, "s")).toEqual({
+      seed: "s",
+      players: [
+        { id: "p1", name: "A", isBot: false },
+        { id: "p2", name: "B", isBot: false },
+      ],
+      job: "bank",
+      eventsEnabled: false,
+    });
   });
 
   it("lists the seat limits", async () => {
@@ -451,13 +440,6 @@ describe("host settings in the lobby", () => {
     expect([game.minSeats, game.maxSeats]).toEqual([3, 12]);
   });
 
-  // design §11.1, M2-7: the game screen offers slot proposals only when the group schedules meetings.
-  it("says whether meetings open by themselves (short presets) or at a slot the crew picks", async () => {
-    expect((await host({ sessionLength: "15m" })).game.autoMeetings).toBe(true);
-    expect((await host({ sessionLength: "3h" })).game.autoMeetings).toBe(true);
-    expect((await host({ sessionLength: "1d" })).game.autoMeetings).toBe(false);
-    expect((await host({ sessionLength: "1w" })).game.autoMeetings).toBe(false);
-  });
 });
 
 describe("bots fill seats", () => {
@@ -533,7 +515,7 @@ describe("start", () => {
   });
 
   it("makes safe player ids, a fresh seed and the config; stores the setup; never sends the config", async () => {
-    const { who, game } = await host({ voteVisibility: "open", roleList: "possible" });
+    const { who, game } = await host({ dmNotices: false });
     await join(game.inviteCode, "__proto__"); // a nickname, never an id
     await call("POST", `/games/${game.id}/bots`, who, { personality: "cautious" });
     const started = await call("POST", `/games/${game.id}/start`, who);
@@ -550,7 +532,7 @@ describe("start", () => {
       { id: "p2", name: "__proto__", isBot: false },
       { id: "p3", name: "RiyaB", isBot: true },
     ]);
-    expect(state.config).toMatchObject({ job: "bank", voteVisibility: "open", roleList: "possible", eventsEnabled: true });
+    expect(state.config).toMatchObject({ job: "bank", eventsEnabled: true });
     expect(state.config.seed).toMatch(/^[0-9a-f]{32}$/);
 
     expect((await call("POST", `/games/${game.id}/start`, who)).status).toBe(409);
@@ -558,13 +540,12 @@ describe("start", () => {
   });
 
   // design §14: Learn the game is a single-player game, you plus 3 bots, started at once under the Learn ruleset.
-  it("Learn the game starts a game at once: you plus 3 bots, the Learn ruleset, the 15 min timings", async () => {
+  it("Learn the game starts a game at once: you plus 3 bots, the Learn ruleset", async () => {
     const who = await guest("Karthik");
     const res = await call("POST", "/games/learn", who, { nickname: "Mara" });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("running");
     expect(res.body.youAreHost).toBe(true);
-    expect(res.body.settings).toMatchObject({ sessionLength: "15m" });
     expect(res.body.seats!.map((s) => [s.nickname, s.bot, s.playerId])).toEqual([
       ["Mara", false, "p1"],
       ["RiyaB", true, "p2"],
@@ -577,8 +558,6 @@ describe("start", () => {
     const state = (await store.load(res.body.id!))!;
     expect(state.phase.kind).toBe("planning");
     expect(state.config).toMatchObject({ ruleset: "learn", job: "bank" });
-    expect(state.playerOrder.map((p) => state.players[p]!.role).sort()).toEqual(["detective", "hacker", "locksmith", "lookout"]);
-    expect(state.shop).toEqual([]);
   });
 
   it("Learn the game needs a session and a valid nickname", async () => {

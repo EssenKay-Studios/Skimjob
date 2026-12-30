@@ -1,6 +1,6 @@
 # Skimjob
 
-A social deduction heist game for groups of friends (web + Android/iOS). A crew robs one bank over a session lasting 15 minutes to 7 days. Each round, every player secretly picks a room, grabs coins there (more coins ring more of the room's alarm bell) and drags each coin into the crew duffel or their own pocket. The duffel is split equally among everyone; the pocket is yours alone. The bank holds a fixed pile of coins and the game ends when it is empty, at the round cap, or on a bust. A ring past a bell's last bulb brings a police raid and raises Wanted (3 stars is a bust). If less than two-thirds of the coins taken reached the duffel, the heist fails and nobody wins; otherwise every player tied for the biggest stash wins (the whole crew, when every stash is equal).
+A social deduction heist game for groups of friends (web + Android/iOS). A crew robs one bank in one live sitting of about an hour. Each round, every player secretly picks a room, grabs coins there (more coins ring more of the room's alarm bell) and drags each coin into the crew duffel or their own pocket. The duffel is split equally among everyone; the pocket is yours alone. The bank holds a fixed pile of coins and the game ends when it is empty, at the round cap, or on a bust. A ring past a bell's last bulb brings a police raid and raises Wanted (3 stars is a bust). If less than two-thirds of the coins taken reached the duffel, the heist fails and nobody wins; otherwise every player tied for the biggest stash wins (the whole crew, when every stash is equal).
 
 **Pitch:** *Steal from your crew — just don't sink the job.*
 
@@ -20,13 +20,13 @@ A social deduction heist game for groups of friends (web + Android/iOS). A crew 
 
 ```
 packages/engine/   rules, state machine, event log, viewFor() — pure & deterministic
-packages/content/  rooms, roles, perks, events, numbers (data, not logic)
+packages/content/  rooms, events, numbers, texts (data, not logic)
 packages/bots/     Agent interface + bot personalities
 apps/sim/          CLI simulator and balance reports
 apps/server/       authoritative game server, scheduler, chat, push
 apps/web/          React browser client
 apps/mobile/       (later) Flutter app (Android/iOS) — talks to the server; no engine copy
-docs/              design.md (the rules spec), simplified.md (the R7 plan), advanced.md (later paid version), STATUS.md, decisions.md, testing.md, deploy.md, ui-style.md, archive/
+docs/              design.md (the rules spec), simplified.md (the R7 plan), STATUS.md, decisions.md, testing.md, deploy.md, ui-style.md
 ```
 
 Dependency direction: `content` ← `engine` ← `bots` ← `sim`/`server`. The engine must never import from bots, sim, or any app.
@@ -48,9 +48,9 @@ pnpm sim -- --help   # run the simulator (once implemented)
 
 - **Deterministic.** All randomness goes through the seeded RNG in the game state. Same seed + same commands = same game. No `Math.random()`, no `Date.now()` inside the engine.
 - **No clock.** The engine knows rounds and phases, not wall time. The server/sim calls `advance()` when a deadline passes. Elastic session timing lives outside the engine.
-- **Event-sourced.** State = fold over the event log. The ledger, case board, "while you were away" recaps and the end-game reveal are all views over the log.
-- **Visibility-scoped.** Every event is tagged `public`, `private:<playerId>`, `reveal`, or `secret:<playerId>` (secret-mode ballots: visible only to the voter, even after the game). `viewFor(state, playerId)` must never leak hidden information. Write a test whenever you add an event type.
-- **Content is data.** Numbers, rooms, roles, events live in `packages/content`. If you're hard-coding a number in the engine, it probably belongs in content.
+- **Event-sourced.** State = fold over the event log. The ledger, the round's card and recap, and the end-game reveal are all views over the log.
+- **Visibility-scoped.** Every event is tagged `public`, `private:<playerId>` or `reveal`. `viewFor(state, playerId)` must never leak hidden information. Write a test whenever you add an event type.
+- **Content is data.** Numbers, rooms, events and texts live in `packages/content`. If you're hard-coding a number in the engine, it probably belongs in content.
 - **Bots are players.** Bots only receive `viewFor()` output and emit the same commands a human client would.
 - Every implemented rule should have a test that names its spec section (e.g. `// design §5.3`).
 

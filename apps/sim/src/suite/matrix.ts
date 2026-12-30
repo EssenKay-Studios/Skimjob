@@ -1,30 +1,15 @@
 // The suite's fixed matrix of game settings, one cell per combination, and the
 // options every cell's games are built from. design §21 (crew sizes), §13
-// (events), §11.3 (the deal and the role list).
-import type { RoleListSetting } from "@skimjob/engine";
+// (events).
 import type { MixEntry, SimOptions } from "../args";
 
-/**
- * A setup: the standard deal (design §11.3) with the Exact role list (the
- * default, and the one the gates apply to), or with the Possible or Hidden
- * role list.
- */
-export type Setup = "balanced" | "possible" | "hidden";
-const SETUPS: Readonly<Record<Setup, { readonly roleList: RoleListSetting }>> = {
-  balanced: { roleList: "exact" },
-  possible: { roleList: "possible" },
-  hidden: { roleList: "hidden" },
-};
-export const isSetup = (v: unknown): v is Setup => typeof v === "string" && Object.hasOwn(SETUPS, v);
-
-/** The gates (success band, role parity) cover games with the Exact role list (the balanced setup) at 4–12 players. */
+/** The gates (the target bands) cover games at 4–12 players. */
 const GATED_FROM_PLAYERS = 4;
 
 /** What a whole suite run is: the same SuiteOptions give the same report, whatever the workers or shards. */
 export interface SuiteOptions {
   readonly seed: string;
   readonly playerCounts: readonly number[];
-  readonly setups: readonly Setup[];
   readonly events: readonly boolean[];
   readonly mix: readonly MixEntry[];
   /** Untrusted JSON, checked by the engine's validateConfig (as in `pnpm sim`). */
@@ -39,25 +24,21 @@ export interface SuiteOptions {
 }
 
 export interface Cell {
-  /** e.g. "6p/balanced/events-on": also part of each game's seed. */
+  /** e.g. "6p/events-on": also part of each game's seed. */
   readonly key: string;
   readonly players: number;
-  readonly setup: Setup;
   readonly events: boolean;
-  /** Whether the gates apply: Balanced, 4–12 players. Other cells are reported only. */
+  /** Whether the gates apply: 4–12 players. Other cells are reported only. */
   readonly gated: boolean;
 }
 
-const cellKey = (players: number, setup: Setup, events: boolean): string => `${players}p/${setup}/events-${events ? "on" : "off"}`;
+const cellKey = (players: number, events: boolean): string => `${players}p/events-${events ? "on" : "off"}`;
 
-/** Every cell, in report order: player count, then setup, then events. */
-export function buildMatrix(o: Pick<SuiteOptions, "playerCounts" | "setups" | "events">): Cell[] {
+/** Every cell, in report order: player count, then events. */
+export function buildMatrix(o: Pick<SuiteOptions, "playerCounts" | "events">): Cell[] {
   const cells: Cell[] = [];
   for (const n of o.playerCounts) {
-    for (const setup of o.setups) {
-      const gated = setup === "balanced" && n >= GATED_FROM_PLAYERS;
-      for (const events of o.events) cells.push({ key: cellKey(n, setup, events), players: n, setup, events, gated });
-    }
+    for (const events of o.events) cells.push({ key: cellKey(n, events), players: n, events, gated: n >= GATED_FROM_PLAYERS });
   }
   return cells;
 }
@@ -78,8 +59,6 @@ export function cellSimOptions(o: SuiteOptions, cell: Cell): SimOptions {
     seed: `${o.seed}/${cell.key}`,
     job: "bank",
     eventsEnabled: cell.events,
-    roleList: SETUPS[cell.setup].roleList,
-    voteVisibility: "hiddenThenRevealed",
     contentOverrides: o.contentOverrides,
     outDir: null,
     json: false,

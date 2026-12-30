@@ -5,12 +5,12 @@
 //   the seat: any `player` a client puts in a command is overwritten.
 // - Client → `{ cmd, id? }`. The reply, `{ ok: true }` or `{ rejected: true,
 //   reason }` (with the same `id`), goes to that socket only: rejection reasons
-//   can be role-specific.
+//   can be about that player's own move.
 // - After each change every connected seat gets `{ view }`, its fresh
 //   `viewFor()` and the game's deadlines (`timers`, for the countdown; all
 //   from public state), but only if those changed; `now` (the server's clock,
 //   so a client can correct its own) rides along and never counts as a change.
-//   A hidden action (a change to a move already locked in, a sealed vote)
+//   A hidden action (a change to a move already locked in)
 //   therefore sends nothing to anyone else, not even a ping; a round's first
 //   move is public (`moveLocked`, owner decision 2 Nov).
 // - Bot seats act through the same command path, but only when their own
@@ -31,7 +31,7 @@
 // - Commands for a game run one at a time (store.withGameLock), in arrival order.
 // - Bots talk in crew chat from the phrase catalog (design §15.2): the bots
 //   package picks what a bot says from its own view, at a new round's planning
-//   and a meeting opening (in the game lock, once the bots have acted) and in
+//   (in the game lock, once the bots have acted) and in
 //   answer to people. No model writes a line, and a bot's line never makes
 //   another bot talk. Each bot posts at most `BOT_LINES_PER_WINDOW` lines per
 //   phase (whispers aside) and never one of its last `BOT_REPEAT_LINES` again (§16).
@@ -66,7 +66,7 @@
 //   back as is), who has tapped (public, like lock-in marks) and
 //   how many people must: every human seat that isn't a stand-in. It is null
 //   while there is nothing to skip (`skipCommand`: someone still owes an act,
-//   no countdown, the Bail choice, game over). Once every one of them has tapped
+//   no countdown, game over). Once every one of them has tapped
 //   and the host hasn't paused, the window closes now with the command its
 //   deadline would send. Taps count for one window (the phase) only and live in
 //   memory: a restart loses them, so it can only ever cost a tap, never add one.
@@ -147,16 +147,6 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 const PLAYER_COMMANDS: { readonly [T in PlayerCommand["type"]]: true } = {
   submitMove: true,
   postAlibi: true,
-  markAlibi: true,
-  claimRole: true,
-  proposeMeeting: true,
-  acceptMeeting: true,
-  callEmergency: true,
-  castVote: true,
-  sealVote: true,
-  useAbility: true,
-  buyPerk: true,
-  chooseBail: true,
 };
 
 /** One human seat's presence. `lastSeen`: when it last had the game open (null: never). */
@@ -278,7 +268,7 @@ interface Conn {
 
 /**
  * The client's `{ cmd, id? }` as an engine command for `player`, or why not.
- * Only player commands, never system ones (`advance`, `scheduleMeeting`);
+ * Only player commands, never system ones (`advance`);
  * the rest of the command is the engine's to check.
  */
 export function parseClientMessage(
@@ -334,12 +324,12 @@ const crewSeed = (gameSeed: string) => sha256(`crew\0${gameSeed}`);
 
 /**
  * The part of a bot's view whose change makes it act: all of it but the
- * lock-in, alibi and vote marks (`moveLocked`, `lockedIn`, `alibisIn`, `voted`; owner 2 and 18 Nov). Bots don't
+ * lock-in and alibi marks (`moveLocked`, `lockedIn`, `alibisIn`; owner 2 and 18 Nov). Bots don't
  * use them, so another player locking in never gives every bot a fresh roll of
- * the dice (a random emergency, say) that it didn't get before lock-ins were public.
- * The alibi and vote marks are left out, not emptied, so a bot's seeded rolls stay what they were.
+ * the dice that it didn't get before lock-ins were public.
+ * The alibi marks are left out, not emptied, so a bot's seeded rolls stay what they were.
  */
-export const botTrigger = ({ alibisIn: _alibis, voted: _voted, ...view }: PlayerView): unknown => ({
+export const botTrigger = ({ alibisIn: _alibis, ...view }: PlayerView): unknown => ({
   ...view,
   lockedIn: [],
   ledger: view.ledger.filter((e) => e.event.type !== "moveLocked"),
@@ -470,7 +460,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       const view = viewFor(state, seat.player);
       const random = botRandom(botSeed(state.config.seed, seat.player, `whisper\0${round}`));
       const others = crew.filter((s) => s.player !== seat.player).map((s) => s.player);
-      // Owner ruling (#378): the bot its case board scores lowest.
+      // Owner ruling (#378): the bot it suspects least.
       const scores = suspicion(view);
       const least = Math.min(...others.map((p) => scores.get(p) ?? 0));
       const trusted = others.filter((p) => (scores.get(p) ?? 0) === least);
@@ -561,8 +551,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
       // A bot hears the settled plans; a stand-in the bots' plans as they said them in crew chat.
       const heard = isBot.has(seat.player) ? heardOf(seat.player, plans) : [...(await heardBy(gameId, seat)), ...toldHeard(round, plans)];
       const agent = createBot({ player: seat.player, personality: PERSONALITIES[seat.personality], seed: botSeed(state.config.seed, seat.player, `lock\0${round}`), crewSeed: seed, standIn: !isBot.has(seat.player) });
-      // Its move and the perk bought with it (design §12); everything else it does when its view changes.
-      for (const command of agent.act(viewFor(state, seat.player), heard, true).filter((c) => c.type === "submitMove" || c.type === "buyPerk")) {
+      // Its move; everything else it does when its view changes.
+      for (const command of agent.act(viewFor(state, seat.player), heard, true).filter((c) => c.type === "submitMove")) {
         const r = await apply(gameId, state, command);
         if (r.ok) state = r.state;
         else recordRefusal(gameId, seat.player, command, r.reason);
@@ -639,8 +629,8 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     controls.set(gameId, out);
     return out;
   };
-  /** The window a tap is for: the phase and its round or meeting ("result:3", "meeting:meeting-2"). design §17.3 */
-  const windowOf = ({ phase: p }: GameState): string => `${p.kind}:${"round" in p ? p.round : "meetingId" in p ? p.meetingId : ""}`;
+  /** The window a tap is for: the phase and its round ("planning:3", "alibi:3"). design §17.3 */
+  const windowOf = ({ phase: p }: GameState): string => `${p.kind}:${"round" in p ? p.round : ""}`;
   /** The Skip's taps in the current window: only these count (a new window starts with none). */
   const tapsOf = (gameId: string, state: GameState): Set<PlayerId> => {
     const window = windowOf(state);
@@ -678,7 +668,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     const control = await controlOf(gameId, state);
     for (const conn of set) sendView(conn, state, timers, control);
   };
-  /** A crew message to everyone; a DM to its two players only, and its notice (if any) to the rest. design §12.1 */
+  /** A crew message to everyone; a DM to its two players only, and its notice (if any) to the rest. design §15.2 */
   const deliver = (gameId: string, message: ChatMessage, notice: DmNotice | null) => {
     for (const conn of conns.get(gameId) ?? []) {
       if (!conn.ready) continue; // its chat history (read later, under the same lock) has it
@@ -693,7 +683,7 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     inFlight.add(done);
     void done.finally(() => inFlight.delete(done));
   };
-  /** Per game and bot, the planning round or meeting it last had its say at. Memory only. */
+  /** Per game and bot, the planning round it last had its say at. Memory only. */
   const lastMoment = new Map<string, string>();
   /** Per game and bot, the phase (window) it last posted in and its lines there. Memory only. design §16 */
   const linesIn = new Map<string, { window: string; lines: number }>();
@@ -727,10 +717,10 @@ export function liveRoutes(app: FastifyInstance, db: Db, store: GameStore, s: Se
     deliver(gameId, r.value.message, r.value.notice);
     return true;
   };
-  /** A new round's planning or an opened meeting: every bot may say something, once (design §15.2). In the lock, after the bots have acted. */
+  /** A new round's planning: every bot may say something, once (design §15.2). In the lock, after the bots have acted. */
   const sayAtMoment = async (gameId: string, state: GameState) => {
     const { phase } = state;
-    const moment = phase.kind === "planning" ? `round ${phase.round}` : phase.kind === "meeting" ? `meeting ${phase.meetingId}` : null;
+    const moment = phase.kind === "planning" ? `round ${phase.round}` : null;
     if (!moment) return;
     for (const seat of await botsFor(gameId)) {
       const key = `${gameId}\0${seat.player}`;

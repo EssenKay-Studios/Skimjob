@@ -14,7 +14,6 @@ import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
 
 const quick = { interval: 1, timeout: 5000 };
-const HOUR: Partial<LobbySettings> = { sessionLength: "1h", roleList: "possible" };
 
 let db: Db;
 let clock: FakeClock;
@@ -52,7 +51,7 @@ interface Seat {
   readonly seat: number;
 }
 /** The host, `guests` people and `bots` bots, started. */
-async function startGame(guests: number, bots = 0, settings: Partial<LobbySettings> = HOUR) {
+async function startGame(guests: number, bots = 0, settings: Partial<LobbySettings> = {}) {
   const host = (await req("POST", "/auth/guest", null, { nickname: "Host" })).session!;
   const game = (await req("POST", "/games", host, { settings })).body;
   const sessions = [host];
@@ -122,21 +121,24 @@ class Client {
 }
 const lobbyMove = { type: "submitMove", move: { room: "lobby", duffel: 1, pocket: 0 } };
 const ok = { ok: true };
+/** Steps to round 1's alibi window and posts every given client's alibi: a window that owes nothing more. */
+async function posted(id: string, cs: readonly Client[]) {
+  await until(id, "alibi");
+  for (const c of cs) await c.send({ cmd: { type: "postAlibi", round: 1, room: "lobby" } });
+  await cs[0]!.barrier();
+}
 
-describe("Skip in the result window (design §17.3, §9.3)", () => {
+describe("Skip once a window owes nothing (design §17.3)", () => {
   it("one tap skips nothing; every person's tap closes it now with its deadline's command; the taps clear for the next window", async () => {
     const { id, seats } = await startGame(2);
     const [host, guest, third] = await Promise.all(seats.map((s) => Client.open(id, s.who))) as [Client, Client, Client];
-    await until(id, "result");
-    await host.barrier();
-    // The result window owes no act: the Skip shows at once, for every person.
-    expect(host.control().skip).toEqual({ window: "result:1", tapped: [], of: 3 });
+    await posted(id, [host, guest, third]);
+    expect(host.control().skip).toEqual({ window: "alibi:1", tapped: [], of: 3 });
     expect(await host.tap()).toMatchObject(ok);
     expect(await third.tap()).toMatchObject(ok);
     await guest.barrier();
     expect(guest.control().skip).toMatchObject({ tapped: [seats[0]!.player, seats[2]!.player], of: 3 });
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
-    expect(await keys(id)).toEqual(["result:1"]);
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
     // A tap can be taken back, and given again.
     expect(await host.tap(false)).toMatchObject(ok);
     await guest.barrier();
@@ -144,7 +146,7 @@ describe("Skip in the result window (design §17.3, §9.3)", () => {
     expect(await host.tap()).toMatchObject(ok);
     const at = clock.now();
     expect(await guest.tap()).toMatchObject(ok);
-    // The window closed now, as `result:1` would have: the next round's planning, re-planned from now.
+    // The window closed now, as `alibi:1` would have: the next round's planning, re-planned from now.
     const s = await load(id);
     expect(s.phase).toEqual({ kind: "planning", round: 2 });
     expect(s.log.some((e) => e.type === "roundStarted" && e.round === 2)).toBe(true);
@@ -154,7 +156,7 @@ describe("Skip in the result window (design §17.3, §9.3)", () => {
     await host.barrier();
     expect(host.control().skip).toBeNull();
     expect(await host.tap()).toMatchObject({ rejected: true, reason: "nothing to skip now" });
-    // Once both lock in, the new window shows the Skip with no taps: the result window's taps don't carry over.
+    // Once all lock in, the new window shows the Skip with no taps: the alibi window's taps don't carry over.
     for (const c of [host, guest, third]) await c.send({ cmd: lobbyMove });
     await host.barrier();
     expect(host.control().skip).toMatchObject({ tapped: [], of: 3 });
@@ -165,9 +167,8 @@ describe("Skip in the result window (design §17.3, §9.3)", () => {
   it("refuses what isn't a tap", async () => {
     const { id, seats } = await startGame(2);
     const host = await Client.open(id, seats[0]!.who);
-    await until(id, "result");
     expect(await host.send({ skip: true })).toMatchObject({ rejected: true, reason: "expected { skip: { window, tap } }" });
-    expect(await host.send({ skip: { window: "result:1", tap: "yes" } })).toMatchObject({ rejected: true, reason: "expected { skip: { window, tap } }" });
+    expect(await host.send({ skip: { window: "round:1", tap: "yes" } })).toMatchObject({ rejected: true, reason: "expected { skip: { window, tap } }" });
   });
 });
 
@@ -216,22 +217,20 @@ describe("a late tap never counts in the next window (design §17.3)", () => {
   it("with several people: a tap for the closed alibi window is refused, and so is taking one back", async () => {
     const { id, seats } = await startGame(2);
     const cs = await Promise.all(seats.map((s) => Client.open(id, s.who)));
-    await until(id, "alibi");
-    for (const c of cs) await c.send({ cmd: { type: "postAlibi", round: 1, room: "lobby" } });
-    await cs[0]!.barrier();
+    await posted(id, cs);
     expect(cs[0]!.control().skip).toMatchObject({ window: "alibi:1" });
     await cs[0]!.tap();
-    await until(id, "result"); // its early end closes it
+    await until(id, "planning"); // its early end closes it
     for (const c of cs) {
-      expect(await c.tap(true, "alibi:1")).toMatchObject({ rejected: true, reason: "that window has closed" });
-      expect(await c.tap(false, "alibi:1")).toMatchObject({ rejected: true, reason: "that window has closed" });
+      expect(await c.tap(true, "alibi:1")).toMatchObject({ rejected: true, reason: "nothing to skip now" });
+      expect(await c.tap(false, "alibi:1")).toMatchObject({ rejected: true, reason: "nothing to skip now" });
     }
     await cs[0]!.barrier();
-    expect(cs[0]!.control().skip).toEqual({ window: "result:1", tapped: [], of: 3 });
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect(cs[0]!.control().skip).toBeNull();
+    expect((await load(id)).phase).toEqual({ kind: "planning", round: 2 });
   });
 
-  it("with one person (Learn the game): a late tap for the alibi window doesn't skip the result window", async () => {
+  it("with one person (Learn the game): a late tap for the alibi window doesn't count in round 2", async () => {
     const who = (await req("POST", "/auth/guest", null, { nickname: "Kit" })).session!;
     const gameId = (await req("POST", "/games/learn", who, {})).body.id;
     const me = await Client.open(gameId, who);
@@ -241,11 +240,11 @@ describe("a late tap never counts in the next window (design §17.3)", () => {
     expect((await load(gameId)).phase).toEqual({ kind: "alibi", round: 1 });
     await me.send({ cmd: { type: "postAlibi", round: 1, room: "lobby" } });
     await app.live.botsIdle();
-    await until(gameId, "result");
-    expect(await me.tap(true, "alibi:1")).toMatchObject({ rejected: true, reason: "that window has closed" });
-    expect((await load(gameId)).phase).toEqual({ kind: "result", round: 1 });
+    await until(gameId, "planning");
+    expect(await me.tap(true, "alibi:1")).toMatchObject({ rejected: true, reason: "nothing to skip now" });
+    expect((await load(gameId)).phase).toEqual({ kind: "planning", round: 2 });
     await me.barrier();
-    expect(me.control().skip).toEqual({ window: "result:1", tapped: [], of: 1 });
+    expect(me.control().skip).toBeNull();
   });
 });
 
@@ -253,7 +252,7 @@ describe("Skip and the host controls (design §16)", () => {
   it("while paused the Skip shows but takes no tap and nothing skips; the taps made stay; after resume the last tap skips", async () => {
     const { id, seats } = await startGame(2);
     const [host, guest, third] = await Promise.all(seats.map((s) => Client.open(id, s.who))) as [Client, Client, Client];
-    await until(id, "result");
+    await posted(id, [host, guest, third]);
     await host.tap();
     await third.tap();
     expect((await req("POST", `/games/${id}/pause`, seats[0]!.who)).status).toBe(200);
@@ -262,7 +261,7 @@ describe("Skip and the host controls (design §16)", () => {
     await guest.barrier();
     expect(guest.control().skip).toMatchObject({ tapped: [seats[0]!.player, seats[2]!.player], of: 3 });
     expect(guest.control().pausedAt).not.toBeNull();
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
     expect((await req("POST", `/games/${id}/resume`, seats[0]!.who)).status).toBe(200);
     expect(await guest.tap()).toMatchObject(ok);
     expect((await load(id)).phase).toEqual({ kind: "planning", round: 2 });
@@ -270,13 +269,14 @@ describe("Skip and the host controls (design §16)", () => {
 
   it("a full set of taps made during a pause (a stand-in for the last one) skips on resume", async () => {
     const { id, seats } = await startGame(2);
-    const [host, guest] = await Promise.all(seats.slice(0, 2).map((s) => Client.open(id, s.who))) as [Client, Client];
-    await until(id, "result");
+    const [host, guest, third] = await Promise.all(seats.map((s) => Client.open(id, s.who))) as [Client, Client, Client];
+    await posted(id, [host, guest, third]);
+    third.ws.terminate();
     await host.tap();
     await guest.tap();
     expect((await req("POST", `/games/${id}/pause`, seats[0]!.who)).status).toBe(200);
     await app.live.hostAction(id, () => db.query("update seats set stand_in = 'cautious', stand_in_round = 1 where game_id = $1 and player_id = $2", [id, seats[2]!.player]));
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
     expect((await req("POST", `/games/${id}/resume`, seats[0]!.who)).status).toBe(200);
     expect((await load(id)).phase).toEqual({ kind: "planning", round: 2 });
   });
@@ -284,7 +284,7 @@ describe("Skip and the host controls (design §16)", () => {
   it("after the host's extend the taps still close the window now", async () => {
     const { id, seats } = await startGame(2);
     const [host, guest, third] = await Promise.all(seats.map((s) => Client.open(id, s.who))) as [Client, Client, Client];
-    await until(id, "result");
+    await posted(id, [host, guest, third]);
     await host.tap();
     await third.tap();
     expect((await req("POST", `/games/${id}/extend`, seats[0]!.who)).status).toBe(200);
@@ -298,12 +298,12 @@ describe("Skip and the host controls (design §16)", () => {
     const { id, seats } = await startGame(2);
     const [host, guest] = await Promise.all(seats.slice(0, 2).map((s) => Client.open(id, s.who))) as [Client, Client];
     const away = await Client.open(id, seats[2]!.who);
-    await until(id, "result");
+    await posted(id, [host, guest, away]);
     await host.tap();
     await guest.tap();
     await host.barrier();
     expect(host.control().skip).toMatchObject({ tapped: [seats[0]!.player, seats[1]!.player], of: 3 });
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
     // The host's stand-in (as M2-13 does it, without the two missed rounds): the rest have all tapped.
     await app.live.hostAction(id, () => db.query("update seats set stand_in = 'cautious', stand_in_round = 1 where game_id = $1 and player_id = $2", [id, seats[2]!.player]));
     expect((await load(id)).phase).toEqual({ kind: "planning", round: 2 });
@@ -317,18 +317,19 @@ describe("Skip and the host controls (design §16)", () => {
 
   it("a person who is offline simply hasn't tapped: no skip", async () => {
     const { id, seats } = await startGame(2);
-    const [host, guest] = await Promise.all(seats.slice(0, 2).map((s) => Client.open(id, s.who))) as [Client, Client];
-    await until(id, "result");
+    const [host, guest, third] = await Promise.all(seats.map((s) => Client.open(id, s.who))) as [Client, Client, Client];
+    await posted(id, [host, guest, third]);
+    third.ws.terminate();
     await host.tap();
     await guest.tap();
     await host.barrier();
     expect(host.control().skip).toMatchObject({ tapped: [seats[0]!.player, seats[1]!.player], of: 3 });
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
   });
 });
 
 describe("Skip in Learn the game (design §14)", () => {
-  it("the one person's tap skips: the 10 s early end after their move, and the result window", async () => {
+  it("the one person's tap skips: the 10 s early end after their move, and the alibi window", async () => {
     const who = (await req("POST", "/auth/guest", null, { nickname: "Kit" })).session!;
     const gameId = (await req("POST", "/games/learn", who, {})).body.id;
     const me = await Client.open(gameId, who);
@@ -343,11 +344,9 @@ describe("Skip in Learn the game (design §14)", () => {
     await me.tap();
     expect((await load(gameId)).phase).toEqual({ kind: "alibi", round: 1 });
     await me.send({ cmd: { type: "postAlibi", round: 1, room: "lobby" } });
-    await me.tap();
     await app.live.botsIdle();
-    expect((await load(gameId)).phase).toEqual({ kind: "result", round: 1 });
     await me.barrier();
-    expect(me.control().skip).toMatchObject({ tapped: [], of: 1 });
+    expect(me.control().skip).toMatchObject({ window: "alibi:1", tapped: [], of: 1 });
     await me.tap();
     expect((await load(gameId)).phase).toEqual({ kind: "planning", round: 2 });
   });
@@ -356,10 +355,12 @@ describe("Skip in Learn the game (design §14)", () => {
 describe("Skip across a restart (design §17.3)", () => {
   it("taps are lost with the server's memory: never a skip without every person's tap in this window", async () => {
     const { id, seats } = await startGame(2);
-    const [host, guest] = await Promise.all(seats.slice(0, 2).map((s) => Client.open(id, s.who))) as [Client, Client];
-    await until(id, "result");
+    const cs = await Promise.all(seats.map((s) => Client.open(id, s.who)));
+    await posted(id, cs);
+    const [host, guest] = cs as [Client, Client];
     await host.tap();
     await guest.tap();
+    cs[2]!.ws.terminate();
     host.ws.terminate();
     guest.ws.terminate();
     await app.close();
@@ -367,7 +368,7 @@ describe("Skip across a restart (design §17.3)", () => {
     const third = await Client.open(id, seats[2]!.who);
     expect(third.control().skip).toMatchObject({ tapped: [], of: 3 });
     await third.tap();
-    expect((await load(id)).phase).toEqual({ kind: "result", round: 1 });
+    expect((await load(id)).phase).toEqual({ kind: "alibi", round: 1 });
   });
 });
 

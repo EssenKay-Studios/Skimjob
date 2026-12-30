@@ -32,9 +32,9 @@ export interface Opinion {
   readonly suspicion: ReadonlyMap<PlayerId, number>;
 }
 
-export const NO_OPINION: Opinion = { suspicion: new Map() };
+const NO_OPINION: Opinion = { suspicion: new Map() };
 
-/** What a whisper adds to suspicion, on the board's scale (design §15.4: one ⚠ is 1 point): a lie caught counts like a ⚠, a warning three quarters of one, at full belief (two from trusted senders carry Honest to a vote). */
+/** What a whisper adds to suspicion, on `learned`'s scale (1 point a doubt): a lie caught counts as one doubt, a warning three quarters of one, at full belief. */
 export const WHISPER_WEIGHTS = { lie: 1, whispered: 0.75 } as const;
 
 /** Its chance of lying in a whisper or a plan: liars with little team spirit (Honest and Cautious never do). */
@@ -96,9 +96,7 @@ export function opinionOf(view: PlayerView, p: Personality, heard: readonly Hear
     else if (whisper.kind === "seen") {
       const round = whisper.round - 1;
       const mine = ofType(view.caseFile, "roomSighting").find((e) => e.round === round);
-      // design §11.1: nobody is seen in a blacked-out room, so it can't check a sighting there.
-      const blind = ofType(view.ledger, "powerCut").some((e) => e.round === round && e.room === mine?.room);
-      const known = whisper.player === me || (!blind && (mine?.room === whisper.room || mine?.others.includes(whisper.player)));
+      const known = whisper.player === me || mine?.room === whisper.room || mine?.others.includes(whisper.player);
       if (known) {
         const really = whisper.player === me ? mine?.room : mine?.others.includes(whisper.player) ? mine.room : null;
         if (really !== whisper.room) add(from, w.lie);

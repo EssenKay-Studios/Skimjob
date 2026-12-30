@@ -1,5 +1,5 @@
 // Scheduler: turns the game state into wall-clock deadlines and sends each one
-// to the engine when it falls due. design §4.1, §11.1; docs/m2-plan.md M2-4
+// to the engine when it falls due. design §4.1
 //
 // - After every change (inside the game's lock) `reconcile` works out which
 //   deadlines the state calls for (`planDeadlines`, one rule per deadline
@@ -7,8 +7,6 @@
 //   their due time, ones the game has moved past are deleted, and the rest
 //   keep the due time they were given. So a restart changes nothing, and a
 //   fired deadline is gone once its change is stored.
-// - No round or result window runs while a meeting is open: each
-//   phase has its own deadlines (design §4.1, §9.3), so nothing needs pausing.
 // - A host pause (M2-13, `games.paused_at`) stops every row, `roundEarly`
 //   included (`paused_at` is set); on resume each moves on by the pause. The
 //   host's extend moves the current phase's rows on (`extendKeys`).
@@ -24,13 +22,12 @@
 //   (`botPlan:<round>:<turn>`) and the hard stop before the round's deadline
 //   (`botsLockIn:<round>`). They wake the bots, change no engine state and are
 //   left out of the clients' timers.
-import { alibisIn, isOver, lockedIn, rulesetOf, voted, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
+import { alibisIn, isOver, lockedIn, rulesetOf, type Deadline, type GameState, type SystemCommand } from "@skimjob/engine";
 import type { FastifyBaseLogger } from "fastify";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { SystemRefused } from "./live";
-import type { SessionLength } from "./settings";
-import { scaleTiming, TIMINGS, type Timing } from "./timing";
+import { scaleTiming, TIMING, type Timing } from "./timing";
 
 /** Wakes the bots (live.ts): to plan up to `turn` in the round's plan order, or with `turn` null to lock every bot in now (design §17.3, §19.3). */
 export interface BotsWake {
@@ -48,7 +45,7 @@ export interface BotWaits {
 }
 
 export interface PlannedDeadline {
-  /** Unique per game and never reused once fired, e.g. `round:3`, `openMeeting:meeting-1`. */
+  /** Unique per game and never reused once fired, e.g. `round:3`, `alibi:3`. */
   readonly key: string;
   readonly command: ScheduledCommand;
   /** When it falls due, if it is new now (an existing row keeps its own). */
@@ -59,8 +56,8 @@ const advance = (deadline: Deadline): SystemCommand => ({ type: "advance", deadl
 
 /**
  * The deadlines the host's extend moves on (M2-13, design §15): the round being
- * planned, the alibi window (design §10) and the open vote window, each with its
- * early end (set once everyone has acted, §17.3), or the result window. None in other phases.
+ * planned and the alibi window (design §10), each with its early end (set once
+ * everyone has acted, §17.3). None in other phases.
  */
 export function extendKeys(s: GameState): readonly string[] {
   switch (s.phase.kind) {
@@ -68,16 +65,12 @@ export function extendKeys(s: GameState): readonly string[] {
       return [`round:${s.phase.round}`, `roundEarly:${s.phase.round}`, `botsLockIn:${s.phase.round}`];
     case "alibi":
       return [`alibi:${s.phase.round}`, `alibiEarly:${s.phase.round}`];
-    case "result":
-      return [`result:${s.phase.round}`];
-    case "meeting":
-      return [`closeMeeting:${s.phase.meetingId}`, `closeMeetingEarly:${s.phase.meetingId}`];
     default:
       return [];
   }
 }
 
-/** Every seat is in `done` (has locked in its move, posted its alibi or voted). */
+/** Every seat is in `done` (has locked in its move or posted its alibi). */
 const everyone = (s: GameState, done: readonly string[]): boolean => s.playerOrder.length > 0 && done.length === s.playerOrder.length;
 /**
  * An untimed ruleset (Learn the game, owner 19 Nov) puts no clock on its people: a window has no deadline
@@ -90,10 +83,8 @@ const actedAll = (s: GameState, done: readonly string[]): boolean =>
 
 /**
  * The Skip (design §17.3): the command that closes the current window now, exactly as
- * its deadline would, or null while there is nothing to skip. Planning, the alibi window and a vote
- * window only once everyone has acted (`actedAll`, so their early end is set); the result window and
- * a meeting's wait for its locked slot at any time (nobody owes an act there). Never the emergency's
- * notice (no countdown shows it) nor the Bail choice, which always runs its full length (§9.6).
+ * its deadline would, or null while there is nothing to skip: planning and the alibi window
+ * only once everyone has acted (`actedAll`, so their early end is set).
  */
 export function skipCommand(s: GameState): SystemCommand | null {
   const p = s.phase;
@@ -102,21 +93,10 @@ export function skipCommand(s: GameState): SystemCommand | null {
       return actedAll(s, lockedIn(s)) ? advance({ kind: "round", round: p.round }) : null;
     case "alibi":
       return actedAll(s, alibisIn(s)) ? advance({ kind: "alibi", round: p.round }) : null;
-    case "meeting":
-      return actedAll(s, voted(s)) ? advance({ kind: "closeMeeting", meetingId: p.meetingId }) : null;
-    case "result":
-      return s.pendingEmergency ? null : advance({ kind: "result", round: p.round });
-    case "awaitingMeeting":
-      return s.scheduledMeeting ? advance({ kind: "openMeeting", meetingId: s.scheduledMeeting.meetingId }) : null;
     default:
       return null;
   }
 }
-
-/** Strict ISO 8601 with a zone (Date.parse alone reads labels like "meeting-1" loosely). */
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-/** A slot's time in ms, or NaN if it isn't an ISO time (the engine's slots are opaque labels). */
-export const slotTime = (slot: string) => (ISO_TIME.test(slot) ? Date.parse(slot) : NaN);
 
 type Rule = (s: GameState, t: Timing, now: number) => readonly PlannedDeadline[];
 
@@ -124,10 +104,10 @@ type Rule = (s: GameState, t: Timing, now: number) => readonly PlannedDeadline[]
  * One rule per deadline kind; the mapped type makes a new engine `Deadline`
  * kind fail typecheck until it has a rule here.
  */
-export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeeting"]: Rule } = {
+export const DEADLINE_RULES: { readonly [K in Deadline["kind"]]: Rule } = {
   // The round being planned. design §4.1
   // Once every seat has locked in, `roundEarly:<n>` resolves it `earlyEndMs` later (owner, 2 Nov; 10 s in
-  // every preset, owner 18 Nov): set once, so nothing restarts it; whichever row falls due first
+  // owner 18 Nov): set once, so nothing restarts it; whichever row falls due first
   // resolves the round, and the other one is dropped with it. design §4.1, §5.1, §17.3
   round: (s, t, now) => {
     if (s.phase.kind !== "planning") return [];
@@ -147,54 +127,6 @@ export const DEADLINE_RULES: { readonly [K in Deadline["kind"] | "scheduleMeetin
     if (actedAll(s, alibisIn(s))) out.push({ key: `alibiEarly:${round}`, command, dueAt: now + t.earlyEndMs });
     return out;
   },
-  // The result window, when an emergency can be called; once one is, the next round waits for its meeting. design §9.3
-  result: (s, t, now) =>
-    s.phase.kind === "result" && !s.pendingEmergency
-      ? [{ key: `result:${s.phase.round}`, command: advance({ kind: "result", round: s.phase.round }), dueAt: now + t.resultMs }]
-      : [],
-  // A meeting is due and nobody locked a slot: the server picks one. design §9.4
-  // Auto-scheduled presets open it at once whatever the slot, so they name it after the meeting (no wall
-  // time in the log, so a retried deadline can't change the game); others pick a time.
-  scheduleMeeting: (s, t, now) =>
-    s.phase.kind === "awaitingMeeting" && !s.scheduledMeeting
-      ? [
-          {
-            key: `scheduleMeeting:${s.phase.meetingId}`,
-            command: { type: "scheduleMeeting", meetingId: s.phase.meetingId, slot: t.autoMeetings ? s.phase.meetingId : new Date(now + t.meetingLeadMs).toISOString() },
-            dueAt: now,
-          },
-        ]
-      : [],
-  // An emergency after its notice; a due regular meeting or briefing at its slot. design §9.3, §9.4
-  openMeeting: (s, t, now) => {
-    const out: PlannedDeadline[] = [];
-    if (s.pendingEmergency) {
-      const meetingId = s.pendingEmergency.meetingId;
-      out.push({ key: `openMeeting:${meetingId}`, command: advance({ kind: "openMeeting", meetingId }), dueAt: now + t.emergencyNoticeMs });
-    }
-    if (s.phase.kind === "awaitingMeeting" && s.scheduledMeeting) {
-      const { meetingId, slot } = s.scheduledMeeting;
-      const at = slotTime(slot);
-      const dueAt = t.autoMeetings || !Number.isFinite(at) ? now : Math.max(now, at);
-      out.push({ key: `openMeeting:${meetingId}`, command: advance({ kind: "openMeeting", meetingId }), dueAt });
-    }
-    return out;
-  },
-  // The vote window; it ends early, as a round does, once every seat has voted (sealed votes count;
-  // `closeMeetingEarly:<id>`). design §9.5, §17.3
-  closeMeeting: (s, t, now) => {
-    if (s.phase.kind !== "meeting") return [];
-    const { meetingId } = s.phase;
-    const command = advance({ kind: "closeMeeting", meetingId });
-    const out: PlannedDeadline[] = untimed(s) ? [] : [{ key: `closeMeeting:${meetingId}`, command, dueAt: now + t.meetingMs }];
-    if (actedAll(s, voted(s))) out.push({ key: `closeMeetingEarly:${meetingId}`, command, dueAt: now + t.earlyEndMs });
-    return out;
-  },
-  // Always the full window: it is set once, here, and a Bail choice doesn't touch it. design §9.6
-  resolveShakedown: (s, t, now) =>
-    s.phase.kind === "shakedownPending"
-      ? [{ key: `resolveShakedown:${s.phase.meetingId}`, command: advance({ kind: "resolveShakedown", meetingId: s.phase.meetingId }), dueAt: now + t.shakedownWindowMs }]
-      : [],
 };
 
 /** Every deadline the state calls for. An ended game has none. */
@@ -228,12 +160,12 @@ export interface Scheduler {
   /** Sends every due deadline (oldest first). Returns how many were sent. */
   tick(): Promise<number>;
   /**
-   * Moves the current phase's deadlines (`extendKeys`) on by the preset's
-   * `extendMs`. Call inside the game's lock, then `reconcile`. Returns the ms
-   * added, or null if nothing in this phase can be extended.
+   * Moves the current phase's deadlines (`extendKeys`) on by `extendMs`. Call
+   * inside the game's lock, then `reconcile`. Returns the ms added, or null if
+   * nothing in this phase can be extended.
    */
   extend(gameId: string, state: GameState): Promise<number | null>;
-  /** Forgets the game's cached timing and timers (its session length or rows changed outside `reconcile`). */
+  /** Forgets the game's cached timers (its rows changed outside `reconcile`). */
   forget(gameId: string): void;
   start(intervalMs: number): void;
   stop(): void;
@@ -241,7 +173,7 @@ export interface Scheduler {
    * The game's deadlines as clients may see them (the HUD countdown): every
    * one comes from public state, so none says anything hidden. An early end
    * shows that the whole crew has acted, which the owner made public (18 Nov,
-   * design §17.3), even where ballots are hidden. Oldest first.
+   * design §17.3). Oldest first.
    */
   timers(gameId: string): Promise<readonly Timer[]>;
 }
@@ -288,11 +220,11 @@ export function createScheduler(deps: {
   readonly system: (gameId: string, command: ScheduledCommand, key: string) => Promise<unknown>;
   /** Re-runs the game's after-change step (`live.settle`), so `reconcile` re-plans its deadlines. */
   readonly resync: (gameId: string) => Promise<unknown>;
-  /** TIME_SCALE (config.ts): multiplies every preset's wall times. Default 1. */
+  /** TIME_SCALE (config.ts): multiplies every wall time. Default 1. */
   readonly timeScale?: number;
 }): Scheduler {
   const { db, clock, log } = deps;
-  const timings = new Map<string, Timing>();
+  const timing: Timing = scaleTiming(TIMING, deps.timeScale ?? 1);
   let timer: ReturnType<typeof setInterval> | null = null;
   /** Games whose deadlines are being sent now: a later tick skips them, not the others. */
   const busy = new Set<string>();
@@ -300,15 +232,6 @@ export function createScheduler(deps: {
   const retries = new Map<string, { failures: number; at: number }>();
   /** Each game's deadlines as of its last reconcile (memory only; read from the table after a restart). */
   const known = new Map<string, readonly Timer[]>();
-
-  const timingOf = async (gameId: string): Promise<Timing> => {
-    const known = timings.get(gameId);
-    if (known) return known;
-    const [row] = await db.query<{ length: SessionLength | null }>("select settings->>'sessionLength' as length from games where id = $1", [gameId]);
-    const timing = scaleTiming(TIMINGS[row?.length ?? "1h"] ?? TIMINGS["1h"], deps.timeScale ?? 1);
-    timings.set(gameId, timing);
-    return timing;
-  };
 
   /** Sends the game's due deadlines one by one (oldest first), re-reading after each: one may drop another. */
   const tickGame = async (gameId: string): Promise<number> => {
@@ -363,9 +286,7 @@ export function createScheduler(deps: {
   const scheduler: Scheduler = {
     async reconcile(gameId, state, bots) {
       const now = clock.now();
-      const timing = await timingOf(gameId);
       const planned = new Map([...planDeadlines(state, timing, now), ...botDeadlines(state, timing, now, bots)].map((d) => [d.key, d]));
-      if (isOver(state.phase)) timings.delete(gameId);
       const timers = await db.transaction(async (tx) => {
         // The host's pause stops every row, whatever its kind. M2-13
         const [game] = await tx.query<{ paused: boolean }>("select paused_at is not null as paused from games where id = $1", [gameId]);
@@ -437,7 +358,7 @@ export function createScheduler(deps: {
     async extend(gameId, state) {
       const keys = extendKeys(state);
       if (keys.length === 0) return null;
-      const ms = (await timingOf(gameId)).extendMs;
+      const ms = timing.extendMs;
       const rows = await db.query<{ key: string }>(
         "update deadlines set due_at = due_at + ($3::float8 / 1000) * interval '1 second', length_ms = length_ms + $3::bigint where game_id = $1 and key = any($2::text[]) returning key",
         [gameId, keys, ms],
@@ -448,7 +369,6 @@ export function createScheduler(deps: {
     },
 
     forget(gameId) {
-      timings.delete(gameId);
       known.delete(gameId);
     },
 

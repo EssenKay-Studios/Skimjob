@@ -41,8 +41,8 @@ export function BankSection() {
   const [layout, setLayout] = useState<"auto" | "wide" | "stacked">("auto");
   const [hot, setHot] = useState<"calm" | "hot">("calm");
   const [lock, setLock] = useState<"open" | "lockdown">("open");
-  const [raid, setRaid] = useState<"none" | "raided" | "dark" | "reopened">("none");
-  const [bells, setBells] = useState<"lit" | "preview" | "hidden">("lit");
+  const [raid, setRaid] = useState<"none" | "raided">("none");
+  const [bells, setBells] = useState<"lit" | "preview">("lit");
   const [bank, setBank] = useState<"full" | "half" | "empty">("full");
   const [room, setRoom] = useState<BankRoomId | null>("vault");
   const rooms: readonly string[] = TIERS[tier];
@@ -54,7 +54,7 @@ export function BankSection() {
     ...(rooms.includes("serverRoom") && { serverRoom: [crew(6, { bot: true, expression: "smug" })] }),
     ...(rooms.includes("managersOffice") && { managersOffice: [crew(9), crew(10, { expression: "smug" }), crew(11, { bot: true })] }),
   };
-  const bell = (lit: number): RoomBell => (bells === "hidden" ? { lit, hidden: true } : bells === "preview" ? { lit, preview: 2 } : { lit });
+  const bell = (lit: number): RoomBell => (bells === "preview" ? { lit, preview: 2 } : { lit });
   const bellRooms = Object.fromEntries(rooms.filter((r) => raid === "none" || r !== "depositBoxes").map((r, i) => [r, bell(i % BANK_JOB.alarm.bulbs)]));
   return (
     <ArtSection id="bank" title="Bank cutaway" note="M2-9, S4.1 · tap a room to select it · dashed crook = an alibi claim · blue, faded crook with a camera = seen on camera · Lockdown rooms can't be picked · a raided room is taped with a siren and no bell · the Vault's pile shrinks" wide>
@@ -118,8 +118,6 @@ export function BankSection() {
           options={[
             { value: "none", label: "None" },
             { value: "raided", label: "Taped" },
-            { value: "dark", label: "Power cut" },
-            { value: "reopened", label: "Reopened" },
           ]}
           value={raid}
           onChange={setRaid}
@@ -130,7 +128,6 @@ export function BankSection() {
           options={[
             { value: "lit", label: "Lit" },
             { value: "preview", label: "Preview" },
-            { value: "hidden", label: "Hidden" },
           ]}
           value={bells}
           onChange={setBells}
@@ -157,8 +154,6 @@ export function BankSection() {
           onRoomSelect={(r) => setRoom((cur) => (cur === r ? null : r))}
           closed={lock === "lockdown" ? ["office"] : []}
           taped={raid === "raided" && rooms.includes("depositBoxes") ? { depositBoxes: BANK_JOB.alarm.tapedRounds } : {}}
-          dark={raid === "dark" ? ["vault"] : []}
-          reopened={raid === "reopened" && rooms.includes("depositBoxes") ? ["depositBoxes"] : []}
           bells={bellRooms}
           pile={bank === "full" ? 1 : bank === "half" ? 0.5 : 0}
           occupants={occupants}

@@ -1,6 +1,6 @@
 // Render checks for the chat panel (M2-8b): plain text only, evidence cards
-// say they're verified and that cameras can be fooled, DM notices, unread
-// badges, limits feedback. design §12.1
+// say they're verified, DM notices, unread
+// badges, limits feedback. design §15.2
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -88,7 +88,7 @@ describe("ChatPanel", () => {
     expect(panel({ chat, thread: "dm:p3" })).not.toContain("New messages ↓");
   });
 
-  it("shows others' DMs as notices in the crew feed (design §12.1)", () => {
+  it("shows others' DMs as notices in the crew feed (design §15.2)", () => {
     const out = panel({ chat: state([], [{ from: "p2", to: "p3", at: at(1) }]) });
     expect(out).toContain("Ben is DMing Cyd");
   });
@@ -100,14 +100,14 @@ describe("ChatPanel", () => {
   });
 });
 
-describe("EvidenceCardView (design §12.1)", () => {
+describe("EvidenceCardView (design §15.2)", () => {
   const card = { type: "roomSighting", payload: { player: "p2", round: 1, room: "vault", others: ["p3"] } };
   const ctx = { me: "p1", name: (p: string) => people.find((x) => x.id === p)?.name ?? p };
 
-  it("is marked verified and warns that cameras can be tampered with", () => {
+  it("is marked verified", () => {
     const out = renderToStaticMarkup(createElement(EvidenceCardView, { card, from: "p2", ctx, seed: "t" }));
     expect(out).toContain("Verified case file");
-    expect(out).toContain("The app really showed this to Ben. Cameras can be tampered with.");
+    expect(out).toContain("The app really showed this to Ben.");
     expect(out).toContain("Ben");
     expect(out).toContain("Vault");
   });

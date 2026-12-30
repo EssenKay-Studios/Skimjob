@@ -1,4 +1,4 @@
-// In-game chat: crew chat, DMs and evidence cards. design §12.1; docs/m2-plan.md M2-8
+// In-game chat: crew chat, DMs and evidence cards. design §15.2; docs/m2-plan.md M2-8
 //
 // Server-side only (not engine events): messages live in `chat_messages` and
 // go out over the game socket (live.ts).
@@ -9,11 +9,8 @@
 // - An evidence card names one entry of the sender's own case file by `seq`;
 //   the server re-reads it from their `viewFor`, copies `type` + payload (the
 //   event without `type`, `visibility` or `seq`) and marks it verified. Typed
-//   text is never verified. Secret-mode ballots can't be shared (decisions.md),
-//   nor can anything that states a role or faction (engine `revealsRole`).
-//   "Verified" means only "from their own case file": a camera feed can be
-//   false (a Hacker loop), so the client shows the
-//   card with the web's `EVIDENCE_CARD_NOTE` (design §12.1, v2 §2).
+//   text is never verified. "Verified" means only "from their own case file"
+//   (design §15.2).
 // - Text is plain text: stored and sent as typed. Clients must render it as
 //   text, never as HTML.
 // - A bot-to-bot whisper is a DM like any other: its two seats (both bots) get
@@ -24,7 +21,7 @@
 //   never DMs a person. What a person types in crew chat may be read as a note
 //   for the bots (llm/read.ts), kept in the same server-only `whisper` column.
 import type { Heard, Whisper } from "@skimjob/bots";
-import { revealsRole, viewFor, type GameState, type PlayerId, type PlayerView } from "@skimjob/engine";
+import { viewFor, type GameState, type PlayerId, type PlayerView } from "@skimjob/engine";
 import type { Clock } from "./clock";
 import type { Db } from "./db";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_CHARS, CHAT_MAX_MARKS, CHAT_RATE, hasVisibleText } from "./settings";
@@ -109,26 +106,12 @@ export function parseChatRequest(chat: unknown): Result<ChatRequest> {
 
 /**
  * The card for entry `seq` of the case file in `view` (the sender's own,
- * re-read by the server, never sent by the client), without seq or visibility. design §12.1
+ * re-read by the server, never sent by the client), without seq or visibility. design §15.2
  */
-export function evidenceCard(view: PlayerView, seq: number): Result<EvidenceCard> {
+function evidenceCard(view: PlayerView, seq: number): Result<EvidenceCard> {
   const entry = view.caseFile.find((e) => e.seq === seq);
   if (!entry) return { ok: false, reason: "that isn't an entry of your case file" };
-  const event = entry.event;
-  // design §8: roles are claimed "truthfully or as a bluff"; a verified role
-  // card (your deal, an Inside tip, allies) would end bluffing.
-  if (revealsRole(event)) return { ok: false, reason: "role cards can't be shared: role claims stay unverified" };
-  // design §11.2: a secret ballot stays secret, so it can't be made provable either.
-  if (event.visibility.kind === "secret") return { ok: false, reason: "secret ballots can't be shared" };
-  // design §11.2 hidden-then-revealed: no proving a ballot while its vote is
-  // open. A ballot cast in a meeting can be shared once that meeting closed;
-  // a sealed vote is a ballot for a meeting still to come, so never (its cast
-  // ballot can be, after the meeting).
-  if (event.type === "voteSealed") return { ok: false, reason: "sealed votes can't be shared" };
-  if (event.type === "voteCast" && !view.ledger.some((e) => e.event.type === "meetingClosed" && e.event.meetingId === event.meetingId)) {
-    return { ok: false, reason: "ballots can be shared once the meeting has closed" };
-  }
-  const { type, visibility: _visibility, ...payload } = event;
+  const { type, visibility: _visibility, ...payload } = entry.event;
   return { ok: true, value: { type, payload } };
 }
 
@@ -184,7 +167,7 @@ export function createChat(db: Db, clock: Clock): Chat {
 
   const dmNoticesOn = async (gameId: string) => {
     const [row] = await db.query<{ on: boolean | null }>("select (settings->>'dmNotices')::boolean as on from games where id = $1", [gameId]);
-    return row?.on ?? true; // design §12.1: on by default
+    return row?.on ?? true; // design §15.2: on by default
   };
 
   /** Stores a checked message; the DM notice too, if the host left notices on. */

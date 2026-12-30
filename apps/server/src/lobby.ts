@@ -11,7 +11,6 @@ import { validateConfig, type GameConfig } from "@skimjob/engine";
 import { createGuestUser, type Sessions, type User } from "./auth";
 import type { Db, Queryable } from "./db";
 import type { GameStatus, GameStore } from "./store";
-import { TIMINGS } from "./timing";
 import { BOT_NAMES, checkNickname, DEFAULT_SETTINGS, isSettingKey, isBotName, botName, MY_GAMES_LIMIT, nicknameKey, parseSettings, storedSettings, type LobbySettings } from "./settings";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,11 +45,6 @@ export interface LobbyView {
   readonly inviteCode: string;
   readonly settings: LobbySettings;
   readonly youAreHost: boolean;
-  /**
-   * Meetings open as soon as they are due (the 15 min, 1 h and 3 h presets),
-   * so the game screen offers no slot proposals. design §9.4, M2-7
-   */
-  readonly autoMeetings: boolean;
   /** Seats needed to start, and the most a game can have (bots included). */
   readonly minSeats: number;
   readonly maxSeats: number;
@@ -114,7 +108,6 @@ function view(game: GameRow, seats: readonly SeatRow[], user: User): LobbyView {
     // Games made before a setting existed get its default; settings no longer read are dropped.
     settings: storedSettings(game.settings),
     youAreHost: game.host_user_id === user.id,
-    autoMeetings: (TIMINGS[game.settings.sessionLength] ?? TIMINGS[DEFAULT_SETTINGS.sessionLength]).autoMeetings,
     minSeats: MIN_PLAYERS,
     maxSeats: MAX_PLAYERS,
     seats: seats.map((s) => ({
@@ -221,9 +214,9 @@ export function lobbyRoutes(
   });
 
   // Learn the game (design §14): a single-player game under the Learn ruleset, started at once:
-  // you plus a bot for every other seat, on the shortest session preset.
+  // you plus a bot for every other seat.
   app.post("/games/learn", async (req, reply) => {
-    const { id, user } = await openLobby(req, { ...DEFAULT_SETTINGS, sessionLength: "15m" });
+    const { id, user } = await openLobby(req, DEFAULT_SETTINGS);
     await store.withGameLock(id, async () => {
       for (let seat = 1; seat < LEARN_SEATS; seat++) {
         await db.query("insert into seats (game_id, seat_no, nickname, is_bot, bot_personality) values ($1, $2, $3, true, $4)", [id, seat, botName(BOT_NAMES[seat - 1]!), DEFAULT_BOT]);
@@ -240,11 +233,10 @@ export function lobbyRoutes(
   // "My games" (m2-plan M2-12): every game the user has a seat in, live ones first, newest first.
   app.get("/me/games", async (req) => {
     const user = await signedIn(req);
-    const rows = await db.query<{ id: string; status: GameRow["status"]; nickname: string; you_host: boolean; host: string | null; seats: number; session_length: string | null }>(
+    const rows = await db.query<{ id: string; status: GameRow["status"]; nickname: string; you_host: boolean; host: string | null; seats: number }>(
       `select g.id, g.status, s.nickname, g.host_user_id = $1 as you_host,
          (select h.nickname from seats h where h.game_id = g.id and h.user_id = g.host_user_id) as host,
-         (select count(*) from seats x where x.game_id = g.id)::int as seats,
-         g.settings->>'sessionLength' as session_length
+         (select count(*) from seats x where x.game_id = g.id)::int as seats
        from seats s join games g on g.id = s.game_id
        where s.user_id = $1
        order by g.status = 'ended', g.updated_at desc, g.created_at desc
@@ -259,7 +251,6 @@ export function lobbyRoutes(
         youAreHost: r.you_host,
         host: r.host,
         seats: Number(r.seats),
-        sessionLength: r.session_length ?? DEFAULT_SETTINGS.sessionLength,
       })),
     };
   });
@@ -378,14 +369,12 @@ export function lobbyRoutes(
   });
 }
 
-/** The engine config for a lobby: seats in seat order, bank job, the host's role list, events and vote setting. design §16 */
+/** The engine config for a lobby: seats in seat order, bank job, and the host's events setting. design §16 */
 export function gameConfig(settings: LobbySettings, seats: readonly Pick<SeatRow, "seat_no" | "nickname" | "is_bot">[], seed: string): GameConfig {
   return {
     seed,
     players: seats.map((x) => ({ id: playerIdFor(x.seat_no), name: x.nickname, isBot: x.is_bot })),
     job: "bank",
-    roleList: settings.roleList,
     eventsEnabled: settings.eventsEnabled,
-    voteVisibility: settings.voteVisibility,
   };
 }

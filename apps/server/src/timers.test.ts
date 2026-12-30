@@ -1,5 +1,5 @@
 // The countdown's deadlines on the live channel, and TIME_SCALE. docs/m2-plan.md M2-6
-// (the game screen's HUD); design §4.1, §5.4, §11.1
+// (the game screen's HUD); design §4.1, §5.4
 import type { PlayerView } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import type { LobbyView } from "./lobby";
 import { buildServer } from "./server";
 import { serverDeps } from "./startup";
 import { testDb } from "./testkit";
-import { scaleTiming, TIMINGS } from "./timing";
+import { scaleTiming, TIMING } from "./timing";
 
 const quick = { interval: 1, timeout: 5000 };
 const T0 = Date.UTC(2026, 10, 1);
@@ -33,7 +33,7 @@ async function setup(timeScale = 1) {
     return { body: res.json() as LobbyView, session: res.cookies.find((c) => c.name === SESSION_COOKIE)?.value ?? null };
   };
   const host = (await call("/auth/guest", null, { nickname: "Host" })).session!;
-  const game = (await call("/games", host, { settings: { sessionLength: "15m" } })).body;
+  const game = (await call("/games", host, { settings: {} })).body;
   const guest = (await call(`/invites/${game.inviteCode}/join`, null, { nickname: "Guest" })).session!;
   await call(`/invites/${game.inviteCode}/join`, null, { nickname: "Guest 2" });
   await call(`/games/${game.id}/start`, host);
@@ -63,7 +63,7 @@ describe("timers on the live channel", () => {
     const b = await open(app, id, guest);
     const first = b.views().at(-1)!;
     expect(first.now).toBe(T0);
-    expect(first.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs, lengthMs: TIMINGS["15m"].roundMs, pausedAt: null }]);
+    expect(first.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMING.roundMs, lengthMs: TIMING.roundMs, pausedAt: null }]);
 
     // A's lock-in is public (owner decision, 2 Nov); a change after it is hidden: B gets nothing new,
     // not even a fresh `now`. design §5.1
@@ -76,48 +76,26 @@ describe("timers on the live channel", () => {
     await b.send({}); // a barrier through the game's lock
     expect(b.raw.slice(before).some((t) => "view" in JSON.parse(t))).toBe(false);
 
-    // The round's deadline passes: the alibi window's timer replaces it, then the result window's. design §10, §9.3
-    clock.advance(TIMINGS["15m"].roundMs);
+    // The round's deadline passes: the alibi window's timer replaces it, then round 2's. design §10
+    clock.advance(TIMING.roundMs);
     await app.scheduler.tick();
     await vi.waitFor(() => expect(b.view().phase.kind).toBe("alibi"), quick);
-    expect(b.views().at(-1)!.timers).toEqual([{ key: "alibi:1", dueAt: clock.now() + TIMINGS["15m"].alibiMs, lengthMs: TIMINGS["15m"].alibiMs, pausedAt: null }]);
-    clock.advance(TIMINGS["15m"].alibiMs);
+    expect(b.views().at(-1)!.timers).toEqual([{ key: "alibi:1", dueAt: clock.now() + TIMING.alibiMs, lengthMs: TIMING.alibiMs, pausedAt: null }]);
+    clock.advance(TIMING.alibiMs);
     await app.scheduler.tick();
-    await vi.waitFor(() => expect(b.view().phase.kind).toBe("result"), quick);
-    const result = b.views().at(-1)!;
-    expect(result.timers).toEqual([{ key: "result:1", dueAt: clock.now() + TIMINGS["15m"].resultMs, lengthMs: TIMINGS["15m"].resultMs, pausedAt: null }]);
-    expect(result.now).toBe(clock.now());
+    await vi.waitFor(() => expect(b.view().phase).toEqual({ kind: "planning", round: 2 }), quick);
+    const next = b.views().at(-1)!;
+    expect(next.timers).toEqual([{ key: "round:2", dueAt: clock.now() + TIMING.roundMs, lengthMs: TIMING.roundMs, pausedAt: null }]);
+    expect(next.now).toBe(clock.now());
     a.ws.close();
     b.ws.close();
     await app.close();
   });
 
-  it("the result window's timer, then the emergency's notice in its place, then the meeting's close timer. design §9.3", async () => {
-    const { app, clock, id, host, guest } = await setup();
-    const a = await open(app, id, host);
-    await open(app, id, guest);
-    const t = TIMINGS["15m"];
-    clock.advance(t.roundMs);
-    await app.scheduler.tick();
-    clock.advance(t.alibiMs); // design §10
-    await app.scheduler.tick();
-    await vi.waitFor(() => expect(a.view().phase.kind).toBe("result"), quick);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: "result:1", dueAt: clock.now() + t.resultMs, lengthMs: t.resultMs, pausedAt: null }]);
-    await a.send({ type: "callEmergency" });
-    await a.send({}); // a barrier through the game's lock: the reply goes out before the view
-    const meetingId = a.view().pendingEmergency!.meetingId;
-    expect(a.views().at(-1)!.timers).toEqual([{ key: `openMeeting:${meetingId}`, dueAt: clock.now() + t.emergencyNoticeMs, lengthMs: t.emergencyNoticeMs, pausedAt: null }]);
-    clock.advance(t.emergencyNoticeMs);
-    await app.scheduler.tick();
-    await vi.waitFor(() => expect(a.view().phase.kind).toBe("meeting"), quick);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: `closeMeeting:${meetingId}`, dueAt: clock.now() + t.meetingMs, lengthMs: t.meetingMs, pausedAt: null }]);
-    await app.close();
-  });
-
-  it("TIME_SCALE shortens every preset's deadlines", async () => {
+  it("TIME_SCALE shortens the deadlines", async () => {
     const { app, id, host } = await setup(0.1);
     const a = await open(app, id, host);
-    expect(a.views().at(-1)!.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMINGS["15m"].roundMs / 10, lengthMs: TIMINGS["15m"].roundMs / 10, pausedAt: null }]);
+    expect(a.views().at(-1)!.timers).toEqual([{ key: "round:1", dueAt: T0 + TIMING.roundMs / 10, lengthMs: TIMING.roundMs / 10, pausedAt: null }]);
     await app.close();
   });
 });
@@ -139,10 +117,8 @@ describe("TIME_SCALE", () => {
     expect(serverDeps(config).timeScale).toBe(1);
   });
 
-  it("scales every wall time but keeps a zero lead at zero", () => {
-    const t = scaleTiming(TIMINGS["15m"], 0.1);
-    expect(t).toMatchObject({ roundMs: 7500, resultMs: 2000, meetingMs: 12000, emergencyNoticeMs: 2000, shakedownWindowMs: 1500, meetingLeadMs: 0, autoMeetings: true });
-    expect(scaleTiming(TIMINGS["1d"], 0.5).meetingLeadMs).toBe(TIMINGS["1d"].meetingLeadMs / 2);
-    expect(scaleTiming(TIMINGS["15m"], 1)).toBe(TIMINGS["15m"]);
+  it("scales every wall time", () => {
+    expect(scaleTiming(TIMING, 0.1)).toEqual({ roundMs: 30_000, earlyEndMs: 1000, alibiMs: 2000, extendMs: 12_000, botPlanGapMs: [100, 400], botsLockInMarginMs: 500 });
+    expect(scaleTiming(TIMING, 1)).toBe(TIMING);
   });
 });

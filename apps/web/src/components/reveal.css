@@ -1,4 +1,4 @@
-/* End-of-game reveal (M2-11): role envelopes, who won and why, the round
+/* End-of-game reveal (M2-11): stash envelopes, who won and why, the round
    timeline. ui-style "End-of-game reveal", §9 motion. Tokens only. */
 
 .reveal {
@@ -18,7 +18,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Role envelopes ---------- */
+/* ---------- Stash envelopes ---------- */
 .reveal__crew {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -74,10 +74,6 @@
 .reveal__card.is-you .reveal__who b {
   color: var(--clay-d);
 }
-.reveal__role {
-  font-weight: 650;
-  overflow-wrap: break-word;
-}
 .reveal__score {
   display: grid;
   justify-items: end;
@@ -88,12 +84,6 @@
 .reveal__card.is-void .reveal__score b {
   text-decoration: line-through;
   text-decoration-color: var(--bad);
-}
-.reveal__star {
-  margin: 0;
-  font: 400 14.5px/1.3 var(--font-hand);
-  color: var(--clay-d);
-  overflow-wrap: anywhere;
 }
 .reveal__facts {
   display: flex;
@@ -114,22 +104,6 @@
 .reveal__trend {
   color: var(--clay-d);
   max-width: 100%;
-}
-.reveal__shop {
-  display: grid;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1.3px dashed var(--ink-faint);
-}
-.reveal__shop p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.reveal__perks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
 }
 .reveal__badges {
   display: flex;
@@ -265,7 +239,7 @@
   height: 18px;
 }
 
-/* Narrow envelopes: the score caption gives its width to the role name. */
+/* Narrow envelopes: the score caption gives its width to the name. */
 @container (max-width: 260px) {
   .reveal__score .meta {
     position: absolute;

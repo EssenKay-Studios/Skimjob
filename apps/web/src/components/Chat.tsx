@@ -2,7 +2,7 @@
 // a feed of chirp-style messages with DM notices, evidence cards and game
 // events inline, and a composer with the server's length and rate limits.
 // Message text is always a React text node: never HTML, never markdown.
-// design §12.1, docs/m2-plan.md M2-8
+// design §15.2, docs/m2-plan.md M2-8
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { PlayerId } from "@skimjob/engine";
 import type { DescribeContext } from "@skimjob/engine";
@@ -59,7 +59,7 @@ export function ChatBadge({ count }: { count: number }) {
   );
 }
 
-/** A shared case-file entry: verified by the app, and honest that cameras can be fooled. design §12.1 */
+/** A shared case-file entry: verified by the app. design §15.2 */
 export function EvidenceCardView({ card, from, ctx, seed }: { card: EvidenceCard; from: PlayerId; ctx: DescribeContext; seed: string }) {
   const mine = from === ctx.me;
   return (
@@ -72,7 +72,7 @@ export function EvidenceCardView({ card, from, ctx, seed }: { card: EvidenceCard
       </p>
       <p className="evidence__text">{cardText(card, from, ctx)}</p>
       <p className="meta evidence__note">
-        The app really showed this to {mine ? "you" : ctx.name(from)}. Cameras can be tampered with.
+        The app really showed this to {mine ? "you" : ctx.name(from)}.
       </p>
     </SketchFrame>
   );

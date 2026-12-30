@@ -1,5 +1,5 @@
 // "My games" (m2-plan M2-12): the games a signed-in player holds a seat in, each a link back in.
-import type { MyGame, SessionLength } from "../api";
+import type { MyGame } from "../api";
 import { linkClick } from "../router";
 import { Chip } from "./Chip";
 import { SketchFrame } from "./SketchFrame";
@@ -9,7 +9,6 @@ const STATUS: Record<MyGame["status"], { label: string; colour: string }> = {
   running: { label: "Under way", colour: "var(--clay)" },
   ended: { label: "Finished", colour: "var(--mute)" },
 };
-const LENGTH: Record<SessionLength, string> = { "15m": "15 min", "1h": "1 hour", "3h": "3 hours", "1d": "1 day", "3d": "3 days", "1w": "1 week" };
 
 const myGameHref = (g: Pick<MyGame, "id" | "status">) => `/${g.status === "lobby" ? "lobby" : "game"}/${encodeURIComponent(g.id)}`;
 
@@ -31,7 +30,7 @@ export function MyGames({ games, seed = "my-games" }: { games: readonly MyGame[]
                   <span className="mygames__who">
                     <span className="mygames__name">{g.nickname}</span>
                     <span className="meta">
-                      {g.youAreHost ? "You're the host" : `${g.host ?? "Someone"}'s crew`} · {g.seats} {g.seats === 1 ? "seat" : "seats"} · {LENGTH[g.sessionLength] ?? g.sessionLength}
+                      {g.youAreHost ? "You're the host" : `${g.host ?? "Someone"}'s crew`} · {g.seats} {g.seats === 1 ? "seat" : "seats"}
                     </span>
                   </span>
                   <Chip colour={status.colour}>{status.label}</Chip>

@@ -58,7 +58,7 @@ const call = async (server: FastifyInstance, url: string, who: string | null, pa
 /** A started game on `server`: the host, `guests` more people, then three bots. */
 async function startGame(server: FastifyInstance, guests = 0) {
   const host = (await call(server, "/auth/guest", null, { nickname: "Host" })).session!;
-  const game = (await call(server, "/games", host, { settings: { sessionLength: "1h" } })).body;
+  const game = (await call(server, "/games", host, { settings: {} })).body;
   const people = [host];
   for (let i = 0; i < guests; i++) people.push((await call(server, `/invites/${game.inviteCode}/join`, null, { nickname: `Guest${i}` })).session!);
   for (let i = 0; i < 3; i++) await call(server, `/games/${game.id}/bots`, host);

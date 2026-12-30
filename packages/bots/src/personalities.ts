@@ -16,14 +16,6 @@ export interface Personality {
   readonly lieOnlyWhenAlone: boolean;
   /** Chance of keeping honesty above the line (pocketing less when it's close). design §7.5, §8.1 */
   readonly teamSpirit: number;
-  /** Shake down the most suspicious player once their liar score (the case board's points, design §15.4) reaches this. Lower is more suspicious. design §19.3 */
-  readonly voteAt: number;
-  /** Spend one of the crew's emergency meetings once someone's score reaches this; null never does. design §9.3 */
-  readonly emergencyAt: number | null;
-  /** Chance, each round, of buying a perk that fits its move, when its stash covers it. design §12 */
-  readonly shop: number;
-  /** Use Bail when a shakedown would take at least this many coins. design §9.6 */
-  readonly bailAt: number;
   /** Chance of spending a round in Security. design §19.3 */
   readonly watch: number;
   /**
@@ -34,32 +26,15 @@ export interface Personality {
   readonly caution: number;
   /** Chance that any one decision is made uniformly at random instead. 1 = the Random bot. */
   readonly noise: number;
-  /**
-   * How far off its own reading of the evidence can be at a vote: up to this
-   * many suspicion points either way, per player (people misjudge). Kept under
-   * one case-board point (design §15.4), so alone it never carries a vote. design §19.3
-   */
-  readonly misread: number;
-  /**
-   * How far it goes along with the crew's shared hunch at a vote (`crewHunch`
-   * in bot.ts, the same for every bot at a meeting), in suspicion points
-   * either way. Well below one case-board point (design §15.4): the evidence
-   * decides, and the hunch only settles which of two near-equal suspects the
-   * crew turns on. With no evidence, hunch and misreading together stay under
-   * every `voteAt`, so the bots skip. design §9.5, §19.3
-   */
-  readonly hunch: number;
 }
 
 export type PersonalityId = "honest" | "opportunist" | "greedy" | "cautious" | "random";
 
 /**
- * The design §19.3 bots. A dealt Mole plays its personality with Mole habits on
- * top (a ring on the loudest bell, at most once between meetings; bot.ts).
- * Placeholder numbers, to tune with the simulator.
+ * The design §19.3 bots. Placeholder numbers, to tune with the simulator.
  */
 export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
-  // Hands in nearly everything, never lies, votes on the evidence.
+  // Hands in nearly everything, never lies.
   honest: {
     name: "Honest",
     pocketChance: 0.2,
@@ -67,15 +42,9 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0,
     lieOnlyWhenAlone: true,
     teamSpirit: 1,
-    voteAt: 1,
-    emergencyAt: null,
-    shop: 0.1,
-    bailAt: 1,
     watch: 0.15,
     caution: 0.6,
     noise: 0.02,
-    misread: 0.5,
-    hunch: 0.25,
   },
   // Pockets a fair share, and covers it with a false alibi when nobody saw it.
   opportunist: {
@@ -85,17 +54,11 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.9,
     lieOnlyWhenAlone: true,
     teamSpirit: 0.7,
-    voteAt: 1,
-    emergencyAt: null,
-    shop: 0.25,
-    bailAt: 2,
     watch: 0.1,
     caution: 0.5,
     noise: 0.02,
-    misread: 0.5,
-    hunch: 0.25,
   },
-  // Pockets often and big, lies often, rarely votes: stress-tests the bells and the honesty line.
+  // Pockets often and big, lies often: stress-tests the bells and the honesty line.
   greedy: {
     name: "Greedy",
     pocketChance: 0.8,
@@ -103,15 +66,9 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.7,
     lieOnlyWhenAlone: false,
     teamSpirit: 0.2,
-    voteAt: 2,
-    emergencyAt: null,
-    shop: 0.35,
-    bailAt: 1,
     watch: 0.05,
     caution: 0.2,
     noise: 0.02,
-    misread: 0.5,
-    hunch: 0.25,
   },
   // Hands in nearly everything, lays low on the Rooftop and checks Security often; quick to suspect.
   cautious: {
@@ -121,15 +78,9 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.2,
     lieOnlyWhenAlone: true,
     teamSpirit: 1,
-    voteAt: 1,
-    emergencyAt: 3,
-    shop: 0.2,
-    bailAt: 1,
     watch: 0.35,
     caution: 0.9,
     noise: 0.02,
-    misread: 0.5,
-    hunch: 0.25,
   },
   // Every decision uniformly at random: the baseline for comparison.
   random: {
@@ -139,14 +90,8 @@ export const PERSONALITIES: Readonly<Record<PersonalityId, Personality>> = {
     lie: 0.5,
     lieOnlyWhenAlone: false,
     teamSpirit: 0,
-    voteAt: 0,
-    emergencyAt: null,
-    shop: 0.5,
-    bailAt: 1,
     watch: 0,
     caution: 0,
     noise: 1,
-    misread: 0,
-    hunch: 0,
   },
 };

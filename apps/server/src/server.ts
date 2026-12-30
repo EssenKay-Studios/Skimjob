@@ -9,7 +9,6 @@ import { liveRoutes, type Live } from "./live";
 import type { LlmProvider } from "./llm/types";
 import { hostRoutes } from "./host";
 import { HttpError, lobbyRoutes } from "./lobby";
-import { notesRoutes } from "./notes";
 import { createScheduler, type Scheduler } from "./scheduler";
 import { createGameStore, type GameStore } from "./store";
 import { stripApiPrefix, webRoutes } from "./web";
@@ -18,7 +17,7 @@ declare module "fastify" {
   interface FastifyInstance {
     /** The live game channel: system commands (scheduler, M2-4) and bot runs. */
     readonly live: Live;
-    /** Round and meeting deadlines (M2-4). */
+    /** Round and alibi deadlines (M2-4). */
     readonly scheduler: Scheduler;
   }
 }
@@ -35,7 +34,7 @@ export interface ServerDeps {
   readonly allowedOrigins?: readonly string[];
   /** How often the scheduler sends due deadlines (TICK_MS in main.ts). Unset: never on its own; tests call `app.scheduler.tick()`. */
   readonly tickMs?: number;
-  /** TIME_SCALE (config.ts): multiplies every preset's wall times (fast E2E games). Default 1. */
+  /** TIME_SCALE (config.ts): multiplies every wall time (fast E2E games). Default 1. */
   readonly timeScale?: number;
   /** Fastify's request logging; off by default (tests). */
   readonly logger?: boolean;
@@ -96,7 +95,6 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.addHook("onClose", async () => scheduler.stop());
   authRoutes(app, db, s, deps.auth ?? [], (token) => live.closeSession(token));
   lobbyRoutes(app, db, store, s, (gameId) => live.settle(gameId), deps.gameSeed, deps.seedFromRequest);
-  notesRoutes(app, db, store, s, deps.clock);
   hostRoutes(app, db, s, live, scheduler, deps.clock);
   return app;
 }

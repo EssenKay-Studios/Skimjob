@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { PlayerView } from "@skimjob/engine";
 import { Button } from "./Button";
-import { DialogSheet } from "./MeetingKit";
+import { DialogSheet } from "./Dialog";
 import { RulebookSheet } from "./Rulebook";
 import { TipsToggle } from "./TipsToggle";
 

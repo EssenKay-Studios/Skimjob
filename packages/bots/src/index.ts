@@ -4,8 +4,6 @@ export * from "./personalities";
 export * from "./suspicion";
 export * from "./bot";
 export * from "./run";
-export * from "./claims";
-export * from "./perks";
 export * from "./identity";
 export * from "./whisper";
 export * from "./plan";

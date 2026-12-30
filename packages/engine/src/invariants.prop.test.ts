@@ -10,39 +10,32 @@
 //  - handleCommand never throws, and a rejection leaves the state untouched
 //    (states are deep-frozen, so any mutation throws). [§17.2]
 //  - a command for a seat that isn't in the game is always refused. [§17.2]
-//  - loot is conserved: kitty + set-aside + stashes + coins spent on perks =
-//    loot split from rooms (less a bust round's unsplit hand-ins); the coins
-//    spent are every purchase's private cost, and its public one once planning
-//    closes; nothing goes negative; the kitty
-//    is change smaller than the crew; at the end the kitty and set-aside coins
-//    pay the getaway car. [§5.5, §6.3, §7.2, §7.7, §10, §11.3, §12]
+//  - loot is conserved: kitty + stashes = loot split from rooms (less a bust
+//    round's unsplit hand-ins); nothing goes negative; the kitty is change
+//    smaller than the crew; at the end the kitty pays the getaway car.
+//    [§5.5, §6.3, §7.2, §7.7]
 //  - coins are conserved: bank + seized + coins in the bags = the bank's
 //    start. [§6.1, §7.7]
 //  - every open room's bell is a whole number up to its size (all bulbs lit is
 //    safe; a ring past them is raided at once), a taped-off room has no bell, Wanted never goes down,
 //    and the game is over once Wanted reaches the bust line. [§5.1–§5.5]
 //  - the phase machine never sticks: until the game ends, some scheduler
-//    deadline is accepted; and every game ends. [§4.1, §11, §17.2]
-//  - phase and its companion fields agree (meeting, pendingShakedown). [§17.2]
+//    deadline is accepted; and every game ends. [§4.1, §17.2]
 //  - alibis are posted only in their round's alibi window, one per player;
 //    the window's close names everyone who played and posted none. [§4.1, §10]
 //  - replay(config, log) rebuilds the state; same seed + commands = same log. [§17.2]
 //  - viewFor never leaks: the ledger/case file are exactly what canSee allows,
-//    and changing anything hidden from a player leaves their view identical. [§13, §17.2, §11.2]
-//  - every player gets a role, at most two copies (two only at 11–12), eyes
-//    and shadows within one. [§11.3]
+//    and changing anything hidden from a player leaves their view identical. [§13, §17.2]
 //  - the end-of-game ranking matches the final stashes; the winners are the
-//    top group (success), the Mole and Fixer holders in it (sunk by theft,
-//    their handlers' rule), and on a bust the escapees with the biggest stash
-//    among them. [§5.5, §8]
+//    top group (success), nobody (sunk by theft), and on a bust the escapees
+//    with the biggest stash among them. [§5.5, §8]
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { BANK_JOB, MAX_ROLE_COPIES, ROLES } from "@skimjob/content";
-import type { Command, GameConfig, GameEvent, GameState, Move, PlayerId, PlayerState, RoleListSetting, VoteChoice, VoteVisibility } from "./types";
-import { REVEAL, canSee, secretTo } from "./types";
+import { BANK_JOB } from "@skimjob/content";
+import type { Command, GameConfig, GameEvent, GameState, Move, PlayerId, PlayerState } from "./types";
+import { REVEAL, canSee } from "./types";
 import { createGame } from "./setup";
-import { roleHandler } from "./roles";
 import { handleCommand } from "./handle";
 import { replay } from "./reduce";
 import { viewFor } from "./view";
@@ -56,27 +49,20 @@ const TIMEOUT = 60_000 + RUNS * 1_000;
 
 // ---------------------------------------------------------------- configs
 
-const VOTES: readonly VoteVisibility[] = ["hiddenThenRevealed", "open", "secret"];
-const ROLE_LISTS: readonly RoleListSetting[] = ["exact", "possible", "hidden"];
-
 const configArb = fc
   .record({
     players: fc.integer({ min: 3, max: 12 }),
-    vote: fc.constantFrom(...VOTES),
-    roleList: fc.constantFrom(...ROLE_LISTS),
     events: fc.boolean(),
     // Random streams ring a lot and seize coins, so some games move the bust line out of reach (design §5.5
     // [tunable]), and some of those also have a short round cap (§6.2), so games end by the cap as well as the bank.
     tuning: fc.constantFrom("shipped", "calm", "short"),
     seed: fc.string({ minLength: 1, maxLength: 12 }),
   })
-  .map(({ players, vote, roleList, events, tuning, seed }): GameConfig => ({
+  .map(({ players, events, tuning, seed }): GameConfig => ({
     seed,
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}`, isBot: i % 2 === 1 })),
     job: "bank",
-    roleList,
     eventsEnabled: events,
-    voteVisibility: vote,
     ...(tuning === "shipped" ? {} : { contentOverrides: { alarm: { bustStars: 9 }, ...(tuning === "short" && { roundCap: 4 }) } }),
   }));
 /** The command stream: each step reads a few numbers from this tape; when it runs out, only deadlines pass. */
@@ -84,23 +70,13 @@ const tapeArb = fc.array(fc.nat({ max: 0xffff }), { minLength: 400, maxLength: 4
 
 // ---------------------------------------------------------------- the scheduler's deadlines
 
-/** The deadline(s) that would pass next, as runBotGame's stand-in scheduler picks them. */
+/** The deadline that would pass next, as runBotGame's stand-in scheduler picks it. */
 function nextDeadlines(state: GameState): Command[] {
   const phase = state.phase;
-  if (phase.kind === "meeting") return [{ type: "advance", deadline: { kind: "closeMeeting", meetingId: phase.meetingId } }];
-  if (phase.kind === "shakedownPending") return [{ type: "advance", deadline: { kind: "resolveShakedown", meetingId: phase.meetingId } }];
-  const out: Command[] = [];
-  if (state.pendingEmergency) out.push({ type: "advance", deadline: { kind: "openMeeting", meetingId: state.pendingEmergency.meetingId } });
-  if (phase.kind === "planning") out.push({ type: "advance", deadline: { kind: "round", round: phase.round } });
+  if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
   // design §4.1, §10: the alibi window closes.
-  if (phase.kind === "alibi") out.push({ type: "advance", deadline: { kind: "alibi", round: phase.round } });
-  // design §9.3: the result window closes unless an emergency was called in it.
-  if (phase.kind === "result" && !state.pendingEmergency) out.push({ type: "advance", deadline: { kind: "result", round: phase.round } });
-  if (phase.kind === "awaitingMeeting") {
-    if (state.scheduledMeeting) out.push({ type: "advance", deadline: { kind: "openMeeting", meetingId: state.scheduledMeeting.meetingId } });
-    else out.push({ type: "scheduleMeeting", meetingId: phase.meetingId, slot: `server-${phase.meetingId}` });
-  }
-  return out;
+  if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
+  return [];
 }
 
 // ---------------------------------------------------------------- command generators
@@ -133,32 +109,14 @@ type Style = "mixed" | "hot" | "careful" | "greedy";
 function playerCommand(state: GameState, t: Tape, style: Style): { command: Record<string, unknown>; seated: boolean } {
   const seated = t.chance(92);
   const player = !seated ? t.pick(BOGUS_PLAYERS) : t.pick(state.playerOrder);
-  const p = seated ? (state.players[player as string] as PlayerState) : undefined;
   const room = (): string => {
     if (style === "hot" && t.chance(85)) return t.pick(["vault", "depositBoxes", "managersOffice"].filter((r) => state.rooms.includes(r)));
     if (style === "careful" && t.chance(60)) return t.pick(["office", "lobby", "rooftop"].filter((r) => state.rooms.includes(r)));
     return t.chance(95) ? t.pick(state.rooms) : t.pick(["nowhere", "__proto__", "vault"]);
   };
-  // Votes lean on one suspect per round, so shakedowns sometimes pass.
-  const suspect = state.playerOrder[state.round % state.playerOrder.length];
-  const vote = () =>
-    t.chance(25) ? { kind: "skip" } : { kind: "shakedown", target: t.chance(60) ? suspect : t.chance(90) ? t.pick(state.playerOrder) : "p99" };
   const base = { player };
   // Mostly what fits the phase, sometimes anything.
-  const phase = state.phase.kind;
-  const fit = t.chance(70);
-  const choice =
-    fit && phase === "planning"
-      ? 0
-      : fit && (phase === "alibi" || (phase === "result" && t.chance(30)))
-        ? 5
-        : fit && phase === "meeting"
-          ? 9
-          : fit && phase === "shakedownPending"
-            ? 13
-            : fit && phase === "result" && t.chance(50)
-              ? 14
-              : t.int(15);
+  const choice = t.chance(70) ? (state.phase.kind === "alibi" ? 5 : 0) : t.int(6);
   switch (choice) {
     case 0:
     case 1:
@@ -172,59 +130,10 @@ function playerCommand(state: GameState, t: Tape, style: Style): { command: Reco
       const pocket = style === "greedy" ? (t.chance(80) ? coins : 0) : t.chance(style === "careful" ? 90 : 60) ? 0 : t.int(t.chance(80) ? 3 : 8);
       const move: Record<string, unknown> = { room: r, duffel: t.chance(80) ? Math.max(0, coins - pocket) : t.int(5), pocket };
       if (r === "security" || t.chance(5)) move.watch = room();
-      if (p && t.chance(50)) {
-        const ability = (() => {
-          const kind = ROLES[p.role]?.power.kind;
-          switch (kind) {
-            case "lookout":
-              return { kind: "lookout", rooms: [room()] };
-            case "hide":
-            case "blackout":
-            case "ring":
-              return { kind, room: room() };
-            case "absolve":
-              return { kind, target: t.pick(state.playerOrder) };
-            case "reopen":
-              return { kind: "reopen", room: t.chance(80) && Object.keys(state.taped).length > 0 ? t.pick(Object.keys(state.taped)) : room() };
-            default:
-              return t.chance(20) ? { kind: t.pick(["lookout", "ring", "reopen", "hide", "absolve"]) } : undefined;
-          }
-        })();
-        if (ability) move.ability = ability;
-      }
       return { command: { ...base, type: "submitMove", move }, seated };
     }
-    case 5:
-      // design §10: trust marks on others' alibis, sometimes cleared or on yourself (refused).
-      if (t.chance(25)) {
-        const mark = t.pick(["trusted", "liar", null, "maybe"]);
-        return { command: { ...base, type: "markAlibi", round: t.int(state.resolvedRound + 2), target: t.pick(state.playerOrder), mark }, seated };
-      }
-      return { command: { ...base, type: "postAlibi", round: t.int(state.resolvedRound + 2), room: room() }, seated };
-    case 6:
-      return { command: { ...base, type: "proposeMeeting", slot: `slot-${t.int(3)}` }, seated };
-    case 7: {
-      const proposalId = state.proposals.length && t.chance(85) ? t.pick(state.proposals).id : `proposal-${t.int(5)}`;
-      return { command: { ...base, type: "acceptMeeting", proposalId }, seated };
-    }
-    case 8:
-      return { command: { ...base, type: t.chance(30) ? "callEmergency" : "castVote", vote: vote() }, seated };
-    case 9:
-    case 10:
-      return { command: { ...base, type: "castVote", vote: vote() }, seated };
-    case 11:
-      return { command: { ...base, type: "sealVote", vote: vote() }, seated };
-    case 12:
-      return { command: { ...base, type: "useAbility", ability: { kind: t.pick(["audit", "detect"]), room: room(), target: t.pick(state.playerOrder) } }, seated };
-    case 13: {
-      // design §9.6, §12: Bail's choice, and perks bought; the Mole's ring outside a move is refused (design §11.1).
-      if (phase === "shakedownPending" && t.chance(70)) return { command: { ...base, type: "chooseBail", use: t.chance(60) }, seated };
-      if (t.chance(10)) return { command: { ...base, type: "useAbility", ability: { kind: "ring", room: room() } }, seated };
-      const kind = state.shop.length && t.chance(90) ? t.pick(state.shop) : "jetpack";
-      return { command: { ...base, type: "buyPerk", perk: { kind, room: room(), target: t.pick(state.playerOrder) } }, seated };
-    }
     default:
-      return { command: { ...base, type: "callEmergency" }, seated };
+      return { command: { ...base, type: "postAlibi", round: t.int(state.resolvedRound + 2), room: room() }, seated };
   }
 }
 
@@ -256,20 +165,7 @@ function garbageCommand(state: GameState, t: Tape): unknown {
     { type: "submitMove", player, move: { room: "rooftop", duffel: 1, pocket: 0 } },
     { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, watch: "vault" } },
     { type: "submitMove", player, move: { room: "security", pocket: 0 } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, ability: { kind: "lookout", rooms: -3 } } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, ability: "ring" } },
-    { type: "castVote", player, vote: null },
-    { type: "castVote", player, vote: { kind: "shakedown" } },
-    { type: "castVote", player, vote: { kind: "shakedown", target: player } },
-    { type: "sealVote", player, vote: { kind: "maybe" } },
     { type: "postAlibi", player, room: 3 },
-    { type: "markAlibi", player, round: 1, target: player, mark: "liar" },
-    { type: "markAlibi", player, round: "1", target: "p99", mark: "maybe" },
-    { type: "acceptMeeting", player, proposalId: { id: 1 } },
-    { type: "proposeMeeting", player, slot: 9 },
-    { type: "useAbility", player, ability: { kind: "reopen", room: "vault" } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, ability: { kind: "ring", room: "rooftop" } } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, ability: { kind: "ring", room: { toString: 1 } } } },
     // Wrong or malformed deadlines.
     { type: "advance" },
     { type: "advance", deadline: null },
@@ -278,13 +174,7 @@ function garbageCommand(state: GameState, t: Tape): unknown {
     { type: "advance", deadline: { kind: "round", round: state.round + 1 } },
     { type: "advance", deadline: { kind: "round", round: state.round - 1 } },
     { type: "advance", deadline: { kind: "round", round: state.round, plan: { entries: [{ player: "p99", placed: null, room: null, power: null, agreed: true }], history: [] } } },
-    { type: "advance", deadline: { kind: "openMeeting", meetingId: "meeting-9" } },
-    { type: "advance", deadline: { kind: "result", round: 99 } },
     { type: "advance", deadline: { kind: "alibi", round: state.round + 1 } },
-    { type: "advance", deadline: { kind: "closeMeeting", meetingId: "emergency-nobody" } },
-    { type: "advance", deadline: { kind: "resolveShakedown", meetingId: "meeting-1" } },
-    { type: "scheduleMeeting", meetingId: "meeting-4", slot: "x" },
-    { type: "scheduleMeeting", meetingId: "meeting-1", slot: null },
   ];
   return t.pick(bad);
 }
@@ -313,7 +203,7 @@ function lostInBust(state: GameState): number {
 }
 
 function holdings(state: GameState): number {
-  return state.kitty + state.setAside + state.spent + lostInBust(state) + Object.values(state.players).reduce((sum, p) => sum + p.stash, 0);
+  return state.kitty + lostInBust(state) + Object.values(state.players).reduce((sum, p) => sum + p.stash, 0);
 }
 
 const isCount = (n: number): boolean => Number.isInteger(n) && n >= 0;
@@ -338,36 +228,27 @@ function checkState(state: GameState, inflow: number): void {
   const raids = state.log.filter((e) => e.type === "roomRaided").length;
   check(state.wanted === raids, "Wanted = raids so far", { wanted: state.wanted, raids });
   if (state.wanted >= bustStars) check(state.phase.kind === "ended", "the game is over at the bust line (design §5.5)", state.phase);
-  // design §7.2, §7.3, §7.5: the share and set-aside coins are whole numbers, the kitty is change smaller than the crew,
+  // design §7.2, §7.3, §7.5: the share is a whole number, the kitty is change smaller than the crew,
   // and honesty's numerator never passes the coins taken.
-  check(isCount(state.share) && isCount(state.setAside) && isCount(state.reached), "share, set-aside and reached are whole numbers ≥ 0", [state.share, state.setAside, state.reached]);
+  check(isCount(state.share) && isCount(state.reached), "share and reached are whole numbers ≥ 0", [state.share, state.reached]);
   check(isCount(state.kitty) && state.kitty < state.playerOrder.length, "the kitty is change smaller than the crew", state.kitty);
   const taken = jobFor(state.config).bank.coinsPerPlayer * state.playerOrder.length - state.bank - state.seized;
   check(state.reached <= taken, "coins reached ≤ coins taken (design §7.5)", [state.reached, taken]);
   for (const p of Object.values(state.players)) check(isCount(p.stash), "stashes are whole numbers ≥ 0", p);
-  check(holdings(state) === inflow, "loot conservation (kitty + set-aside + stashes + spent = loot in − loot out, design §7.7)", { holdings: holdings(state), inflow });
-  // design §12: the coins spent on perks are each buyer's private cost, and once planning closes every purchase's public one.
-  const planning = state.phase.kind === "planning" ? state.round : null;
-  const sold = state.log.reduce((n, e) => n + (e.type === "perkSold" ? e.cost : 0), 0);
-  const paid = state.log.reduce((n, e) => n + (e.type === "perkBought" ? e.cost : 0), 0);
-  const announced = state.log.reduce((n, e) => n + (e.type === "perkBought" && e.round !== planning ? e.cost : 0), 0);
-  check(state.spent === paid && sold === announced, "coins spent on perks = private costs; public costs = purchases of closed rounds", [state.spent, paid, sold, announced]);
+  check(holdings(state) === inflow, "loot conservation (kitty + stashes = loot in, design §7.7)", { holdings: holdings(state), inflow });
   // design §6.1, §7.7: every coin grabbed came out of the bank (into a bag, or seized), and the bank never goes below 0.
   const filled = state.log.find((e) => e.type === "bankFilled");
   const grabbed = state.log.reduce((n, e) => n + (e.type === "coinsGrabbed" ? e.duffel + e.pocket + e.seized : 0), 0);
   const seized = state.log.reduce((n, e) => n + (e.type === "coinsGrabbed" ? e.seized : 0), 0);
   check(isCount(state.bank) && filled?.type === "bankFilled" && state.bank === filled.coins - grabbed, "bank conservation (bank = filled − grabbed ≥ 0)", { bank: state.bank, grabbed });
   check(state.seized === seized, "the seized total is every visitor's seized grab (design §5.3)", { seized: state.seized, grabs: seized });
-  // Phase companions. design §17.2
-  check((state.phase.kind === "meeting") === (state.meeting !== null), "meeting set exactly in the meeting phase", state.phase);
-  check((state.phase.kind === "shakedownPending") === (state.pendingShakedown !== null), "pendingShakedown set exactly in its phase", state.phase);
   const { roundCap } = jobFor(state.config);
   check(state.round >= 1 && state.round <= roundCap && state.resolvedRound <= state.round, "rounds 1 up to the cap, resolved ≤ started (design §6.2)", [state.round, state.resolvedRound]);
-  // design §6.2: the game ends after the round that empties the bank or reaches the cap; no round or meeting follows.
+  // design §6.2: the game ends after the round that empties the bank or reaches the cap; no round follows.
   if (state.resolvedRound > 0 && (state.bank === 0 || state.resolvedRound === roundCap)) check(state.phase.kind === "ended", "the game is over once the bank is empty or the cap is reached", state.phase);
   if (state.phase.kind === "planning") check(state.phase.round === state.round, "planning the latest round");
   // design §10: one alibi per player and round, posted in that round's alibi window (after it resolves, before its window closes).
-  const alibis = state.log.flatMap((e) => (e.type === "said" && e.statement.kind === "alibi" ? [`${e.statement.player}/${e.statement.round}`] : []));
+  const alibis = state.log.flatMap((e) => (e.type === "said" ? [`${e.statement.player}/${e.statement.round}`] : []));
   check(new Set(alibis).size === alibis.length, "one alibi per player per round", alibis);
   let resolved = 0;
   let windowOpen = false;
@@ -376,117 +257,35 @@ function checkState(state: GameState, inflow: number): void {
     if (e.type === "alibiWindowClosed") {
       check(windowOpen && e.round === resolved, "an alibi window closes once, for the round just resolved", e);
       // design §10: the no-alibi facts are everyone who played the round and posted none, in seat order.
-      const posted = new Set(state.log.flatMap((x) => (x.type === "said" && x.statement.kind === "alibi" && x.statement.round === e.round ? [x.statement.player] : [])));
+      const posted = new Set(state.log.flatMap((x) => (x.type === "said" && x.statement.round === e.round ? [x.statement.player] : [])));
       const real = new Map(state.log.flatMap((x) => (x.type === "coinsGrabbed" && x.round === e.round ? [[x.player, x.room] as const] : [])));
       const expected = state.playerOrder.filter((p) => real.has(p) && !posted.has(p)).map((p) => ({ player: p, room: real.get(p) }));
       check(isDeepStrictEqual(e.noAlibi, expected), "no-alibi facts = who played and posted none, in their real room", { e, expected });
       windowOpen = false;
     }
-    if (e.type === "said" && e.statement.kind === "alibi") check(windowOpen && e.statement.round === resolved, "an alibi is posted only in its round's window", e);
+    if (e.type === "said") check(windowOpen && e.statement.round === resolved, "an alibi is posted only in its round's window", e);
   }
   check((state.phase.kind === "alibi") === (windowOpen && state.phase.kind !== "ended"), "the alibi phase is exactly an open window", state.phase);
   if (state.phase.kind === "alibi") check(state.phase.round === state.resolvedRound, "the alibi window is the latest resolved round's", state.phase);
-  // design §9.3: the pool only shrinks, by one per call, and an emergency is only ever pending in the result window.
-  const calls = state.log.filter((e) => e.type === "emergencyMeetingCalled").length;
-  check(state.emergencies === (state.playerOrder.length <= 6 ? 1 : 2) - calls && state.emergencies >= 0, "the emergency pool = its size − calls ≥ 0", [state.emergencies, calls]);
-  if (state.pendingEmergency) check(state.phase.kind === "result", "an emergency is pending only in the result window", state.phase);
-  // design §9.1, §9.7: one regular meeting per third of the bank; protection only for players a shakedown passed against.
-  const regulars = state.log.filter((e) => e.type === "meetingOpened" && e.kind === "regular").length;
-  check(regulars <= state.thirds && state.stretch === regulars + 1, "a regular meeting per third of the bank, each starting a stretch", [regulars, state.thirds, state.stretch]);
-  const shaken = new Set(state.log.flatMap((e) => (e.type === "shakedownResolved" || e.type === "shakedownCancelled" ? [e.target] : [])));
-  check(state.protected.every((id) => shaken.has(id)), "only shaken-down players are protected", state.protected);
-}
-
-/** design §11.3: every player gets a role; at most two copies, two only at 11–12 players; eyes and shadows within one. */
-function checkDeal(state: GameState): void {
-  const roles = state.playerOrder.map((id) => (state.players[id] as PlayerState).role);
-  const n = roles.length;
-  for (const r of new Set(roles)) check(roles.filter((x) => x === r).length <= (n <= 10 ? 1 : MAX_ROLE_COPIES), `copies of ${r}`, roles);
-  const eyes = roles.filter((r) => ROLES[r]?.kind === "eyes").length;
-  check(Math.abs(eyes - (n - eyes)) <= 1 && roles.every((r) => Object.hasOwn(ROLES, r)), "eyes and shadows within one", roles);
 }
 
 /**
  * The state with everything hidden from `viewer` changed: other players'
- * private fields, moves and ballots, the seed and RNG,
- * and hidden events (dropped, junk added).
+ * private fields and moves, the seed and RNG, and hidden events (dropped, junk added).
  */
-/** The open meeting's ballots `viewer` sees through their Check ballots. design §12 */
-// The votes the viewer may see; a granted Check ballot not yet cast stays unfaked.
-function scrubVotes(meeting: NonNullable<GameState["meeting"]>, viewer: PlayerId, faked: Record<PlayerId, VoteChoice>): Record<PlayerId, VoteChoice> {
-  const granted = meeting.ballotGrants[viewer] ?? [];
-  const merged = { ...faked, ...seenBy(meeting, viewer) };
-  return Object.fromEntries(Object.entries(merged).filter(([id]) => !granted.includes(id) || Object.hasOwn(meeting.votes, id)));
-}
-
-function seenBy(meeting: NonNullable<GameState["meeting"]>, viewer: PlayerId): Record<PlayerId, VoteChoice> {
-  const grants = Object.hasOwn(meeting.ballotGrants, viewer) ? (meeting.ballotGrants[viewer] as readonly PlayerId[]) : [];
-  return Object.fromEntries(grants.filter((id) => Object.hasOwn(meeting.votes, id)).map((id) => [id, meeting.votes[id] as VoteChoice]));
-}
-
 function scrub(state: GameState, viewer: PlayerId): GameState {
   const over = state.phase.kind === "ended";
-  const other = state.playerOrder.find((id) => id !== viewer) as PlayerId;
-  const junk: GameEvent[] = over
-    ? [{ type: "voteSealed", visibility: secretTo(other), player: other, vote: { kind: "shakedown", target: viewer } }]
-    : [{ type: "rngAdvanced", visibility: REVEAL, words: [9, 9, 9, 9] }];
-  const log = state.log.filter((e) => canSee(e.visibility, viewer, over)).flatMap((e) => [e, ...junk]);
+  if (over) return state;
+  const junk: GameEvent[] = [{ type: "rngAdvanced", visibility: REVEAL, words: [9, 9, 9, 9] }];
+  const log = state.log.filter((e) => canSee(e.visibility, viewer, false)).flatMap((e) => [e, ...junk]);
   const players: Record<PlayerId, PlayerState> = {};
-  for (const [id, p] of Object.entries(state.players)) {
-    players[id] =
-      id === viewer
-        ? p
-        : {
-            ...p,
-            role: p.role === "priest" ? "hacker" : "priest",
-            stash: p.stash + 101,
-            roleState: { usedThisStretch: 4, usedThisGame: 1, bail: !p.roleState.bail },
-            consecutiveMissedMoves: 5,
-            sealedVote: { kind: "shakedown", target: viewer },
-          };
-  }
-  const fakeFor = <T,>(record: Readonly<Record<PlayerId, T>>, fake: T): Record<PlayerId, T> => {
-    const out: Record<PlayerId, T> = {};
-    for (const id of state.playerOrder) {
-      if (id !== viewer) out[id] = fake;
-      else if (Object.hasOwn(record, id)) out[id] = record[id] as T;
-    }
-    return out;
-  };
+  for (const [id, p] of Object.entries(state.players)) players[id] = id === viewer ? p : { ...p, stash: p.stash + 101, consecutiveMissedMoves: 5 };
   // Who has locked in a move is public (owner decision, 2 Nov; design §5.1), what they picked is not.
   const fakeMoves: Record<PlayerId, Move> = {};
   for (const id of state.playerOrder) {
     if (Object.hasOwn(state.moves, id)) fakeMoves[id] = id === viewer ? (state.moves[id] as Move) : { room: "vault", duffel: 0, pocket: 3 };
   }
-  // design §5.1, §11.1: a hidden bell's real bulbs are the Hacker's alone; a blackout for next round is unannounced.
-  const hid = (room: string) =>
-    state.log.some((e) => e.type === "abilityResolved" && e.player === viewer && e.round === state.round && e.ability.kind === "hide" && e.ability.room === room);
-  const bells = Object.fromEntries(Object.entries(state.bells).map(([room, n]) => [room, state.hidden.includes(room) && !hid(room) ? n + 7 : n]));
-  return {
-    ...state,
-    bells,
-    cutsPending: ["vault", "lobby"],
-    // design §9.6, §12: Check ballots waiting for the next meeting and a Bail choice are private.
-    ballotChecks: [{ player: other, target: viewer }, ...state.ballotChecks.filter((c) => c.player === viewer)],
-    pendingShakedown: state.pendingShakedown && { ...state.pendingShakedown, useBail: state.pendingShakedown.target === viewer ? state.pendingShakedown.useBail : !state.pendingShakedown.useBail },
-    config: { ...state.config, seed: "scrubbed" },
-    rng: { words: [1, 2, 3, 4] },
-    players,
-    moves: fakeMoves,
-    meeting: state.meeting && {
-      ...state.meeting,
-      // The ballots the viewer bought a Check ballot for are theirs to see (design §12).
-      // A granted ballot not yet cast reads null either way, so it is never faked.
-      // Who has voted is public (owner, 18 Nov; design §9.5): only those who did get a fake ballot.
-      votes: scrubVotes(
-        state.meeting,
-        viewer,
-        Object.fromEntries(Object.keys(state.meeting.votes).map((id) => [id, id === viewer ? (state.meeting!.votes[id] as VoteChoice) : { kind: "shakedown", target: viewer }])),
-      ),
-      ballotGrants: fakeFor(state.meeting.ballotGrants, [viewer]),
-    },
-    log,
-  };
+  return { ...state, config: { ...state.config, seed: "scrubbed" }, rng: { words: [1, 2, 3, 4] }, players, moves: fakeMoves, log };
 }
 
 /** design §13, §17.2: what `viewer` gets is exactly what canSee allows. `deep` adds the scrub check. */
@@ -495,7 +294,7 @@ function checkView(state: GameState, viewer: PlayerId, deep: boolean): void {
   const view = viewFor(state, viewer);
   check(view.ledger.every(({ event }) => event.visibility.kind === "public"), "ledger is public only");
   check(
-    view.caseFile.every(({ event }) => (event.visibility.kind === "private" || event.visibility.kind === "secret") && event.visibility.player === viewer),
+    view.caseFile.every(({ event }) => event.visibility.kind === "private" && event.visibility.player === viewer),
     "case file is the viewer's own",
   );
   const seen = state.log.filter((e) => canSee(e.visibility, viewer, false));
@@ -524,28 +323,28 @@ function checkEnd(state: GameState): void {
     const honest = taken === 0 || state.reached / taken >= job.honestyLine;
     check(outcome.result === (honest ? "success" : "failed"), "success at or above the honesty line, sunk by theft below it", { reached: state.reached, taken, outcome: outcome.result });
     // design §6.3: the kitty and any unsplit duffel pay for the getaway car.
-    check("getaway" in outcome && outcome.getaway === state.kitty + state.setAside, "the getaway car takes the kitty and set-aside coins", outcome);
+    check("getaway" in outcome && outcome.getaway === state.kitty, "the getaway car takes the kitty", outcome);
   }
   check(outcome.ranking.length === state.playerOrder.length, "everyone is ranked (design §13)");
   for (const r of outcome.ranking) {
     const p = state.players[r.player] as PlayerState;
-    check(r.role === p.role && r.stash === p.stash, "ranking matches the final stashes", { r, p });
+    check(r.stash === p.stash, "ranking matches the final stashes", { r, p });
   }
   for (let i = 1; i < outcome.ranking.length; i++) {
     check((outcome.ranking[i - 1]?.stash ?? 0) >= (outcome.ranking[i]?.stash ?? 0), "ranking is by stash", outcome.ranking);
   }
   check(outcome.winners.every((w) => state.playerOrder.includes(w)), "winners are players");
   // design §8.5: the top group (everyone tied for the biggest stash, no tie-break) wins a success;
-  // a heist sunk by theft only its Mole and Fixer holders (their handlers' rule, §8.4).
+  // a heist sunk by theft nobody (§8.4).
   const first = outcome.ranking[0];
   const level = (r: (typeof outcome.ranking)[number]) => first !== undefined && r.stash === first.stash;
-  // design §5.5: on a bust, the escapees (the round's Rooftop players) with the biggest stash among them, any role.
+  // design §5.5: on a bust, the escapees (the round's Rooftop players) with the biggest stash among them.
   const escaped = outcome.result === "failed" && outcome.reason === "bust" ? outcome.ranking.filter((r) => outcome.escapees.includes(r.player)) : [];
   const best = Math.max(...escaped.map((r) => r.stash));
   const eligible =
     outcome.result === "failed" && outcome.reason === "bust"
       ? escaped.filter((r) => r.stash === best)
-      : outcome.ranking.filter((r) => level(r) && (outcome.result === "success" || roleHandler(r.role).winsSunk !== undefined));
+      : outcome.ranking.filter((r) => level(r) && outcome.result === "success");
   check(isDeepStrictEqual([...outcome.winners].sort(), eligible.map((r) => r.player).sort()), "winners = the eligible top group", outcome);
 }
 
@@ -567,10 +366,7 @@ function play(config: GameConfig, tapeNumbers: readonly number[], checks = true)
   let accepted = 0;
   let rejected = 0;
   const commands: unknown[] = [];
-  if (checks) {
-    checkDeal(state);
-    checkState(state, inflow);
-  }
+  if (checks) checkState(state, inflow);
   const apply = (command: unknown, mustAccept: boolean, seated = true): void => {
     commands.push(command);
     const before = state;
@@ -646,9 +442,8 @@ function rerun(config: GameConfig, commands: readonly unknown[]): GameState {
 const HOSTILE = JSON.parse('{"toString":null}') as unknown;
 const hostileCommands = (player: PlayerId): unknown[] => [
   { type: "submitMove", player, move: { room: HOSTILE, pocket: 0 } },
-  { type: "acceptMeeting", player, proposalId: HOSTILE },
   { type: "submitMove", player: HOSTILE, move: { room: "lobby", pocket: 0 } },
-  { type: "advance", deadline: { kind: "openMeeting", meetingId: HOSTILE } },
+  { type: "advance", deadline: { kind: "alibi", round: HOSTILE } },
 ];
 
 const threeSeats: GameConfig = {
@@ -660,7 +455,6 @@ const threeSeats: GameConfig = {
   ],
   job: "bank",
   eventsEnabled: false,
-  voteVisibility: "open",
 };
 
 const params = { numRuns: RUNS, seed: SEED, endOnFailure: true } as const;
@@ -690,7 +484,7 @@ describe("engine invariants under fuzzing — design §17.2", () => {
         stats.accepted += accepted;
         stats.rejected += rejected;
         stats.players.add(config.players.length);
-        for (const e of state.log) stats.types.add(e.type === "abilityResolved" ? `ability:${e.ability.kind}` : e.type);
+        for (const e of state.log) stats.types.add(e.type);
         if (state.phase.kind === "ended") stats.outcomes.add(state.phase.outcome.result === "success" ? "success" : state.phase.outcome.reason);
       }),
       params,
@@ -701,7 +495,7 @@ describe("engine invariants under fuzzing — design §17.2", () => {
     expect(stats.rejected).toBeGreaterThan(stats.games * 5);
     expect(stats.players.size).toBeGreaterThanOrEqual(8);
     expect([...stats.outcomes].sort()).toEqual(["bust", "success", "theft"]);
-    for (const t of ["shakedownResolved", "roomRaided", "bellsCooled", "roomReopened", "ability:ring", "ability:hide", "ability:absolve", "sinsAbsolved", "powerCut", "voteSealed", "alibiWindowClosed", "alibiMarked"]) {
+    for (const t of ["roomRaided", "bellsCooled", "said", "alibiWindowClosed"]) {
       expect(stats.types, t).toContain(t);
     }
   }, TIMEOUT);

@@ -14,8 +14,8 @@ export interface ServerConfig {
   /** ALLOWED_ORIGINS (comma-separated): browser origins, besides the server's own host, that may open game sockets. */
   readonly allowedOrigins: readonly string[];
   /**
-   * TIME_SCALE (0 < x ≤ 1, default 1): every preset's wall times are multiplied
-   * by it, so a 15-min game runs in a minute or two for E2E tests and solo dev
+   * TIME_SCALE (0 < x ≤ 1, default 1): every wall time is multiplied
+   * by it, so a game runs in a minute or two for E2E tests and solo dev
    * play. Always 1 in production, whatever TIME_SCALE says.
    */
   readonly timeScale: number;

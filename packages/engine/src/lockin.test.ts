@@ -1,5 +1,4 @@
-// Owner decisions (2 Nov): lock-ins are public (design §5.1) and a meeting
-// slot locks on a majority of the crew's people, not its bots (design §9.4).
+// Owner decision (2 Nov): lock-ins are public (design §5.1).
 import { describe, expect, it } from "vitest";
 import type { GameConfig, GameEvent, GameState } from "./types";
 import { canSee } from "./types";
@@ -15,7 +14,6 @@ function config(humans: readonly boolean[]): GameConfig {
     players: humans.map((human, i) => ({ id: `p${i}`, name: `P${i}`, isBot: !human })),
     job: "bank",
     eventsEnabled: false,
-    voteVisibility: "hiddenThenRevealed",
   };
 }
 
@@ -53,8 +51,6 @@ describe("public lock-in marks — design §5.1 (owner decision, 2 Nov)", () => 
     // Others never see the move itself.
     expect(JSON.stringify(viewFor(s, "p1"))).not.toContain('"lobby","pocket"');
     s = run(s, move("p1"), { type: "advance", deadline: { kind: "round", round: 1 } });
-    expect(viewFor(s, "p1").lockedIn).toEqual([]); // resolved: the result window (design §9.3)
-    s = run(s, { type: "advance", deadline: { kind: "result", round: 1 } });
     expect(s.phase).toEqual({ kind: "planning", round: 2 });
     expect(viewFor(s, "p0").lockedIn).toEqual([]);
     s = run(s, move("p1"));
@@ -67,35 +63,3 @@ describe("public lock-in marks — design §5.1 (owner decision, 2 Nov)", () => 
   });
 });
 
-describe("meeting slot lock: a majority of the people — design §9.4 (owner decision, 2 Nov)", () => {
-  const propose = (player: string, slot = "slot-1") => ({ type: "proposeMeeting", player, slot });
-  const accept = (player: string, proposalId = "proposal-1") => ({ type: "acceptMeeting", player, proposalId });
-
-  it("bots' backing doesn't count: 2 people + 3 bots need both people", () => {
-    let s = run(createGame(config([true, true, false, false, false])), propose("p0"), accept("p2"), accept("p3"), accept("p4"));
-    expect(s.scheduledMeeting).toBeNull(); // 4 of 5 seats, but only 1 of 2 people
-    s = run(s, accept("p1"));
-    expect(s.scheduledMeeting).toEqual({ meetingId: "meeting-1", slot: "slot-1" });
-  });
-
-  it("one person among bots locks a slot by proposing it", () => {
-    const s0 = createGame(config([false, true, false, false]));
-    const s = run(s0, propose("p1", "2026-11-02T19:00Z"));
-    expect(since(s0, s).map((e) => e.type)).toEqual(["meetingProposed", "meetingScheduled"]);
-    expect(s.scheduledMeeting?.slot).toBe("2026-11-02T19:00Z");
-  });
-
-  it("a bot's proposal locks only once a majority of the people back it", () => {
-    let s = run(createGame(config([true, true, true, false])), propose("p3"), accept("p0"));
-    expect(s.scheduledMeeting).toBeNull();
-    s = run(s, accept("p1")); // 2 of 3 people
-    expect(s.scheduledMeeting?.slot).toBe("slot-1");
-  });
-
-  it("with no people at all (simulator), more than half the crew still locks it", () => {
-    let s = run(createGame(config([false, false, false, false])), propose("p0"), accept("p1"));
-    expect(s.scheduledMeeting).toBeNull();
-    s = run(s, accept("p2"));
-    expect(s.scheduledMeeting?.slot).toBe("slot-1");
-  });
-});

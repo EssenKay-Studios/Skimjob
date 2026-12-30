@@ -351,6 +351,28 @@
   margin-inline: auto;
 }
 
+/* The raccoon narrator blinks and bobs. The bob moves the whole <svg> box: a
+   transform animation on an inner <g> forces a full-page layout every frame
+   in Chromium, which made long pages (the gallery, the reveal) crawl. */
+.raccoon {
+  animation: raccoon-bob 3.2s ease-in-out infinite;
+  transform-origin: 50% 87.5%;
+}
+.raccoon__eyes {
+  animation: raccoon-blink 5s steps(1) infinite;
+  transform-origin: 32px 32px;
+}
+@keyframes raccoon-bob {
+  50% {
+    transform: translateY(-2px) rotate(-2deg);
+  }
+}
+@keyframes raccoon-blink {
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bank-room__lift {
     transition: none;
@@ -368,7 +390,9 @@
   .bank-scr > *,
   .bank-lamp,
   .bank-cam,
-  .spot-anim {
+  .spot-anim,
+  .raccoon,
+  .raccoon__eyes {
     animation: none;
   }
   .bank-boil > :not(:first-child) {

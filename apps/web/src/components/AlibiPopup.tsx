@@ -11,7 +11,7 @@ import type { BankRoomId } from "../art/bankLayout";
 import { Button } from "./Button";
 import { CountdownBar, type CountdownLeft } from "./Countdown";
 import { InfoTip } from "./InfoTip";
-import { DialogSheet } from "./MeetingKit";
+import { DialogSheet } from "./Dialog";
 import "./alibi.css";
 
 export interface AlibiPopupProps {

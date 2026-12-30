@@ -1,8 +1,8 @@
 // Chat on the client (M2-8b): the server's chat messages (apps/server chat.ts,
 // mirrored here because the web app doesn't import the server), the feed
 // state, threads, unread counts, composer limits and evidence-card text. Pure;
-// the components and useGame() read through these. design §12.1, docs/m2-plan.md M2-8
-import { revealsRole, type CaseFileEvent, type GameEvent, type LoggedEvent, type PlayerId, type PlayerView } from "@skimjob/engine";
+// the components and useGame() read through these. design §15.2, docs/m2-plan.md M2-8
+import type { CaseFileEvent, GameEvent, LoggedEvent, PlayerId, PlayerView } from "@skimjob/engine";
 import { describeEvent, type DescribeContext } from "@skimjob/engine";
 
 /** The server's limits (apps/server settings.ts; chat.test.ts checks they match). */
@@ -197,7 +197,7 @@ export function feedFor(state: ChatState, thread: ThreadId, me: PlayerId, events
   return out;
 }
 
-/** design §12.1: the crew sees *that* two players messaged, never what. */
+/** design §15.2: the crew sees *that* two players messaged, never what. */
 export const noticeText = (n: DmNotice, name: (p: PlayerId) => string, mutual = false): string =>
   mutual ? `${name(n.from)} and ${name(n.to)} are DMing` : `${name(n.from)} is DMing ${name(n.to)}`;
 
@@ -273,24 +273,8 @@ export function cardText(card: EvidenceCard, from: PlayerId, ctx: DescribeContex
   return `A case-file entry (${card.type}).`;
 }
 
-/**
- * Your case-file entries you could share, newest first. Mirrors the server's
- * refusals (apps/server chat.ts evidenceCard) so the picker doesn't offer
- * them: role cards (anything stating a role or faction, design §8), secret
- * ballots, sealed votes, and ballots of a meeting still open. design §11.2
- */
-export function shareableEntries(view: Pick<PlayerView, "caseFile" | "ledger">): LoggedEvent<CaseFileEvent>[] {
-  const closed = new Set(view.ledger.flatMap((e) => (e.event.type === "meetingClosed" ? [e.event.meetingId] : [])));
-  return view.caseFile
-    .filter(({ event }) => {
-      if (revealsRole(event)) return false;
-      if (event.visibility.kind === "secret") return false;
-      if (event.type === "voteSealed") return false;
-      if (event.type === "voteCast") return closed.has(event.meetingId);
-      return true;
-    })
-    .reverse();
-}
+/** Your case-file entries you could share, newest first: every one (apps/server chat.ts evidenceCard). */
+export const shareableEntries = (view: Pick<PlayerView, "caseFile">): LoggedEvent<CaseFileEvent>[] => [...view.caseFile].reverse();
 
 /** "14:05" in the reader's locale. */
 export const chatTime = (iso: string): string => {
@@ -299,11 +283,8 @@ export const chatTime = (iso: string): string => {
 };
 
 /**
- * The game lines the crew feed keeps (owner, 19 Nov; design §15.2): only what players did, so the
- * talk isn't buried. Emergency calls, role claims, anonymous perk buys, the crew's shakedown
- * decisions and the end of the job. Bells, raids, splits, power cuts, events and the rest stay
- * on the board, the round's card and the case board.
+ * The game lines the crew feed keeps (owner, 19 Nov; design §15.2): only the end of the job, so the
+ * talk isn't buried. Bells, raids, splits, events and the rest stay on the board and the round's card.
  */
-const FEED_EVENTS: ReadonlySet<string> = new Set(["emergencyMeetingCalled", "perkSold", "meetingClosed", "shakedownResolved", "shakedownCancelled", "gameEnded", "gameAborted"]);
-export const feedWorthy = (event: GameEvent): boolean =>
-  event.visibility.kind === "public" && (FEED_EVENTS.has(event.type) || (event.type === "said" && event.statement.kind === "role"));
+const FEED_EVENTS: ReadonlySet<string> = new Set(["gameEnded", "gameAborted"]);
+export const feedWorthy = (event: GameEvent): boolean => event.visibility.kind === "public" && FEED_EVENTS.has(event.type);

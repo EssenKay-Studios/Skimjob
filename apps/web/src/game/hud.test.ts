@@ -1,7 +1,6 @@
 // Game screen helpers, from real engine views. docs/m2-plan.md M2-6
 import { BANK_JOB, TERMS } from "@skimjob/content";
-import { handleCommand, viewFor, type GameConfig, type GameState, type PlayerCommand, type SystemCommand } from "@skimjob/engine";
-import { createGame } from "./deal.testkit";
+import { createGame, handleCommand, viewFor, type GameConfig, type GameState, type PlayerCommand, type SystemCommand } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { presenceOf } from "./useGame";
 import {
@@ -30,7 +29,6 @@ const config = (n = 4, extra: Partial<GameConfig> = {}): GameConfig => ({
   players: Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: i === 0 ? "Ana" : `${i}B`, isBot: i > 0 })),
   job: "bank",
   eventsEnabled: false,
-  voteVisibility: "hiddenThenRevealed",
   ...extra,
 });
 
@@ -45,13 +43,13 @@ function run(state: GameState, ...commands: (PlayerCommand | SystemCommand)[]): 
 const round = (r: number): SystemCommand => ({ type: "advance", deadline: { kind: "round", round: r } });
 
 describe("HUD", () => {
-  it("names the phase and its deadline: planning, the alibi window, then the result window (design §5, §9.3, §10)", () => {
+  it("names the phase and its deadline: planning, the alibi window, then the next round's planning (design §5, §10)", () => {
     let s = createGame(config());
     expect(phaseInfo(viewFor(s, "p1"))).toEqual({ title: "Planning: pick a room", timerKey: "round:1", timerLabel: "locks in" });
     s = run(s, round(1));
     expect(phaseInfo(viewFor(s, "p1"))).toEqual({ title: "Alibis", timerKey: "alibi:1", timerLabel: "closes in" });
     s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } });
-    expect(phaseInfo(viewFor(s, "p1"))).toEqual({ title: "Round 1 result", timerKey: "result:1", timerLabel: "next round in" });
+    expect(phaseInfo(viewFor(s, "p1"))).toEqual({ title: "Planning: pick a room", timerKey: "round:2", timerLabel: "locks in" });
   });
 
   it("counts down from the server clock, frozen while paused", () => {
@@ -88,14 +86,12 @@ describe("bank count", () => {
 });
 
 describe("the top bar's pocket (design §7, §15.6; owner, 19 Nov)", () => {
-  it("is your stash above the share: the coins you skimmed and still hold, never below 0", () => {
+  it("is your stash above the share: the coins you skimmed and still hold", () => {
     const v = viewFor(createGame(config(3)), "p1");
     const at = (stash: number, share: number) => pocketOf({ ...v, share, me: { ...v.me, stash } });
     expect(at(0, 0)).toBe(0);
     expect(at(9, 6)).toBe(3);
     expect(at(6, 6)).toBe(0);
-    // Perks paid from the share leave the stash below it: the pocket shows 0, not a debt.
-    expect(at(4, 6)).toBe(0);
   });
 
   it("the i icons say what each holds (owner, 19 Nov)", () => {
@@ -137,13 +133,9 @@ describe("seats", () => {
     expect(namesOf(viewFor(s, "p1"))("p2")).toBe("1B");
   });
 
-  it("marks who has posted an alibi and who has voted, for everyone (owner, 18 Nov; design §9.5, §10.1)", () => {
-    let s = run(createGame(config(3)), round(1), { type: "postAlibi", player: "p3", round: 1, room: "lobby" });
+  it("marks who has posted an alibi, for everyone (owner, 18 Nov; design §10.1)", () => {
+    const s = run(createGame(config(3)), round(1), { type: "postAlibi", player: "p3", round: 1, room: "lobby" });
     expect(seatsOf(viewFor(s, "p1")).map((x) => x.done)).toEqual([null, null, "alibi in"]);
-    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } }, { type: "callEmergency", player: "p1" });
-    const meetingId = s.pendingEmergency!.meetingId;
-    s = run(s, { type: "advance", deadline: { kind: "openMeeting", meetingId } }, { type: "castVote", player: "p2", vote: { kind: "skip" } });
-    expect(seatsOf(viewFor(s, "p3")).map((x) => x.done)).toEqual([null, "voted", null]);
   });
 
   it("presence: online, last seen, not here yet; bots are bots, never online (owner decision, 2 Nov)", () => {
@@ -184,19 +176,16 @@ describe("seats", () => {
     expect(timerFor([round], "round:2")).toBe(round);
     expect(timerFor([round, early], "round:2")).toBe(early);
     expect(timerFor([{ ...early, dueAt: 60_000 }, round], "round:2")).toBe(round);
-    expect(timerFor([early, { key: "result:2", dueAt: 1, lengthMs: 60_000, pausedAt: null }], "result:2")?.key).toBe("result:2");
+    expect(timerFor([early, { key: "alibi:2", dueAt: 1, lengthMs: 60_000, pausedAt: null }], "alibi:2")?.key).toBe("alibi:2");
   });
 
-  it("the alibi and vote windows show their early end too, once everyone has acted (owner, 18 Nov; design §17.3)", () => {
+  it("the alibi window shows its early end too, once everyone has posted (owner, 18 Nov; design §17.3)", () => {
     const alibi = { key: "alibi:3", dueAt: 20_000, lengthMs: 20_000, pausedAt: null };
     const alibiEarly = { key: "alibiEarly:3", dueAt: 12_000, lengthMs: 10_000, pausedAt: null };
     expect(timerFor([alibi, alibiEarly], "alibi:3")).toBe(alibiEarly);
     expect(timerFor([alibi, { ...alibiEarly, key: "alibiEarly:2" }], "alibi:3")).toBe(alibi);
-    const close = { key: "closeMeeting:meeting-1", dueAt: 180_000, lengthMs: 180_000, pausedAt: null };
-    const closeEarly = { key: "closeMeetingEarly:meeting-1", dueAt: 40_000, lengthMs: 10_000, pausedAt: null };
-    expect(timerFor([close, closeEarly], "closeMeeting:meeting-1")).toBe(closeEarly);
     // The early end refills the bar and drains it over its own 10 s (owner, 19 Nov).
-    expect(barShare([close, closeEarly], "closeMeeting:meeting-1", 30_000)).toBe(1);
+    expect(barShare([alibi, alibiEarly], "alibi:3", 2_000)).toBe(1);
   });
 });
 
@@ -228,8 +217,8 @@ describe("move panel", () => {
     // A missed move lies low on the Rooftop (design §3.3; owner, 19 Nov).
     expect(justMissed(viewFor(s, "p1"))).toEqual({ round: 1, room: "rooftop" });
     expect(justMissed(viewFor(s, "p2"))).toBeNull();
-    // design §10, §9.3: the alibi window, then the result window, close with nothing posted or called.
-    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } }, { type: "advance", deadline: { kind: "result", round: 1 } });
+    // design §10: the alibi window closes with nothing posted.
+    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } });
     s = run(s, { type: "submitMove", player: "p1", move: { room: "office", duffel: 2, pocket: 0 } }, round(2));
     expect(justMissed(viewFor(s, "p1"))).toBeNull();
   });
@@ -259,15 +248,15 @@ describe("game over", () => {
 });
 
 describe("skipInfo (design §17.3)", () => {
-  const control = { pausedAt: null, standIns: [], idle: [], skip: { window: "result:1", tapped: ["p2"], of: 3 } };
+  const control = { pausedAt: null, standIns: [], idle: [], skip: { window: "alibi:1", tapped: ["p2"], of: 3 } };
   it("hidden when there is nothing to skip, and for a seat a bot is playing", () => {
     expect(skipInfo({ ...control, skip: null }, "p1")).toBeNull();
     expect(skipInfo({ ...control, standIns: ["p1"] }, "p1")).toBeNull();
   });
   it("says the count and whether you have tapped; disabled while the host has paused", () => {
     // The accessible name starts with the visible label (WCAG 2.5.3).
-    expect(skipInfo(control, "p1")).toEqual({ window: "result:1", label: "Skip 1/3", name: "Skip 1/3, skip the rest of the timer: 1 of 3 tapped", mine: false, disabled: false });
-    expect(skipInfo(control, "p2")).toEqual({ window: "result:1", label: "Undo skip 1/3", name: "Undo skip 1/3, skip the rest of the timer: 1 of 3 tapped, yours included", mine: true, disabled: false });
+    expect(skipInfo(control, "p1")).toEqual({ window: "alibi:1", label: "Skip 1/3", name: "Skip 1/3, skip the rest of the timer: 1 of 3 tapped", mine: false, disabled: false });
+    expect(skipInfo(control, "p2")).toEqual({ window: "alibi:1", label: "Undo skip 1/3", name: "Undo skip 1/3, skip the rest of the timer: 1 of 3 tapped, yours included", mine: true, disabled: false });
     expect(skipInfo({ ...control, pausedAt: 5 }, "p1")).toMatchObject({ disabled: true, name: "Skip 1/3, skip the rest of the timer: 1 of 3 tapped, paused" });
   });
 });

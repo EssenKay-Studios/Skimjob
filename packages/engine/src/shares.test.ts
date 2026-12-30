@@ -5,8 +5,7 @@ import { FACTS } from "@skimjob/content";
 import { handleThroughResult } from "./result.testkit";
 import type { Command, ContentOverrides, GameConfig, GameEvent, GameState, Outcome } from "./types";
 import { PUBLIC } from "./types";
-import { setupEvents } from "./setup";
-import { replay } from "./reduce";
+import { createGame } from "./setup";
 import { viewFor } from "./view";
 import { factVisibility } from "./bells";
 import { honesty } from "./shares";
@@ -18,10 +17,9 @@ function game(players: number, contentOverrides: ContentOverrides | null = NO_RA
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: false,
-    voteVisibility: "hiddenThenRevealed",
     contentOverrides,
   };
-  return replay(cfg, setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: "lookout" } : e)));
+  return createGame(cfg);
 }
 
 function run(state: GameState, ...commands: unknown[]): GameState {
@@ -47,22 +45,13 @@ describe("the split and the kitty — design §7.1, §7.2, §4.2 step 5", () => 
     let s = run(game(4), mv("p0", "vault", 3), mv("p1", "office", 2), mv("p2", "rooftop"), mv("p3", "rooftop"), ROUND);
     s = run(s, mv("p0", "vault", 2, 1), mv("p1", "lobby", 1), mv("p2", "rooftop"), mv("p3", "rooftop"), ROUND);
     expect(ofType(s, "duffelSplit")).toEqual([
-      { type: "duffelSplit", visibility: PUBLIC, round: 1, handedIn: 5, setAside: 0, kittyIn: 0, cut: 1, kitty: 1, share: 1 },
-      { type: "duffelSplit", visibility: PUBLIC, round: 2, handedIn: 3, setAside: 0, kittyIn: 1, cut: 1, kitty: 0, share: 2 },
+      { type: "duffelSplit", visibility: PUBLIC, round: 1, handedIn: 5, kittyIn: 0, cut: 1, kitty: 1, share: 1 },
+      { type: "duffelSplit", visibility: PUBLIC, round: 2, handedIn: 3, kittyIn: 1, cut: 1, kitty: 0, share: 2 },
     ]);
     // design §7.6: stash = share received + coins pocketed.
     expect(stashes(s)).toEqual([2 + 1, 2, 2, 2]);
     // design §7.5: a coin counts once; the kitty's coin re-split in round 2 doesn't count again.
     expect([s.share, s.kitty, s.reached]).toEqual([2, 0, 5 + 3]);
-  });
-
-  it("coins set aside since the last split join it, then the next split starts from none (design §7.1)", () => {
-    const before = { ...game(3), setAside: 4 }; // as a shakedown would leave them (design §9.6)
-    const s = run(before, mv("p0", "lobby", 1), mv("p1", "rooftop"), mv("p2", "rooftop"), ROUND);
-    expect(ofType(s, "duffelSplit")[0]).toMatchObject({ handedIn: 1, setAside: 4, kittyIn: 0, cut: 1, kitty: 2 });
-    expect(stashes(s)).toEqual([1, 1, 1]);
-    // design §7.5, §9.6: set-aside coins count toward honesty as they reach the split, like hand-ins.
-    expect([s.setAside, s.reached]).toEqual([0, 1 + 4]);
   });
 
   it("a bust skips the split: the round's hand-ins and the kitty reach no stash (design §4.2 step 4, §5.5)", () => {

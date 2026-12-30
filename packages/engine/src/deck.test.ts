@@ -5,12 +5,12 @@ import { NO_RAIDS } from "./numbers.testkit";
 import { handleThroughResult } from "./result.testkit";
 import { EVENTS, EVENT_CHANCE, EVENT_DECK, EVENTS_FROM_ROUND, type RoomId } from "@skimjob/content";
 import type { GameConfig, GameEvent, GameState, PlayerId } from "./types";
-import { PUBLIC, privateTo } from "./types";
-import { createGame, setupEvents } from "./setup";
+import { PUBLIC } from "./types";
+import { createGame } from "./setup";
 import { replay } from "./reduce";
 import { viewFor } from "./view";
 import { closedRoom, startRound } from "./deck";
-import type { Draw } from "./handle";
+import { handleCommand, type Draw } from "./handle";
 import { fullGrab } from "./grab.testkit";
 
 function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
@@ -19,21 +19,15 @@ function config(players: number, extra: Partial<GameConfig> = {}): GameConfig {
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
     job: "bank",
     eventsEnabled: true,
-    voteVisibility: "open",
     // Bells too big to raid: these scripts test other rules (bells and raids: bells.test.ts).
     contentOverrides: NO_RAIDS,
     ...extra,
   };
 }
 
-/** A new game, seat i dealt roles[i] (a Lookout if missing). */
-function game(players: number, roles: string[] = [], extra: Partial<GameConfig> = {}): GameState {
-  const cfg = config(players, extra);
-  let seat = 0;
-  return replay(
-    cfg,
-    setupEvents(cfg).map((e): GameEvent => (e.type === "roleDealt" ? { ...e, role: roles[seat++] ?? "lookout" } : e)),
-  );
+/** A new game. */
+function game(players: number, extra: Partial<GameConfig> = {}): GameState {
+  return createGame(config(players, extra));
 }
 
 function run(state: GameState, ...commands: unknown[]): GameState {
@@ -65,28 +59,14 @@ function lastRound(s: GameState): GameEvent[] {
 /** This round's card set to `card` (any card the round flipped removed), by rewriting the log and replaying it. */
 function withCard(state: GameState, card: string, room: RoomId | null = null): GameState {
   const at = state.log.map((e) => e.type).lastIndexOf("roundStarted");
-  const rest = state.log.slice(at + 1).filter((e) => e.type !== "eventFlipped" && e.type !== "insideTip");
+  const rest = state.log.slice(at + 1).filter((e) => e.type !== "eventFlipped");
   const flipped: GameEvent = { type: "eventFlipped", visibility: PUBLIC, round: state.round, card, room };
   return replay(state.config, [...state.log.slice(0, at + 1), flipped, ...rest]);
 }
 
-/** One round, or the meeting it called with no votes. */
-function step(s: GameState): GameState {
-  if (s.phase.kind === "planning") return resolve(s);
-  if (s.phase.kind !== "awaitingMeeting") throw new Error(`unexpected phase ${s.phase.kind}`);
-  const { meetingId } = s.phase;
-  s = run(
-    s,
-    { type: "scheduleMeeting", meetingId, slot: `slot-${meetingId}` },
-    { type: "advance", deadline: { kind: "openMeeting", meetingId } },
-    { type: "advance", deadline: { kind: "closeMeeting", meetingId } },
-  );
-  return s.phase.kind === "result" ? run(s, { type: "advance", deadline: { kind: "result", round: s.resolvedRound } }) : s;
-}
-
 function playThrough(state: GameState): GameState {
   let s = state;
-  while (s.phase.kind !== "ended") s = step(s);
+  while (s.phase.kind !== "ended") s = resolve(s);
   return s;
 }
 
@@ -101,8 +81,8 @@ const forcing = (card: string, other = <T,>(items: readonly T[]): T => items[0] 
 });
 
 describe("the deck — design §13", () => {
-  it("has the four cards of §13 as data, and a 4-in-10 chance from round 2", () => {
-    expect(EVENT_DECK.map((id) => EVENTS[id]?.name)).toEqual(["Shift change", "Lockdown", "Audit", "Inside tip"]);
+  it("has the three cards of §13 as data, and a 4-in-10 chance from round 2", () => {
+    expect(EVENT_DECK.map((id) => EVENTS[id]?.name)).toEqual(["Shift change", "Lockdown", "Audit"]);
     expect(EVENT_CHANCE).toEqual({ in: 4, of: 10 });
     expect(EVENTS_FROM_ROUND).toBe(2);
   });
@@ -154,7 +134,8 @@ describe("the deck — design §13", () => {
   it("shows the card in every view while its round is planned, and clears it when the round resolves", () => {
     const s = withCard(resolve(game(3)), "lockdown", "vault");
     for (const id of s.playerOrder) expect(viewFor(s, id).card).toEqual({ round: 2, id: "lockdown", room: "vault" });
-    expect(resolve(s).card).toBeNull();
+    const resolved = handleCommand(s, { type: "advance", deadline: { kind: "round", round: s.round } });
+    expect(resolved.ok && resolved.state.card).toBeNull();
   });
 });
 
@@ -198,20 +179,11 @@ describe("card effects — design §13", () => {
     const s = resolve(base, { p0: fullGrab("vault", 2), p1: fullGrab("office"), p2: fullGrab("office", 2), p3: fullGrab("lobby") });
     expect(find(lastRound(s), "auditReport")).toEqual([{ type: "auditReport", visibility: PUBLIC, round: 2, duffel: { vault: 1, office: 2, lobby: 1, security: 0, rooftop: 0 } }]);
     // With real bells, two full Vault grabs ring 6 and raid it: its coins were seized, none reached the duffel.
-    const raided = resolve(withCard(resolve(game(3, [], { contentOverrides: null }), { p0: fullGrab("lobby"), p1: fullGrab("lobby"), p2: fullGrab("lobby") }), "audit"), { p0: fullGrab("vault"), p1: fullGrab("vault") });
+    const raided = resolve(withCard(resolve(game(3, { contentOverrides: null }), { p0: fullGrab("lobby"), p1: fullGrab("lobby"), p2: fullGrab("lobby") }), "audit"), { p0: fullGrab("vault"), p1: fullGrab("vault") });
     expect(find(lastRound(raided), "roomRaided")).toHaveLength(1);
     expect(find(lastRound(raided), "auditReport")[0]?.duffel).toMatchObject({ vault: 0, office: 2 });
   });
 
-  it("Inside tip: as the card flips, one random player privately learns another player's real role", () => {
-    const s = resolve(game(4, ["lookout", "mole", "hacker", "priest"]));
-    const events = startRound(s, 3, forcing("insideTip"));
-    const tip = find(events, "insideTip")[0] as Extract<GameEvent, { type: "insideTip" }>;
-    expect(events.indexOf(tip)).toBe(events.findIndex((e) => e.type === "eventFlipped") + 1);
-    expect(tip.visibility).toEqual(privateTo(tip.player));
-    expect(tip.subject).not.toBe(tip.player);
-    expect(tip.role).toBe(s.players[tip.subject]?.role);
-  });
 });
 
 describe("event-card visibility (leak tests) — design §13, §18", () => {
@@ -226,12 +198,4 @@ describe("event-card visibility (leak tests) — design §13, §18", () => {
     }
   });
 
-  it("Inside tip reaches only its player", () => {
-    // The first seeded game with a tip in it.
-    const games = Array.from({ length: 20 }, (_, i) => playThrough(createGame(config(4, { seed: `tip-${i}` }))));
-    const s = games.find((g) => g.log.some((e) => e.type === "insideTip")) as GameState;
-    const tip = find(s.log, "insideTip")[0];
-    expect(tip).toBeDefined();
-    for (const id of s.playerOrder) expect(sees(s, id, "insideTip")).toBe(tip?.player === id);
-  });
 });

@@ -24,10 +24,10 @@ import { buildServer } from "./server";
 import type { LobbySettings } from "./settings";
 import { createGameStore, type GameStore } from "./store";
 import { testDb } from "./testkit";
-import { TIMINGS } from "./timing";
+import { TIMING } from "./timing";
 
 const quick = { interval: 1, timeout: 5000 };
-const T = TIMINGS["1h"];
+const T = TIMING;
 const clock = fakeClock(Date.UTC(2026, 10, 1));
 let db: Db;
 let store: GameStore;
@@ -69,7 +69,7 @@ const call = async (server: FastifyInstance, url: string, who: string | null, pa
 };
 
 /** A started game: the host, `guests` more people, then `bots` bots. */
-async function startGame(server: FastifyInstance, guests: number, bots: number, settings: Partial<LobbySettings> = { sessionLength: "1h" }) {
+async function startGame(server: FastifyInstance, guests: number, bots: number, settings: Partial<LobbySettings> = {}) {
   const host = (await call(server, "/auth/guest", null, { nickname: "Host" })).session!;
   const game = (await call(server, "/games", host, { settings })).body;
   const people = [host];

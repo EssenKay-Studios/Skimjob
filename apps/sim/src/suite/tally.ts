@@ -1,21 +1,9 @@
 // A cell's running counts: everything the suite's rates need, folded one game
 // at a time, so a cell of thousands of games is a few numbers instead of its
 // records. Plain JSON data: shard files carry tallies and `merge` adds them.
-// design §17.4, docs/archive/extension.md Build notes "Sim"
+// design §17.4
 import type { GameRecord } from "../record";
 import { wholeCrewWin } from "../metrics";
-
-export interface SeatTally {
-  readonly seats: number;
-  /** Win credit (joint winners share one win). */
-  readonly credit: number;
-  /** Σ 1 ÷ crew size over the seats: the credit if every seat won equally often. */
-  readonly fair: number;
-  /** Of the credit, what came from successful heists (the rest is from failures: ★ roles). */
-  readonly successCredit: number;
-  /** Coins spent on perks over the seats. design §12 */
-  readonly spent: number;
-}
 
 export interface Tally {
   readonly games: number;
@@ -29,16 +17,11 @@ export interface Tally {
   readonly wholeCrewWins: number;
   /** Ended at the round cap with over a quarter of the bank left. design §21 G4 */
   readonly capStalls: number;
-  /** Games nobody won (a failure nobody wins: no Rooftop escapee, or no Mole or Fixer at the top), and games two or more shared. design §8.5 */
+  /** Games nobody won (every failure), and games two or more shared. design §8.5 */
   readonly noWinner: number;
   readonly sharedWin: number;
-  readonly shakedowns: number;
-  /** Shakedowns that caught real loot (not clean). */
-  readonly shakedownsCaught: number;
   /** Refused bot commands (should be 0). */
   readonly rejections: number;
-  readonly roles: Readonly<Record<string, SeatTally>>;
-  readonly personalities: Readonly<Record<string, SeatTally>>;
 }
 
 export const emptyTally = (): Tally => ({
@@ -51,27 +34,12 @@ export const emptyTally = (): Tally => ({
   capStalls: 0,
   noWinner: 0,
   sharedWin: 0,
-  shakedowns: 0,
-  shakedownsCaught: 0,
   rejections: 0,
-  roles: {},
-  personalities: {},
 });
-
-const addSeat = (to: Record<string, SeatTally>, key: string, s: SeatTally): void => {
-  const a = Object.hasOwn(to, key) ? to[key] : undefined;
-  to[key] = a
-    ? { seats: a.seats + s.seats, credit: a.credit + s.credit, fair: a.fair + s.fair, successCredit: a.successCredit + s.successCredit, spent: a.spent + s.spent }
-    : { ...s };
-};
-
-/** Keys sorted, so a tally prints the same whatever order its games came in. */
-const sortedSeats = (m: Record<string, SeatTally>): Record<string, SeatTally> =>
-  Object.fromEntries(Object.keys(m).sort().map((k) => [k, m[k] as SeatTally]));
 
 /** Fold games, in order, into a tally. */
 export function tallyGames(records: readonly GameRecord[], start: Tally = emptyTally()): Tally {
-  const t = { ...start, roles: { ...start.roles }, personalities: { ...start.personalities } };
+  const t = { ...start };
   for (const g of records) {
     t.games++;
     const success = g.result === "success";
@@ -83,24 +51,13 @@ export function tallyGames(records: readonly GameRecord[], start: Tally = emptyT
     if (g.capWithBankLeft) t.capStalls++;
     if (g.winners.length === 0) t.noWinner++;
     if (g.winners.length > 1) t.sharedWin++;
-    t.shakedowns += g.shakedowns.length;
-    t.shakedownsCaught += g.shakedowns.filter((s) => !s.clean).length;
     t.rejections += g.rejections;
-    for (const p of g.playerRecords) {
-      const seat = { seats: 1, credit: p.winCredit, fair: 1 / g.players, successCredit: success ? p.winCredit : 0, spent: p.spent };
-      addSeat(t.roles, p.role, seat);
-      addSeat(t.personalities, p.personality, seat);
-    }
   }
-  return { ...t, roles: sortedSeats(t.roles), personalities: sortedSeats(t.personalities) };
+  return t;
 }
 
-/** a + b. Floating-point sums depend on order, so callers add tallies in a fixed order. */
+/** a + b. */
 export function addTallies(a: Tally, b: Tally): Tally {
-  const roles: Record<string, SeatTally> = { ...a.roles };
-  const personalities: Record<string, SeatTally> = { ...a.personalities };
-  for (const [k, s] of Object.entries(b.roles)) addSeat(roles, k, s);
-  for (const [k, s] of Object.entries(b.personalities)) addSeat(personalities, k, s);
   return {
     games: a.games + b.games,
     successes: a.successes + b.successes,
@@ -111,10 +68,6 @@ export function addTallies(a: Tally, b: Tally): Tally {
     capStalls: a.capStalls + b.capStalls,
     noWinner: a.noWinner + b.noWinner,
     sharedWin: a.sharedWin + b.sharedWin,
-    shakedowns: a.shakedowns + b.shakedowns,
-    shakedownsCaught: a.shakedownsCaught + b.shakedownsCaught,
     rejections: a.rejections + b.rejections,
-    roles: sortedSeats(roles),
-    personalities: sortedSeats(personalities),
   };
 }

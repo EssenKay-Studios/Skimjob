@@ -16,7 +16,3 @@ export const withPinnedNumbers = (o: ContentOverrides | null | undefined): Conte
 
 /** Bells too big to raid (design §5.3), for tests of other rules whose scripted grabs would ring a raid. */
 export const NO_RAIDS: ContentOverrides = { alarm: { bulbs: 1000 } };
-
-/** Every seat without a move this round hands in one Lobby coin, for scenarios that need the bank drained faster. */
-export const lobbyCoins = (s: { readonly playerOrder: readonly string[]; readonly moves: Readonly<Record<string, unknown>> }) =>
-  s.playerOrder.filter((p) => !Object.hasOwn(s.moves, p)).map((player) => ({ type: "submitMove" as const, player, move: { room: "lobby", duffel: 1, pocket: 0 } }));

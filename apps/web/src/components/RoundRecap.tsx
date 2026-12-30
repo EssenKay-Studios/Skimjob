@@ -1,15 +1,13 @@
 // "This round"'s recap (design §15.6): the round's lines (game/recap.ts), each a small drawn scene and
-// a few words; public lines first, then yours in the private "Only you" band (design §11.1). A round with
-// nothing to list shows one quiet line.
+// a few words; public lines first, then your cameras' in the private "Only you" band: a clay highlighter
+// band and a small lock (ui-style "Round recap and the round's card"). A round with nothing to list shows one quiet line.
 import type { PlayerId } from "@skimjob/engine";
 import { RecapScene } from "../art/RecapArt";
 import type { SeatLook } from "../game/board";
-import { QUIET_ROUND, type RecapLine, type RecapOnly } from "../game/recap";
+import { QUIET_ROUND, type RecapLine } from "../game/recap";
 import { InfoTip } from "./InfoTip";
-import { PowerNote } from "./PowerNote";
+import { Lock } from "./icons";
 import "./round-recap.css";
-
-const WHO: Readonly<Record<RecapOnly, string | null>> = { cameras: "your cameras", power: "your power", perk: "your perk", you: null };
 
 export interface RoundRecapProps {
   readonly round: number;
@@ -45,9 +43,15 @@ export function RoundRecap({ round, lines, crew, bulbs, bustStars }: RoundRecapP
         return (
           <li key={l.id} className={l.only ? "recap__line recap__line--mine" : "recap__line"} style={{ "--i": i } as React.CSSProperties}>
             {l.only ? (
-              <PowerNote art={scene(l)} who={WHO[l.only]}>
-                {body}
-              </PowerNote>
+              <div className="only-you">
+                {scene(l)}
+                <div className="only-you__body">
+                  <span className="only-you__who">
+                    <Lock /> Only you · your cameras
+                  </span>
+                  <span>{body}</span>
+                </div>
+              </div>
             ) : (
               <>
                 {scene(l)}

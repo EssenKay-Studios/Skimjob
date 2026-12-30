@@ -5,9 +5,9 @@ import { LESSONS, type GuideStep, type LessonId } from "@skimjob/content";
 import type { PlayerView } from "@skimjob/engine";
 import { useEffect, useState } from "react";
 import { saveLesson, type Me } from "../api";
-import { dueLesson, heldByMeeting, latch, lessonsKey, loadSeen, saveSeen } from "../game/teaching";
+import { dueLesson, latch, lessonsKey, loadSeen, saveSeen } from "../game/teaching";
 import { Button } from "./Button";
-import { DialogSheet } from "./MeetingKit";
+import { DialogSheet } from "./Dialog";
 import "./teaching.css";
 
 /** Stays mounted while closed, so the browser can hand focus back to where it was. */
@@ -69,7 +69,7 @@ export function GuidePopup({ step, place, onGotIt }: { step: GuideStep | null; p
  * Shows the due pop-up for this player, if any; "Got it" (or Esc) marks it seen for good:
  * on the account, so it follows them to every device, or on this device for a guest.
  * One at a time: the lesson on screen stays until dismissed and a newer one queues behind it,
- * and the sheet steps aside while a meeting's vote window or result card is open (§20.6).
+ * and the sheet steps aside while another sheet is open (`held`, §20.6).
  */
 export function TeachingPopups({ view, me, saving, held, onTipsOff }: { view: PlayerView; me: Me; saving: boolean; held: boolean; onTipsOff: () => void }) {
   const tips = me.tips;
@@ -78,7 +78,7 @@ export function TeachingPopups({ view, me, saving, held, onTipsOff }: { view: Pl
   const due = dueLesson(view, seen, tips);
   const latched = latch(current, due, tips);
   useEffect(() => setCurrent(latched), [latched]);
-  const lesson = tips && !held && !heldByMeeting(view) && view.phase.kind !== "ended" ? latched : null;
+  const lesson = tips && !held && view.phase.kind !== "ended" ? latched : null;
   const gotIt = () => {
     // The dialog's own close event lands here once more after it hides: nothing is showing then.
     if (!lesson) return;

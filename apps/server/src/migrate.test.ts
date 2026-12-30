@@ -23,7 +23,7 @@ const tables = async (db: Db) =>
   (await db.query<{ t: string }>("select table_name as t from information_schema.tables where table_schema = current_schema() order by 1")).map((r) => r.t);
 const versions = async (db: Db) => (await db.query<{ version: string }>("select version from schema_migrations order by 1")).map((r) => r.version);
 
-const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql"];
+const ALL = ["001_init.sql", "002_identity.sql", "003_chat.sql", "004_deadline_pause.sql", "005_bot_seen.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql", "025_drop_seat_pins.sql"];
 let real: Db;
 let scratch: Db;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("migrate (renumbered migrations)", () => {
         "004_bot_seen.sql": await sql("005_bot_seen.sql"),
       });
       await migrate(old, before);
-      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql"]);
+      expect(await migrate(old)).toEqual(["003_chat.sql", "006_seat_last_seen.sql", "007_suspicion_board.sql", "008_host_controls.sql", "009_tips.sql", "010_plan_board.sql", "011_case_pins.sql", "012_drop_plan_board.sql", "013_drop_seat_tags.sql", "014_lessons.sql", "015_llm_costs.sql", "016_bot_seats.sql", "017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql", "025_drop_seat_pins.sql"]);
       expect(await versions(old)).toEqual(ALL);
     } finally {
       await old.close();
@@ -68,7 +68,7 @@ describe("migrate (renumbered migrations)", () => {
   });
 });
 
-describe("migrate (013: seat tags go, design §15.3)", () => {
+describe("migrate (013: seat tags go; 022 and 025: notes and pins go)", () => {
   it("keeps every note, drops a tag-only mark and the tag column, and refuses an empty note", { timeout: 60_000 }, async () => {
     const db = await freshDb();
     try {
@@ -82,9 +82,14 @@ describe("migrate (013: seat tags go, design §15.3)", () => {
       expect(await db.query("select * from suspicion_marks where game_id = $1", [id])).toEqual([expect.objectContaining({ subject: "p2", note: "said Vault" })]);
       expect(Object.keys((await db.query("select * from suspicion_marks"))[0]!)).not.toContain("tag");
       await expect(db.query("insert into suspicion_marks (game_id, player_id, subject, note) values ($1, 'p1', 'p3', '')", [id])).rejects.toThrow();
-      // 022 (#378, design §15.3): the notes go for good.
+      // 022 (#378): the notes go for good.
       expect(await migrate(db)).toEqual(ALL.slice(13));
       expect(await tables(db)).not.toContain("suspicion_marks");
+      // 025 (owner, 30 Dec): the case board's pins and the away recap's last-seen mark go.
+      const cols = (await db.query<{ column_name: string }>("select column_name from information_schema.columns where table_name = 'seats'")).map((r) => r.column_name);
+      expect(cols).not.toContain("pins");
+      expect(cols).not.toContain("last_seen_seq");
+      expect(cols).toContain("player_id");
     } finally {
       await db.close();
     }
@@ -101,7 +106,7 @@ describe("017_deadline_length (#361)", () => {
       const [game] = await db.query<{ id: string }>("insert into games (host_user_id, invite_code) values ($1, 'CODE17') returning id", [host]);
       const id = game!.id;
       await db.query("insert into deadlines (game_id, key, due_at, command) values ($1, 'round:1', now() + interval '1 hour', '{}'), ($1, 'round:2', now() - interval '1 hour', '{}')", [id]);
-      expect(await migrate(db)).toEqual(["017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql"]);
+      expect(await migrate(db)).toEqual(["017_deadline_length.sql", "018_bot_notes.sql", "019_stand_in_round.sql", "020_bot_whispers.sql", "021_llm_cost_split.sql", "022_drop_seat_notes.sql", "023_bots_engine_decides.sql", "024_bot_plan.sql", "025_drop_seat_pins.sql"]);
       const [soon, late] = await db.query<{ ms: string }>("select length_ms as ms from deadlines where game_id = $1 order by key", [id]);
       expect(Number(soon!.ms)).toBeGreaterThan(3_590_000);
       expect(Number(soon!.ms)).toBeLessThanOrEqual(3_600_000);
@@ -192,12 +197,8 @@ describe("schema v1", () => {
     await expect(
       real.query("insert into seats (game_id, seat_no, user_id, nickname, is_bot) values ($1, 3, $2, 'both', true)", [id, other]),
     ).rejects.toThrow();
-    // one seat per user per game; last seen starts at "nothing"
+    // one seat per user per game
     await expect(real.query("insert into seats (game_id, seat_no, user_id, nickname) values ($1, 4, $2, 'again')", [id, host])).rejects.toThrow();
-    expect(await real.query("select last_seen_seq from seats where game_id = $1 order by seat_no", [id])).toEqual([
-      { last_seen_seq: -1 },
-      { last_seen_seq: -1 },
-    ]);
     // one deadline per key
     await real.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', now(), '{}', 1000)", [id]);
     await expect(real.query("insert into deadlines (game_id, key, due_at, command, length_ms) values ($1, 'round:1', now(), '{}', 1000)", [id])).rejects.toThrow();

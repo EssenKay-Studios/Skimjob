@@ -25,14 +25,6 @@ describe("alarm bell", () => {
     expect(bellLabel({ bulbs: 4, lit: 3, preview: 3 })).toBe("Bell: 3 of 4 lit, your grab adds 1");
   });
 
-  it("shows '?' on every bulb of a hidden bell, whatever is lit", () => {
-    expect(bellBulbs(4, 3, 1, true)).toEqual(["q", "q", "q", "q"]);
-    const out = html(createElement(AlarmBell, { bulbs, lit: 0, hidden: true }));
-    expect(out).toContain('aria-label="Bell: hidden"');
-    expect(out).toContain(">?<");
-    expect(out.match(/bulb--q/g)).toHaveLength(bulbs);
-  });
-
   it("renders lit, preview, empty and narrow states with a spoken name", () => {
     const lit = html(createElement(AlarmBell, { bulbs, lit: 2 }));
     expect(lit).toContain(`aria-label="Bell: 2 of ${bulbs} lit"`);

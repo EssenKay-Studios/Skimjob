@@ -1,11 +1,11 @@
 // Chat over the game socket: crew, DMs, notices, history, limits, evidence cards.
-// design §12.1; docs/m2-plan.md M2-8 (server half, M2-8a)
+// design §15.2; docs/m2-plan.md M2-8 (server half, M2-8a)
 import type { PlayerView } from "@skimjob/engine";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { SESSION_COOKIE } from "./auth";
-import { checkChatText, createChat, evidenceCard, type ChatHistory, type ChatMessage, type DmNotice } from "./chat";
+import { checkChatText, createChat, type ChatHistory, type ChatMessage, type DmNotice } from "./chat";
 import { fakeClock } from "./clock";
 import type { Db } from "./db";
 import type { ServerMessage } from "./live";
@@ -114,7 +114,7 @@ async function movedEntry(c: Client) {
   return entry!;
 }
 
-describe("crew chat (design §12.1)", () => {
+describe("crew chat (design §15.2)", () => {
   it("reaches every seat; the sender comes from the session; text stays plain text", async () => {
     const { id, humans } = await startGame(3);
     const [a, b, c] = await Promise.all(humans.map((h) => Client.open(id, h)));
@@ -166,7 +166,7 @@ describe("rate limiter memory", () => {
   });
 });
 
-describe("DMs (design §12.1)", () => {
+describe("DMs (design §15.2)", () => {
   it("a DM reaches only its two players; a third socket gets only the notice", async () => {
     const { id, humans } = await startGame(3);
     const [a, b, c] = await Promise.all(humans.map((h) => Client.open(id, h)));
@@ -236,7 +236,7 @@ describe("history on (re)connect", () => {
   });
 });
 
-describe("evidence cards (design §12.1)", () => {
+describe("evidence cards (design §15.2)", () => {
   it("shares your own case-file entry, verified, re-read by the server, without seq", async () => {
     const { id, humans } = await startGame(3);
     const [a, b] = await Promise.all(humans.slice(0, 2).map((h) => Client.open(id, h)));
@@ -247,26 +247,9 @@ describe("evidence cards (design §12.1)", () => {
     expect(card).toMatchObject({ from: humans[0]!.player, verified: true, card: { type: "moveSubmitted", payload: { player: humans[0]!.player, move: { room: "office", duffel: 2, pocket: 0 } } } });
     expect(JSON.stringify(card)).not.toMatch(/"seq"|"visibility"/);
     // Typed claims are never verified.
-    await a!.chat({ text: "I'm the Lookout, honest" });
+    await a!.chat({ text: "I was in the Vault, honest" });
     await vi.waitFor(() => expect(b!.chats()).toHaveLength(2), quick);
     expect(b!.chats()[1]!.verified).toBe(false);
-    closeAll(a!, b!);
-  });
-
-  it("refuses role cards: your deal, or any entry stating a role or faction (design §8, PM decision on PR #38)", async () => {
-    const { id, humans } = await startGame(2, 1);
-    const [a, b] = await Promise.all(humans.map((h) => Client.open(id, h)));
-    const deal = a!.view().caseFile.find((e) => e.event.type === "roleDealt")!;
-    const reason = "role cards can't be shared: role claims stay unverified";
-    expect(await a!.chat({ evidence: deal.seq })).toMatchObject({ rejected: true, reason });
-    expect(await a!.chat({ to: humans[1]!.player, evidence: deal.seq })).toMatchObject({ rejected: true, reason });
-    await b!.barrier();
-    expect(b!.chats()).toEqual([]);
-    const pv = (event: Record<string, unknown>) => ({ caseFile: [{ seq: 3, event: { visibility: { kind: "private", player: "p1" }, player: "p1", ...event } }], ledger: [] }) as unknown as PlayerView;
-    expect(evidenceCard(pv({ type: "insideTip", round: 2, subject: "p2", role: "mole" }), 3)).toEqual({ ok: false, reason });
-    expect(evidenceCard(pv({ type: "alliesLearned", allies: ["p2"], via: "deal" }), 3)).toEqual({ ok: false, reason });
-    // Ability results stay shareable.
-    expect(evidenceCard(pv({ type: "roomSighting", round: 1, room: "vault", others: ["p2"] }), 3)).toMatchObject({ ok: true });
     closeAll(a!, b!);
   });
 
@@ -289,22 +272,4 @@ describe("evidence cards (design §12.1)", () => {
     closeAll(a!, b!);
   });
 
-  it("a secret-mode ballot can't be shared (design §11.2)", () => {
-    const view = {
-      caseFile: [{ seq: 7, event: { type: "voteCast", visibility: { kind: "secret", player: "p1" }, player: "p1", meetingId: "meeting-1", choice: "skip" } }],
-    } as unknown as PlayerView;
-    expect(evidenceCard(view, 7)).toEqual({ ok: false, reason: "secret ballots can't be shared" });
-  });
-
-  it("hidden mode: a ballot is shareable only once its meeting has closed; a sealed vote never (design §11.2, PR #24 review)", () => {
-    const vote = { kind: "skip" };
-    const cast = { seq: 9, event: { type: "voteCast", visibility: { kind: "private", player: "p1" }, meetingId: "meeting-1", player: "p1", vote, sealed: false } };
-    const sealed = { seq: 8, event: { type: "voteSealed", visibility: { kind: "private", player: "p1" }, player: "p1", vote } };
-    const closed = { seq: 10, event: { type: "meetingClosed", visibility: { kind: "public" }, meetingId: "meeting-1", tally: { skip: 1, targets: {} }, ballots: { p1: vote }, result: { kind: "skipped" } } };
-    const open = { caseFile: [sealed, cast], ledger: [] } as unknown as PlayerView;
-    const after = { caseFile: [sealed, cast], ledger: [closed] } as unknown as PlayerView;
-    expect(evidenceCard(open, 9)).toEqual({ ok: false, reason: "ballots can be shared once the meeting has closed" });
-    expect(evidenceCard(after, 9)).toEqual({ ok: true, value: { type: "voteCast", payload: { meetingId: "meeting-1", player: "p1", vote, sealed: false } } });
-    for (const v of [open, after]) expect(evidenceCard(v, 8)).toEqual({ ok: false, reason: "sealed votes can't be shared" });
-  });
 });

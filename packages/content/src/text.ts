@@ -1,8 +1,8 @@
 // The one-line texts the UI, the rulebook and the InfoTips read, so they never
-// drift: rooms, roles, perks, events, the Terms glossary and the other tips.
+// drift: rooms, events, the Terms glossary and the other tips.
 // Plain, short and friendly. Data only. design §20
 import { EVENTS } from "./events";
-import type { RoleId, RoomId } from "./index";
+import type { RoomId } from "./index";
 import { BANK_JOB, type JobDef } from "./jobs";
 
 const { bulbs, bustStars } = BANK_JOB.alarm;
@@ -45,99 +45,11 @@ export const ROOM_TEXT: Readonly<Record<RoomId, string>> = {
   rooftop: "No coins. Lie low, cool the hottest bell, and it's the only way out of a bust.",
 };
 
-/** How a role wins, in the two wordings §20.2 uses. */
-export const ROLE_WIN = {
-  crew: "Like everyone: the biggest stash (or a tie for it) on a good heist.",
-  sunk: "The biggest stash (or a tie for it) on a good heist, or the biggest of all on a heist sunk by theft.",
-} as const;
-
-/** Said once for every role. design §20.2 */
-export const BUST_ROLE_TEXT = "On a bust, only the Rooftop gets away.";
-
-export interface RoleText {
-  readonly name: string;
-  /** What the role's power does. */
-  readonly power: string;
-  readonly win: keyof typeof ROLE_WIN;
-  /** How the others can tell. */
-  readonly spot: string;
-}
-
-/** Role text by role id. design §20.2 */
-export const ROLE_TEXT: Readonly<Record<RoleId, RoleText>> = {
-  lookout: {
-    name: "Lookout",
-    power: "Each round, also see who was in one more room.",
-    win: "crew",
-    spot: "Knows who was where, sometimes a little too well.",
-  },
-  locksmith: {
-    name: "Locksmith",
-    power: "Your grab rings one time less.",
-    win: "crew",
-    spot: "A room rang less than its visitors' alibis add up to.",
-  },
-  detective: {
-    name: "Detective",
-    power: "Each round, learn how many coins one player grabbed last round.",
-    win: "crew",
-    spot: "Knows exact grab counts nobody announced.",
-  },
-  auditor: {
-    name: "Auditor",
-    power: "Once between meetings, learn how many coins reached the duffel from one room last round.",
-    win: "crew",
-    spot: "Talks about one room's hand-ins with odd certainty.",
-  },
-  smoothTalker: { name: "Smooth Talker", power: "Your vote counts twice.", win: "crew", spot: "A vote passed with fewer hands than it should have." },
-  hacker: {
-    name: "Hacker",
-    power: "Once between meetings, hide one open room's bell from everyone this round.",
-    win: "crew",
-    spot: 'A bell shows "?" and someone seems calm about it.',
-  },
-  electrician: {
-    name: "Electrician",
-    power: "Once between meetings, cut the power in one room next round: no sightings, no cameras.",
-    win: "crew",
-    spot: "A power cut lands where someone wanted no witnesses.",
-  },
-  priest: {
-    name: "Priest",
-    power: "Once between meetings, secretly take back whatever one player holds above their share (not on a bust).",
-    win: "crew",
-    spot: "Coins come back with no shakedown.",
-  },
-  mole: {
-    name: "Mole",
-    power: "Once between meetings, secretly ring any room once (not the Rooftop, Security or a taped-off room).",
-    win: "sunk",
-    spot: "A bell rang more than the people in the room can explain.",
-  },
-  fixer: {
-    name: "Fixer",
-    power: "Once a game, tear the police tape off a raided room and reopen it.",
-    win: "sunk",
-    spot: "A taped-off room is suddenly open again.",
-  },
-};
-
-/** Perk text by perk id. design §20.3 */
-export const PERK_TEXT: Readonly<Record<string, InfoText>> = {
-  tail: { name: "Tail", text: "Next round, also see who was in one more room." },
-  ballot: { name: "Check ballot", text: "See one player's vote at the next meeting." },
-  softShoes: { name: "Soft shoes", text: "Next round, your coins make no sound at all." },
-  blackout: { name: "Blackout", text: "Next round, one room goes dark: no sightings, no cameras." },
-  bail: { name: "Bail", text: "When a shakedown passes against you, you can make it fall through." },
-  plantEvidence: { name: "Plant evidence", text: "Put one player on one room's cameras this round." },
-};
-
 /** Event card text by event id (the name is the card's own). design §20.4 */
 export const EVENT_TEXT: Readonly<Record<string, string>> = {
   lockdown: "One room is closed this round.",
   shiftChange: "Vault visitors can grab 1 extra coin this round.",
   audit: "This round, every room shows how many coins reached the duffel from it.",
-  insideTip: "Someone just learned another player's role.",
 };
 
 /** The glossary for a job's numbers (a game may override them); each line is also the InfoTip wherever its word appears. design §20.5 */
@@ -147,8 +59,6 @@ export const termsFor = ({ alarm, honestyLine, roundCap }: Pick<JobDef, "alarm" 
   pocket: { name: "Pocket", text: "What you stole from the crew." },
   stash: { name: "Stash", text: "Your private total: share + pocket. The biggest wins." },
   kitty: { name: "Kitty", text: "Leftover change, carried into the next split." },
-  shakedown: { name: "Shakedown", text: "A vote that opens one stash; what's above the share goes into the next split." },
-  protected: { name: "Protected", text: "Shaken down already: safe until the next regular meeting." },
   wanted: { name: "Wanted", text: `One star per raid. ${word(alarm.bustStars)} is a bust.` },
   raid: { name: "Raid", text: `A ring past the ${ordinal(alarm.bulbs)} bulb: grabs there are seized.` },
   bust: { name: "Bust", text: `Wanted ${alarm.bustStars}. Only the Rooftop gets away.` },
@@ -175,39 +85,23 @@ export const TIPS = {
   bell: { name: "Bell", text: `Every coin lights a bulb. All ${word(bulbs).toLowerCase()} lit is still safe; one ring more and the police raid the room.` },
   bank: { name: "Bank", text: "Coins left to steal. The game ends when it's empty, or after the last round." },
   moveDuffel: { name: "Duffel", text: "Coins here are shared equally by the whole crew." },
-  movePocket: { name: "Pocket", text: "Coins here are yours alone. Nobody sees them, unless you're shaken down or absolved." },
+  movePocket: { name: "Pocket", text: "Coins here are yours alone. Nobody sees them." },
   missing: { name: "Missing", text: "Coins taken this round that never reached the duffel. Nobody knows whose." },
   tapedOff: { name: "Taped off", text: "A raided room stays closed for a couple of rounds. The sign counts down." },
-  emergency: { name: "Emergency", text: "The crew shares a few emergency meetings. Anyone can call one after a round's result." },
   alibiPopup: { name: "Where were you?", text: "After each round, say which room you were in, true or a lie. One alibi a round, and you can't change it." },
   snapshot: { name: "Snapshot card", text: "Where everyone says they were this round, with what everyone saw: bells, raids, the event and missing coins." },
-  trustMarks: { name: "Your marks", text: "Mark any crook's alibi Trusted or Liar for your own notes. Only you see your marks." },
-  cardKey: { name: "How to read the card", text: "A dashed ring is what someone says. A solid ring is a fact: they gave no alibi, so the game shows where they really were. A thick black ring: you saw them in your room. ⚠: something about them doesn't add up." },
-  leads: { name: "Leads", text: "What happened, newest first. ⚠ means two facts don't add up." },
-  pins: { name: "Pins", text: "Pin a lead on a player, or on nobody yet. Only you see your pins." },
-  suspect: { name: "Most likely liar", text: "+1 for each ⚠ that names them and each Liar mark of yours, −1 for each Trusted mark. A lead, not proof." },
-  alibiGrid: { name: "Who says where", text: "Where everyone says they were, round by round, with the card's rings, ⚠ and your marks. Tap a box for that round's card." },
-  coinsByRound: { name: "Coins by round", text: "Each round's coins taken from the bank: green reached the duffel, red never did." },
-  market: { name: "Black market", text: "Perks cost coins from your stash; they leave the game. Every purchase is logged without a name." },
-  marketStash: { name: "Paying from your stash", text: "You pay from your stash as it stood when the round began: your pocket first, then your share. This round's grab can't pay." },
+  cardKey: { name: "How to read the card", text: "A dashed ring is what someone says. A solid ring is a fact: they gave no alibi, so the game shows where they really were. A room that rang with nobody saying they were there doesn't add up." },
 } as const satisfies Record<string, InfoText>;
 
 /**
  * Why a line of "This round"'s recap happened, in one short sentence (at most 20 words): the cause, never who
- * (design §15.6, §18). A role's power or a perk uses that role's or perk's own line; these are the rest, with
- * the job's numbers (a game may override them).
+ * (design §15.6, §18), with the job's numbers (a game may override them).
  */
 export const recapTipsFor = ({ alarm }: Pick<JobDef, "alarm">) => ({
   raid: { name: "Raid", text: `The bell rang past its ${ordinal(alarm.bulbs)} bulb: grabs there were seized and it's taped off ${alarm.tapedRounds} rounds.` },
   wanted: { name: "Wanted", text: `Every raid adds a Wanted star; ${word(alarm.bustStars).toLowerCase()} stars bust the crew.` },
   cool: { name: "Rooftop cooling", text: "Each player on the Rooftop cools the hottest bell by one more bulb." },
-  cut: { name: "Power cut", text: "Someone cut this room's power: nobody there is seen and its cameras are offline." },
-  hidden: { name: "Hidden bell", text: "A Hacker hid this bell for the round, so everyone else sees \"?\"." },
-  reopen: { name: "Reopened", text: "A Fixer tore the police tape off, so the room opens again next round." },
   security: { name: "Security cameras", text: "From Security you see who was in the room and every coin taken there, seized ones too." },
-  insideTip: { name: "Inside tip", text: "This round's Inside tip card showed you another player's role." },
-  absolved: { name: "Absolved", text: "A Priest set what you held above your share aside for the crew's next split." },
-  alreadyDone: { name: "Already done", text: "Another player with your role did it first, so yours did nothing and isn't spent." },
 }) as const satisfies Record<string, InfoText>;
 
 export type RecapTipId = keyof ReturnType<typeof recapTipsFor>;
@@ -240,23 +134,11 @@ export const LESSONS = {
     means: "One more raid is a bust, and on a bust only the Rooftop gets away.",
     canDo: "Keep the bells low, or hide on the Rooftop.",
   },
-  powerCut: {
-    title: "A power cut",
-    happened: "The lights went out in one room.",
-    means: "Nobody there sees who else is there this round, and its cameras are offline. Its bell still rings.",
-    canDo: "Ask the crew who wanted no witnesses. An Electrician can do this.",
-  },
-  shakedown: {
-    title: "A shakedown",
-    happened: "The crew voted to open one stash.",
-    means: TERMS.shakedown.text,
-    canDo: "Keep your pocket modest, or bring a Bail. A shaken-down player is protected until the next regular meeting.",
-  },
   missing: {
     title: "Coins went missing",
     happened: "The round's result shows coins that were taken but never handed in.",
     means: TIPS.missing.text,
-    canDo: `Watch the honesty meter: under ${lineWords(BANK_JOB.honestyLine)} and the heist fails for everyone. Talk it over at the meeting.`,
+    canDo: `Watch the honesty meter: under ${lineWords(BANK_JOB.honestyLine)} and the heist fails for everyone. Talk it over with the crew.`,
   },
 } as const satisfies Record<string, Lesson>;
 
@@ -270,8 +152,6 @@ export type InfoRef =
   | { readonly kind: "term"; readonly id: TermId }
   | { readonly kind: "tip"; readonly id: TipId }
   | { readonly kind: "room"; readonly id: RoomId }
-  | { readonly kind: "role"; readonly id: RoleId }
-  | { readonly kind: "perk"; readonly id: string }
   | { readonly kind: "event"; readonly id: string }
   /** Why a recap line happened, at the game's own numbers. */
   | { readonly kind: "recap"; readonly id: RecapTipId; readonly alarm: JobDef["alarm"] };
@@ -288,12 +168,6 @@ export function infoText(ref: InfoRef): InfoText | undefined {
       const text = ROOM_TEXT[ref.id];
       return room && text ? { name: room.name, text } : undefined;
     }
-    case "role": {
-      const role = ROLE_TEXT[ref.id];
-      return role && { name: role.name, text: role.power };
-    }
-    case "perk":
-      return PERK_TEXT[ref.id];
     case "event": {
       const event = EVENTS[ref.id];
       const text = EVENT_TEXT[ref.id];

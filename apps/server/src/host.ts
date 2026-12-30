@@ -2,9 +2,9 @@
 //
 // - `POST /games/:id/pause` / `resume`: stops every deadline, `roundEarly`
 //   included (scheduler.ts), until the host resumes; each
-//   then moves on by its pause. Players can still plan, vote and chat.
-// - `POST /games/:id/extend`: adds the preset's `extendMs` to the current
-//   round's planning (and its early end), result window or vote window.
+//   then moves on by its pause. Players can still plan and chat.
+// - `POST /games/:id/extend`: adds `extendMs` to the current round's planning
+//   (and its early end) or the alibi window.
 // - `POST /games/:id/end`: the host ends the game early (design §16): no winner,
 //   no reveal. Idempotent.
 // - `POST /games/:id/seats/:seat/stand-in`: a bot plays a

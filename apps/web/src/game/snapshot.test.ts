@@ -1,15 +1,13 @@
 // The snapshot card's data, from real engine views. design §10
-import { handleCommand, PUBLIC, viewFor, type GameConfig, type GameState, type PlayerCommand, type PlayerView, type SystemCommand } from "@skimjob/engine";
+import { createGame, handleCommand, PUBLIC, viewFor, type GameConfig, type GameState, type PlayerCommand, type PlayerView, type SystemCommand } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
-import { createGame } from "./deal.testkit";
-import { myMarks, snapshotOf, snapshotRounds } from "./snapshot";
+import { snapshotOf, snapshotRounds } from "./snapshot";
 
 const config: GameConfig = {
   seed: "snapshot-test",
   players: ["Ana", "Ben", "Cy", "Dee"].map((name, i) => ({ id: `p${i + 1}`, name, isBot: false })),
   job: "bank",
   eventsEnabled: false,
-  voteVisibility: "hiddenThenRevealed",
 };
 function run(state: GameState, ...commands: (PlayerCommand | SystemCommand)[]): GameState {
   for (const c of commands) {
@@ -94,17 +92,16 @@ describe("snapshot card (design §10)", () => {
     expect(snapshotOf(flipped, 1)?.card).toBe("shiftChange");
   });
 
-  it("reads only the public ledger: the same card for every seat, with or without a case file", () => {
+  it("reads the public ledger for the rest: the same card for every seat but their own grab", () => {
     const s = closed(played());
-    const card = snapshotOf(viewFor(s, "p1"), 1);
-    for (const p of ["p2", "p3", "p4"]) expect(snapshotOf(viewFor(s, p), 1)).toEqual(card);
-    const v = viewFor(s, "p2");
-    expect(snapshotOf({ ...v, caseFile: [] }, 1)).toEqual(card);
+    const card = { ...snapshotOf(viewFor(s, "p1"), 1)!, mine: null };
+    for (const p of ["p2", "p3", "p4"]) expect({ ...snapshotOf(viewFor(s, p), 1)!, mine: null }).toEqual(card);
+    expect(snapshotOf({ ...viewFor(s, "p2"), caseFile: [] }, 1)).toEqual(card);
   });
 
-  it("keeps your trust marks to yourself (design §10)", () => {
-    const s = run(closed(played()), { type: "markAlibi", player: "p1", round: 1, target: "p2", mark: "liar" });
-    expect([...myMarks(viewFor(s, "p1"))]).toEqual([["1/p2", "liar"]]);
-    expect(myMarks(viewFor(s, "p2")).size).toBe(0);
+  it("adds your own grab from your case file, private to you (design §10.2)", () => {
+    const s = closed(played());
+    expect(snapshotOf(viewFor(s, "p1"), 1)!.mine).toEqual({ room: "office", took: 2, duffel: 1, pocket: 1, seized: 0 });
+    expect(snapshotOf(viewFor(s, "p2"), 1)!.mine).toEqual({ room: "vault", took: 3, duffel: 0, pocket: 0, seized: 3 });
   });
 });

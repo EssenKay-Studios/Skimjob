@@ -44,9 +44,7 @@ export function setupGame(options: SimOptions, players: number, index: number): 
     seed,
     players: seats,
     job: options.job,
-    roleList: options.roleList,
     eventsEnabled: options.eventsEnabled,
-    voteVisibility: options.voteVisibility,
     // Checked by the engine's validateConfig before any game runs.
     contentOverrides: options.contentOverrides as ContentOverrides | null,
   };

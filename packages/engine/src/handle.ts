@@ -15,21 +15,7 @@ import { applyEvent } from "./reduce";
 import { isOver } from "./end";
 import { checkMove, closeAlibi, resolveRound } from "./round";
 import { isObject, playerFor, show } from "./check";
-import { claimRole, markAlibi, postAlibi } from "./said";
-import { buyPerk, chooseBail } from "./perks";
-import {
-  acceptMeeting,
-  callEmergency,
-  castVote,
-  closeMeeting,
-  closeResult,
-  openMeeting,
-  proposeMeeting,
-  resolveShakedown,
-  scheduleMeeting,
-  sealVote,
-  useAbility,
-} from "./meeting";
+import { postAlibi } from "./said";
 
 export type CommandResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly GameEvent[] }
@@ -79,7 +65,7 @@ const submitMove: Handler = (state, command) => {
   const player = playerFor(state, command);
   if (typeof player === "string") return player;
   if (Object.hasOwn(state.moves, player.id)) return "your move is locked in for this round";
-  const move = checkMove(state, player, command.move);
+  const move = checkMove(state, command.move);
   if (typeof move === "string") return move;
   const round = state.phase.round;
   return [
@@ -88,7 +74,7 @@ const submitMove: Handler = (state, command) => {
   ];
 };
 
-/** The scheduler says a deadline has passed. design §4.1, §9 */
+/** The scheduler says a deadline has passed. design §4.1 */
 const advance: Handler = (state, command, draw) => {
   const deadline = command.deadline;
   if (!isObject(deadline) || typeof deadline.kind !== "string") return "advance needs a deadline";
@@ -100,14 +86,6 @@ const advance: Handler = (state, command, draw) => {
       return resolveRound(state, state.phase.round, draw);
     case "alibi":
       return closeAlibi(state, deadline.round, draw);
-    case "result":
-      return closeResult(state, deadline.round, draw);
-    case "openMeeting":
-      return openMeeting(state, deadline.meetingId);
-    case "closeMeeting":
-      return closeMeeting(state, deadline.meetingId, draw);
-    case "resolveShakedown":
-      return resolveShakedown(state, deadline.meetingId, draw);
     default:
       return `unknown deadline ${deadline.kind}`;
   }
@@ -117,18 +95,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   abortGame: () => [{ type: "gameAborted", visibility: PUBLIC }],
   submitMove,
   postAlibi,
-  markAlibi,
-  claimRole,
-  proposeMeeting,
-  acceptMeeting,
-  callEmergency,
-  castVote,
-  sealVote,
-  useAbility,
-  buyPerk: (state, command) => buyPerk(state, command),
-  chooseBail: (state, command) => chooseBail(state, command),
   advance,
-  scheduleMeeting,
 };
 
 /** Every command type the engine handles. */

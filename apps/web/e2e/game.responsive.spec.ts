@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openVote } from "./meetingCards";
-import { callEmergency, closePanel, openPanel, startGame, settle } from "./setupGame";
+import { closePanel, openPanel, startGame, settle } from "./setupGame";
 import { pickRoom, pileCoins } from "./move";
-import "./noRoleIntro";
 
 // The live game screen (M2-6) at every launch viewport (decisions.md
 // 2026-11-01 "Web-first launch; responsive everywhere"): no horizontal
@@ -38,8 +36,9 @@ for (const viewport of VIEWPORTS) {
     test(`game screen at ${viewport.width}x${viewport.height}${touch ? " touch" : ""}: no overflow, targets ≥44px @move`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
       const page = await ctx.newPage();
-      // One-week preset: the first round lasts long enough to look around.
-      const game = await startGame(page.request, { bots: 5, sessionLength: "1w" });
+      // The host pauses at once: round 1 stays open while the test looks around (design §16).
+      const game = await startGame(page.request, { bots: 5 });
+      expect((await page.request.post(`/api/games/${game.id}/pause`)).ok()).toBe(true);
       await page.goto(`/game/${game.id}`);
       await openPanel(page, "This round");
       await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible();
@@ -52,7 +51,7 @@ for (const viewport of VIEWPORTS) {
       expect(await smallTargets(page)).toEqual([]);
 
       await pickRoom(page, "Vault");
-      // The coins and the two bags (every role may pocket).
+      // The coins and the two bags.
       await expect(page.locator("[data-pile=duffel]")).toBeVisible();
       await expect(page.locator("[data-pile=pocket]")).toBeVisible();
       const o2 = await overflow(page);
@@ -79,16 +78,8 @@ for (const viewport of VIEWPORTS) {
       expect(o3.scroll).toBeLessThanOrEqual(o3.client);
       expect(await smallTargets(page)).toEqual([]);
 
-      // R4b: the role card's Claim role list open, in Crew below the crew list (#327).
-      await openPanel(page, "Crew");
-      await page.locator(".role-card").getByRole("button", { name: "Claim role" }).click();
-      await expect(page.locator(".role-card").getByRole("group", { name: "Role to claim" })).toBeVisible();
-      const o4 = await overflow(page);
-      expect(o4.scroll).toBeLessThanOrEqual(o4.client);
-      expect(await smallTargets(page)).toEqual([]);
-
       // The shell's other panels (side tabs from 1024 px, sheets below), each fitting the screen.
-      for (const name of ["Crew", "Case", "Chat"] as const) {
+      for (const name of ["Crew", "Chat"] as const) {
         await openPanel(page, name);
         const o5 = await overflow(page);
         expect(o5.scroll, `${name} panel: overflow`).toBeLessThanOrEqual(o5.client);
@@ -104,61 +95,6 @@ for (const viewport of VIEWPORTS) {
         const last = (await page.locator(".topbar > :last-child").boundingBox())!;
         expect(Math.abs(last.x + last.width - (strip.x + strip.width)), "the top bar ends at the strip's right edge").toBeLessThanOrEqual(1);
       }
-      await ctx.close();
-    });
-  }
-}
-
-// M2-7: the meetings panel (1-week preset: the slot planner and the sealed
-// vote), the vote dialog and the result card at every launch width.
-for (const viewport of VIEWPORTS) {
-  for (const touch of [false, true]) {
-    test(`meetings at ${viewport.width}x${viewport.height}${touch ? " touch" : ""}: planner, vote dialog, results @meeting`, async ({ browser }) => {
-      test.setTimeout(90_000);
-      const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
-      const page = await ctx.newPage();
-      const check = async (where: string) => {
-        const o = await overflow(page);
-        expect(o.scroll, `${where}: overflow`).toBeLessThanOrEqual(o.client);
-        expect(o.viewport).toBe(viewport.width);
-        expect(await smallTargets(page), `${where}: small targets`).toEqual([]);
-      };
-
-      // Three people, no bots: the slot planner is for people.
-      const other = await browser.newContext();
-      const third = await browser.newContext();
-      const week = await startGame(page.request, { bots: 0, guests: [other.request, third.request], sessionLength: "1w" });
-      await page.goto(`/game/${week.id}`);
-      await openPanel(page, "This round");
-      const panel = page.getByRole("region", { name: "Crew meetings" });
-      await expect(panel.getByLabel("Propose a time")).toBeVisible();
-      await panel.getByText("Can't make the meeting?").click();
-      await expect(panel.getByRole("group", { name: "Sealed vote" })).toBeVisible();
-      await check("planner");
-      await other.close();
-      await third.close();
-
-      // A fresh game in the 1-hour preset: call an emergency, vote in the dialog, see the results.
-      const hour = await startGame(page.request, { bots: 5, sessionLength: "1h", voteVisibility: "open" });
-      await page.goto(`/game/${hour.id}`);
-      await openPanel(page, "This round"); // below 1024 px the vote dialog opens over this sheet
-      // design §9.3: the crew shares one emergency, and a bot may spend it in round 1's result window (about 1 game in 20);
-      // its meeting opens the same dialog, so only call it while it's still ours to call.
-      const dialog = page.getByRole("dialog", { name: "Who's skimming?" });
-      const call = page.getByRole("button", { name: "Call an emergency meeting", disabled: false });
-      const now = page.getByRole("button", { name: "Vote now" });
-      await expect(call.or(now.first())).toBeVisible({ timeout: 60_000 });
-      if (await call.isVisible()) await callEmergency(page);
-      await openVote(page); // nothing opens by itself (#344)
-      await dialog.getByRole("group", { name: "Your vote" }).getByRole("button", { name: "Skip" }).click();
-      await dialog.getByRole("button", { name: "Cast vote" }).click();
-      await expect(dialog.locator(".vote__status")).toContainText("Your vote: skip. It's final.");
-      await check("vote dialog");
-      await dialog.getByRole("button", { name: "Back to the board" }).click();
-      // The result card shows until the next round resolves, and with every bot locked in that comes fast (design §9.6,
-      // §17.3): wait for it straight away and check it before any slower layout check.
-      await expect(page.getByRole("button", { name: "Back to the bank" })).toBeVisible({ timeout: 40_000 });
-      await check("results");
       await ctx.close();
     });
   }

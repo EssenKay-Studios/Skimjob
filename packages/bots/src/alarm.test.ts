@@ -1,14 +1,13 @@
 // The bots' reading of the bells, the tape and Wanted. design §5
 import { describe, expect, it } from "vitest";
 import { BANK_JOB } from "@skimjob/content";
-import { replay, setupEvents, viewFor, type GameConfig, type PlayerView } from "@skimjob/engine";
+import { createGame, viewFor, type GameConfig, type PlayerView } from "@skimjob/engine";
 import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
 import { seats } from "./testkit";
 
-const config: GameConfig = { seed: "alarm", players: seats(3), job: "bank", eventsEnabled: false, voteVisibility: "hiddenThenRevealed" };
-/** Ana's view of a new game where she holds `role` (a Lookout by default: no passive power). */
-const game = (role = "lookout") => replay(config, setupEvents(config).map((e) => (e.type === "roleDealt" && e.player === "ana" ? { ...e, role } : e)));
-const view = (patch: Partial<PlayerView> = {}, role?: string): PlayerView => ({ ...viewFor(game(role), "ana"), ...patch });
+const config: GameConfig = { seed: "alarm", players: seats(3), job: "bank", eventsEnabled: false };
+/** Ana's view of a new game. */
+const view = (patch: Partial<PlayerView> = {}): PlayerView => ({ ...viewFor(createGame(config), "ana"), ...patch });
 
 describe("bot bell reading — design §5", () => {
   it("open rooms leave out taped-off rooms (their bell is off) and a Lockdown room (design §5.3, §13)", () => {
@@ -38,16 +37,6 @@ describe("bot bell reading — design §5", () => {
     expect(ringsLeft(v, BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs);
     expect(ringsLeft(v, BANK_JOB, "office")).toBe(BANK_JOB.alarm.bulbs - 3);
     expect(ringsLeft(v, BANK_JOB, "lobby")).toBe(0);
-    // The Locksmith's own grab rings less, but the room's budget is the bell's, whoever is in it.
-    expect(ringsLeft(view({ bells: v.bells }, "locksmith"), BANK_JOB, "vault")).toBe(BANK_JOB.alarm.bulbs);
-  });
-
-  it("the Locksmith's grab rings one time fewer, so it can take one coin more before a raid (design §5.2, §11.1)", () => {
-    const v = view({ bells: { ...view().bells, vault: 3, office: 3 } }, "locksmith");
-    expect(raidRisk(v, BANK_JOB, "vault", 3)).toBe(5 / 6);
-    expect(raidRisk(v, BANK_JOB, "office", 2)).toBe(4 / 6);
-    expect(quietGrab(v, BANK_JOB, "vault", 3)).toBe(3);
-    expect(quietGrab(view({ bells: { ...view().bells, vault: 4 } }, "locksmith"), BANK_JOB, "vault", 3)).toBe(2);
   });
 
   it("bust danger reaches 1 one raid short of the bust line (design §5.5)", () => {

@@ -16,7 +16,6 @@ const versions = { engine: "e", content: "c" };
 const options: SuiteOptions = {
   seed: "determinism",
   playerCounts: [3, 4],
-  setups: ["balanced"],
   events: [true],
   mix: [
     { personality: "honest", weight: 1 },

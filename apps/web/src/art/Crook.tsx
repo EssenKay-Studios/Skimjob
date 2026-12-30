@@ -402,11 +402,11 @@ export interface CrookFigureProps extends CrookProps {
   readonly armsUp?: boolean;
   /**
    * Draw a dashed outline with a "?" instead of the crook: a room someone
-   * *claims* (alibi) but nobody saw them in. design §11.3, m2-plan M2-9.
+   * *claims* (alibi) but nobody saw them in. design §10.1.
    */
   readonly ghost?: boolean;
   /**
-   * Seen on camera (Security, the Lookout, a Tail perk), not in person: the
+   * Seen on camera (from Security), not in person: the
    * crook drawn faded behind a blue CCTV wash with scanlines and a camera
    * badge. Solid figures are people you stood with; ghosts are claims.
    * design §6.1, §8, §8.3

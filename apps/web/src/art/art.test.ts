@@ -117,18 +117,18 @@ describe("M2-9 art", () => {
   describe("S4.1 board art", () => {
     const wide = { rooms: BANK_ROOMS, layout: "wide" as const };
 
-    it("puts a bell over each open room, with its bulbs, a preview and a hidden '?'", () => {
+    it("puts a bell over each open room, with its bulbs and a preview", () => {
       const out = html(
         createElement(BankCutaway, {
           ...wide,
           bulbs: 5,
-          bells: { vault: { lit: 3 }, office: { lit: 1, preview: 2 }, lobby: { lit: 0, hidden: true }, security: { lit: 0 } },
+          bells: { vault: { lit: 3 }, office: { lit: 1, preview: 2 }, lobby: { lit: 0 }, security: { lit: 0 } },
         }),
       );
       expect(out.match(/data-bell="/g)).toHaveLength(4);
       expect(out).toContain('aria-label="Bell: 3 of 5 lit"');
       expect(out).toContain("your grab adds 2");
-      expect(out).toContain('aria-label="Bell: hidden"');
+      expect(out).toContain('aria-label="Bell: 0 of 5 lit"');
       expect(html(createElement(BankCutaway, wide))).not.toContain("data-bell");
     });
 

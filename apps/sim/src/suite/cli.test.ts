@@ -18,7 +18,7 @@ const file = (name: string, text: string): string => {
   return p;
 };
 // A one-game cell: if a check didn't run first, the run would print progress before failing.
-const tiny = ["-p", "3", "--setups", "balanced", "--events", "off", "-n", "1", "-w", "1"];
+const tiny = ["-p", "3", "--events", "off", "-n", "1", "-w", "1"];
 
 function run(args: string[]) {
   const r = spawnSync(process.execPath, ["--import", tsx, cli, ...args], { encoding: "utf8", env: { ...process.env, INIT_CWD: dir } });
@@ -30,7 +30,7 @@ describe("sim:suite CLI input errors exit 2 before running (PR #34 QA)", () => {
     for (const [base, msg] of [
       [join(dir, "missing.json"), /--compare .*ENOENT/],
       [file("cut.json", '{"kind":"skimjob-sim-suite","for'), /isn't valid JSON/],
-      [file("shape.json", '{"kind":"skimjob-sim-suite","format":1}'), /versions/],
+      [file("shape.json", '{"kind":"skimjob-sim-suite","format":2}'), /versions/],
     ] as const) {
       const r = run([...tiny, "--no-files", "--compare", base]);
       expect(r.code).toBe(2);
@@ -41,7 +41,7 @@ describe("sim:suite CLI input errors exit 2 before running (PR #34 QA)", () => {
   });
 
   it("malformed shard files for merge", { timeout: 60_000 }, () => {
-    const noShard = file("s1.json", JSON.stringify({ kind: "skimjob-sim-suite-shard", format: 1, versions: { engine: "e", content: "c" }, options: {}, cells: [] }));
+    const noShard = file("s1.json", JSON.stringify({ kind: "skimjob-sim-suite-shard", format: 2, versions: { engine: "e", content: "c" }, options: {}, cells: [] }));
     const r = run(["merge", noShard, "--no-files"]);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/^sim:suite merge: file 1 options/);

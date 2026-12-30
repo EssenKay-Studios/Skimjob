@@ -291,9 +291,6 @@ States (all buttons):
   full-width primary button → the premium card.
 - Filter chips become a **horizontal scroll row** with no wrapping. *Skimjob wraps them instead*,
   so nothing is hidden off-screen.
-  *Exception:* the case board's round picker is one row that scrolls (owner, 14 Nov; #245): "Round:"
-  and **All** stay put, the round buttons scroll, with a fade at each edge and the next button
-  peeking. The Players strip scrolls the same way.
 - Grids drop to **2 columns** (catalog) or 1 column (styles, how-to steps).
 - The Back button shrinks to an icon-only 48×48 clay-outlined square.
 - *Their weakness to avoid:* long page titles wrap awkwardly beside the subtitle ("How to / Play").
@@ -334,8 +331,7 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   colour for the whole game; a leaver's seat is freed for the next joiner.
 - On the board, show tiny cel-shaded crew figures (simple capsule bodies with masks) standing in
   rooms, with the same ink outline as the building. Keep them toy-like; avoid detailed faces.
-- Status marks: a clay dot for "move submitted", line boil when it's that player's turn to vote,
-  and a grey wash when the player is away.
+- Status marks: a clay dot for "move submitted" and a grey wash when the player is away.
 
 ### Round-move panel (pick a room, grab coins, split them)
 - A **bottom drawer sub-panel** (§8). Header: "Round 3 · Pick your room" in Pangolin 17px with a
@@ -349,7 +345,7 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   dashed clay place shows where it can go; a tap on the Duffel, the Pocket or the Grab row drops it
   there (Esc puts it down). A drag does the same; dragging is never the only way. A fresh move starts with every coin in the Grab row; the Grab row takes any coin back, and Lock it in waits until at least 1 coin is in a bag (design §3.2). A
   line under the bags says what the duffel adds to each share, and a note warns when the bank may
-  run short. A role's move power shows as room or player buttons. End with a **Primary** "Lock it in" button.
+  run short. End with a **Primary** "Lock it in" button.
 
 ### Alarm bells and Wanted stars
 - Each room has a **5-bulb alarm bell** over its door. Bulbs fill from `--olive` through `--gold`
@@ -358,12 +354,6 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   down arrow (it cools), Security a bulb crossed out in `--bad`. The rulebook's Rooms list shows
   the same icons (a plain bell for the rest) between a room's name and its "i".
 - A raided room gets police tape, a blue-red siren light and a "CLOSED 2" sign that counts down.
-- The same template marks a room for one round *(owner, 19 Nov)*: a power cut gets a night wash
-  (`--art-sky-night` under `--art-ink`) and a "POWER CUT" sign with a crossed-out bulb; a room the
-  Fixer reopened gets torn tape ends and a "REOPENED" sign. On the round's card the room tile goes
-  night-dark or carries a short tape strip, with a one-line label.
-- Your own power's lines (at lock-in, on the round's card, in the leads) use the case board's
-  private look: a `--clay-l` band, a small lock, "Only you · your power" and a gold bolt.
 - **Wanted** is 3 sheriff stars at the top of the screen; the third star is a bust.
 
 ### Bank pile and honesty meter
@@ -373,34 +363,25 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   line. It shakes and turns `--bad` if it ends below the line.
 - When coins move, show a floating "+2" in `--good` drifting up from the room.
 
-### Ledger / case board
-- A full-page **sheet** (tape, spiral holes, dashed header) styled as a **manila case file**: body
-  fill `--manilla` with a folder tab on top, paper-clipped polaroid-style round cards (rotated
-  ±1.5°), and typewriter-ish rows in Inter.
-- Public entries are rows separated by dashed rules. Private notes ("only you") get a
-  `--clay-l` highlighter band and a small lock icon. Redacted lines are ink bars with a pencil
-  hatch. Entries show their trust level (fact, seen by you, shared evidence, said) as in
-  `docs/simplified.md` Part B.
-- A "While you were away" recap uses the **feed chirp** pattern, stacked, with a mascot-style
-  narrator (our own creature, for example a raccoon in a mask).
+### Round recap and the round's card
+- The round's card is a paper-clipped polaroid-style card (rotated ±1.5°) with typewriter-ish
+  rows in Inter.
+- Public lines are rows separated by dashed rules. Private lines ("only you") get a `--clay-l`
+  highlighter band and a small lock icon.
+- The recap and the alibi popup have a mascot-style narrator: our own raccoon in a mask.
 
 ### Chat
 - The left-side **feed** column (§8), 300–318px wide and collapsible to a "💬 3" head button with
   a clay count badge.
-- Messages are chirps: blob avatar, Pangolin name, Inter text and a muted time. Players' actions
-  (emergency calls, role claims, perk buys, shakedown results, the end of the job) appear as
-  compact toasts inline in the feed with an icon; other game events stay off the feed.
+- Messages are chirps: blob avatar, Pangolin name, Inter text and a muted time. The end of the job
+  appears as a compact toast inline in the feed with an icon; other game events stay off the feed.
 - The composer is a paper input with a 1.3px ink border, a 10px radius and a small primary
   send button. On mobile the feed becomes a bottom sheet tab.
 
-### Vote window
+### Dialogs
 - A centred **dialog sheet**, `width:min(520px,100%)`, rotated -0.5°. It enters from -30px with a
-  -3° rotation (like their `st-vote`).
-- Title in Pangolin 24px: "Who's skimming?". Show options as tiles or avatar
-  chips. The tally bars fill with hatched gold (`#f2b640`) for the leading option and green
-  (`#2f6b2a`) for passed. Yes/No buttons use the **danger → armed** confirm pattern for
-  irreversible votes.
-- The countdown is a drawn clock face (36px) with hands.
+  -3° rotation (like their `st-vote`). Irreversible choices use the **danger → armed** confirm
+  pattern.
 
 ### End-of-game reveal
 - **Phase 1:** the bank goes to night and windows light one by one. Each player's stash is

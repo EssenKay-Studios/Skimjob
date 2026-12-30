@@ -9,9 +9,9 @@
 // whispers and people's plan notes (`Heard`). No LLM decides anything here.
 import type { JobDef, RoomId } from "@skimjob/content";
 import { ringsOf, roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
-import { bustDanger, jobThisRound, myBlackout, myRings, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
+import { bustDanger, jobThisRound, openRooms, quietGrab, raidRisk, ringsLeft } from "./alarm";
 import { botRandom, weighted, type Random } from "./bot";
-import { leaning, ratesSelfTop } from "./forecast";
+import { ratesSelfTop } from "./forecast";
 import type { Personality } from "./personalities";
 import { jobOf, lastResolvedRound, ofType, placedRooms } from "./read";
 import { suspicion } from "./suspicion";
@@ -140,8 +140,7 @@ function visitors(view: PlayerView, heard: readonly Heard[]): Visitor[] {
  * get nothing when there isn't 1 each. A seat the bots don't count as a bot (a stand-in: not in
  * `order`) takes only what that leaves. `wary`, for its room choice alone: a person it distrusts is
  * taken to grab more (toward the room's limit), and the people it guesses there count too. It takes its
- * rings' worth up to its limit and the bank; its rings are the engine's (`myRings`: the Locksmith's
- * one fewer, none in Soft shoes), so such a bot grabs more for the same share. 0 if not even one coin fits.
+ * rings' worth up to its limit and the bank; its rings are the engine's `ringsOf`. 0 if not even one coin fits.
  */
 export function shareIn(view: PlayerView, job: JobDef, room: RoomId, others: readonly Visitor[], order: readonly PlayerId[], wary = false): number {
   const def = roomDef(job, room);
@@ -158,7 +157,7 @@ export function shareIn(view: PlayerView, job: JobDef, room: RoomId, others: rea
   const rings = counted
     ? Math.floor(forBots / bots.length) + (bots.indexOf(view.me.id) < forBots % bots.length ? 1 : 0)
     : Math.floor(Math.max(0, rest) - forBots - (slots === 0 ? 0 : (Math.max(0, rest) * people) / slots) + 1e-9);
-  for (let c = Math.min(def.coins, view.bank); c >= 1; c--) if (myRings(view, job, room, c) <= rings) return c;
+  for (let c = Math.min(def.coins, view.bank); c >= 1; c--) if (ringsOf(roomDef(job, room), c) <= rings) return c;
   return 0;
 }
 
@@ -176,7 +175,7 @@ export function offerFits(view: PlayerView, offer: Offer, heard: readonly Heard[
   return { fits: offer.coins <= each, each };
 }
 
-/** The bot's room this round: where its share is biggest is likeliest, as its room choice always weighed. design §5.3, §5.5, §11.1, §19.3 */
+/** The bot's room this round: where its share is biggest is likeliest, as its room choice always weighed. design §5.3, §5.5, §19.3 */
 function chooseRoom(view: PlayerView, p: Personality, random: Random, share: (room: RoomId) => number): RoomId {
   const base = jobOf(view);
   // design §13: this round's card can add coins to a room (Shift change).
@@ -186,18 +185,13 @@ function chooseRoom(view: PlayerView, p: Personality, random: Random, share: (ro
   const coinRooms = open.filter((r) => share(r) > 0);
   const roof = open.find((r) => roomDef(job, r).lieLow);
   const fallback = roof ?? (open[0] as RoomId);
-  // design §11.1, §12: it darkened a room for this round to skim unseen, so as often as it skims it goes there.
-  const dark = myBlackout(view);
-  if (dark !== undefined && coinRooms.includes(dark) && random() < p.pocketChance) return dark;
-  // design §19.3: the Mole or Fixer leaning toward theft skims where it can grab the most.
-  if (leaning(view) === "theft") return [...coinRooms].sort((a, b) => share(b) - share(a))[0] ?? fallback;
   // design §5.5: near the bust line the Rooftop is the only way out, so the cautious go up and wait. One raid from
   // a bust, a bot that rates itself ahead goes up more readily: an escapee keeps its stash, and the biggest wins (§8.3).
   const danger = bustDanger(view, base);
   const wary = danger >= 1 && ratesSelfTop(view) ? p.caution + (1 - p.caution) * AHEAD_LIES_LOW : p.caution;
   if (roof && random() < wary * danger ** 2) return roof;
   const watcher = open.find((r) => roomDef(job, r).info === "watchRoom");
-  if (watcher && !view.dark.includes(watcher) && random() < p.watch) return watcher;
+  if (watcher && random() < p.watch) return watcher;
   // A room with more spare budget is likelier, more so for the greedy; a bell close to a raid (design §5.3) puts the cautious off.
   const options = coinRooms.map((r) => {
     const coins = share(r);
@@ -247,7 +241,7 @@ export function planFor(view: PlayerView, p: Personality, random: Random, heard:
   if (coins === 0 || !lies || (p.lieOnlyWhenAlone && seen.has(room))) return { move, told: move };
   // design §19.3: a lie is about coins: it says its share and grabs more. Rarely, and only when nobody
   // else is heading to either room, it lies about its room instead, claiming one with no coins, whose
-  // bell never rings, so its alibi there can't be caught too quiet (§15.4). Once a witness shows up it
+  // bell never rings, so its alibi there can't be caught by the card's "doesn't add up" (§10.2). Once a witness shows up it
   // tells the truth, and having told it, it doesn't start the lie again (so the plan round settles).
   const free = openRooms(view).filter((r) => roomDef(job, r).coins === 0 && !seen.has(r));
   const truthTold = mine !== null && mine.room === room;

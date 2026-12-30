@@ -1,14 +1,11 @@
 // The end-of-game reveal (design §13, ui-style "End-of-game reveal"): every
-// player's role card opened like a manila envelope (role, ★ ending, score,
-// perks, stash over time), who won and why, and a round-by-round
-// timeline: each round's card told true (every alibi stamped TRUE or LIE, each
-// liar drawn where they really were, design §18 board 5), the real moves and
-// every hidden action, now in the open. Reads `PlayerView.reveal.summary`
-// (engine `revealSummary`) and the viewer's own trust marks.
+// player's card opened like a manila envelope (place, score, stash over time),
+// who won and why, and a round-by-round timeline: each round's card told true
+// (every alibi stamped TRUE or LIE, each liar drawn where they really were,
+// design §18 board 5), the real moves and every hidden action, now in the open.
+// Reads `PlayerView.reveal.summary` (engine `revealSummary`).
 import { useState } from "react";
-import { PERK_TEXT } from "@skimjob/content";
 import type {
-  AlibiMark,
   PlayerId,
   RevealRound,
   RevealSeat,
@@ -18,8 +15,6 @@ import { CrookAvatar } from "../art/Crook";
 import { initialsOf } from "./avatarLooks";
 import {
   cardName,
-  perkName,
-  roleName,
   roomName,
   type DescribeContext,
 } from "@skimjob/engine";
@@ -31,7 +26,6 @@ import {
   roundLies,
   stashTrend,
   whyText,
-  starText,
   endingText,
 } from "../game/reveal";
 import { Button } from "./Button";
@@ -52,15 +46,13 @@ export interface RevealProps {
   readonly summary: RevealSummary;
   readonly ctx: DescribeContext;
   readonly looks: ReadonlyMap<PlayerId, RevealLook>;
-  /** Your own trust marks by "round/target" (game/snapshot.ts `myMarks`): still only yours. design §10 */
-  readonly marks: ReadonlyMap<string, AlibiMark>;
   /** Each round's snapshot card (game/snapshot.ts), told true here. The last round has none. design §18 */
   readonly cards: ReadonlyMap<number, Snapshot>;
   /** Bulbs on a bell, from content. */
   readonly bulbs: number;
 }
 
-export function Reveal({ summary, ctx, looks, marks, cards, bulbs }: RevealProps) {
+export function Reveal({ summary, ctx, looks, cards, bulbs }: RevealProps) {
   const failed = summary.ending.result === "failed";
   return (
     <SketchFrame
@@ -78,9 +70,9 @@ export function Reveal({ summary, ctx, looks, marks, cards, bulbs }: RevealProps
         <h2 id="reveal-h">The reveal</h2>
         <p className="reveal__why">{whyText(summary.ending, ctx)}</p>
       </header>
-      <ol className="reveal__crew" aria-label="Every role, best first">
+      <ol className="reveal__crew" aria-label="Every player, best first">
         {summary.seats.map((s, i) => (
-          <RoleEnvelope
+          <SeatEnvelope
             key={s.player}
             seat={s}
             index={i}
@@ -91,12 +83,12 @@ export function Reveal({ summary, ctx, looks, marks, cards, bulbs }: RevealProps
           />
         ))}
       </ol>
-      <Timeline summary={summary} ctx={ctx} looks={looks} marks={marks} cards={cards} bulbs={bulbs} />
+      <Timeline summary={summary} ctx={ctx} looks={looks} cards={cards} bulbs={bulbs} />
     </SketchFrame>
   );
 }
 
-function RoleEnvelope({
+function SeatEnvelope({
   seat: s,
   index,
   failed,
@@ -113,7 +105,6 @@ function RoleEnvelope({
 }) {
   const you = s.player === ctx.me;
   const name = ctx.name(s.player);
-  const star = starText(s.role);
   const cls = [
     "reveal__card",
     s.winner && "is-winner",
@@ -144,19 +135,12 @@ function RoleEnvelope({
           />
           <span className="reveal__who">
             <b>{you ? "You" : ctx.name(s.player)}</b>
-            <span className="reveal__role">
-              {roleName(s.role)}
-              {s.dealtRole !== s.role && (
-                <span className="meta"> (dealt {roleName(s.dealtRole)})</span>
-              )}
-            </span>
           </span>
           <span className="reveal__score">
             <b className="num">{s.stash}</b>
             <span className="meta">stash</span>
           </span>
         </div>
-        {star && <p className="reveal__star">{star}</p>}
         <dl className="reveal__facts">
           <div>
             <dt>Stash</dt>
@@ -167,18 +151,6 @@ function RoleEnvelope({
           values={trend}
           label={`${you ? "Your" : `${name}'s`} stash over time: ${trend.join(", ")}`}
         />
-        {s.perksBought.length > 0 && (
-          <div className="reveal__shop">
-            <p className="reveal__perks">
-              <span className="meta">Bought:</span>
-              {s.perksBought.map((p, k) => (
-                <span key={`${p}-${k}`} title={PERK_TEXT[p]?.text}>
-                  <Chip>{perkName(p)}</Chip>
-                </span>
-              ))}
-            </p>
-          </div>
-        )}
         <div className="reveal__badges">
           {s.winner && <Chip on>Winner</Chip>}
           {s.topGroup && !s.winner && <Chip>Top of the ranking</Chip>}
@@ -230,7 +202,6 @@ function StashLine({ values, label }: { values: number[]; label: string }) {
 interface SheetProps {
   ctx: DescribeContext;
   looks: ReadonlyMap<PlayerId, RevealLook>;
-  marks: ReadonlyMap<string, AlibiMark>;
   cards: ReadonlyMap<number, Snapshot>;
   bulbs: number;
 }
@@ -283,10 +254,10 @@ function Timeline({ summary, ...sheet }: SheetProps & { summary: RevealSummary }
   );
 }
 
-function RoundSheet({ round, last, ctx, looks, marks, cards, bulbs }: SheetProps & { round: RevealRound; last: number }) {
+function RoundSheet({ round, last, ctx, looks, cards, bulbs }: SheetProps & { round: RevealRound; last: number }) {
   const who = (p: PlayerId) => (p === ctx.me ? "You" : ctx.name(p));
   const snap = cards.get(round.round);
-  const lies = roundLies(round, marks);
+  const lies = roundLies(round);
   const crew = new Map(
     [...looks].map(([p, l]) => {
       const name = ctx.name(p);
@@ -321,7 +292,6 @@ function RoundSheet({ round, last, ctx, looks, marks, cards, bulbs }: SheetProps
             snap={snap}
             crew={crew}
             me={ctx.me}
-            marks={marks}
             bulbs={bulbs}
             title={`Round ${round.round}, the truth`}
             truth={new Map(round.moves.map((m) => [m.player, m.room]))}
