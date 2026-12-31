@@ -1,18 +1,19 @@
-// Bots read the game's rules from their own view, content overrides included. design §19.3
+// Bots read the game's rules and its settled rounds from their own view. core §4, §6.2
 import { describe, expect, it } from "vitest";
-import { BANK_JOB } from "@skimjob/content";
-import { createGame, viewFor } from "@skimjob/engine";
-import { jobOf } from "./read";
-import { config } from "./testkit";
+import { viewFor } from "@skimjob/engine";
+import { coinsOf, jobOf, missingIn } from "./read";
+import { game, round } from "./testkit";
 
-describe("jobOf with content overrides (design §19.3)", () => {
-  it("no overrides: the shipped job", () => {
-    expect(jobOf(viewFor(createGame({ ...config(4, "x"), contentOverrides: null }), "ana"))).toBe(BANK_JOB);
+describe("reading a view", () => {
+  it("uses the content overrides of the public gameCreated", () => {
+    const view = viewFor(game(4, "read", { rooms: { office: { coins: 1 } }, wrongVoteCosts: [4] }), "ana");
+    expect(coinsOf(view)("office")).toBe(1);
+    expect(jobOf(view).wrongVoteCosts).toEqual([4]);
   });
 
-  it("uses the overridden numbers from the public gameCreated", () => {
-    const view = viewFor(createGame({ ...config(4, "read"), contentOverrides: { rooms: { vault: { coins: 9 } }, alarm: { bulbs: 7 } } }), "ana");
-    expect(jobOf(view).rooms.vault?.coins).toBe(9);
-    expect(jobOf(view).alarm.bulbs).toBe(7);
+  it("finds the coins pocketed in each settled round from the honesty meter — core §6.2", () => {
+    const skim = { ana: { room: "vault", pocket: 2, alibi: "lobby" }, ben: { room: "office" }, carl: { room: "lobby" }, dee: { room: "office" } };
+    const view = viewFor(round(round(game(4), skim), { ...skim, ana: { room: "vault" } }), "ben");
+    expect([missingIn(view, 1), missingIn(view, 2)]).toEqual([2, 0]);
   });
 });

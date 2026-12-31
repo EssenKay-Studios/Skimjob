@@ -1,44 +1,91 @@
-// The bots' suspicion is what the bot learned itself, over real (scripted) engine
-// games read through viewFor only. design §19.3
+// What a bot works out from a round's reveal. core §3.3, §4, §8
 import { describe, expect, it } from "vitest";
-import { applyEvent, PUBLIC, viewFor, type GameState, type PlayerId } from "@skimjob/engine";
-import { learned, suspicion } from "./suspicion";
-import { game, round } from "./testkit";
+import { viewFor } from "@skimjob/engine";
+import { suspicion } from "./suspicion";
+import { game, reveal, round, type Turns } from "./testkit";
 
-const scoresOf = (s: GameState, viewer: PlayerId) => suspicion(viewFor(s, viewer));
+/** `viewer`'s suspicion after the first round of a crew the size of `turns`. */
+const after = (turns: Turns, viewer: string) => Object.fromEntries(suspicion(viewFor(reveal(game(Object.keys(turns).length), turns), viewer)));
 
-describe("suspicion — design §19.3", () => {
-  it("starts at zero for everyone else", () => {
-    expect([...scoresOf(game(3), "ana")].sort()).toEqual([
-      ["ben", 0],
-      ["carl", 0],
-    ]);
+const honest: Turns = { ana: { room: "vault" }, ben: { room: "office" }, carl: { room: "office" }, dee: { room: "lobby" }, eve: { room: "serverRoom" }, fay: { room: "rooftop" } };
+
+describe("suspicion with no hired hands (6 or more players) — core §3.3", () => {
+  it("is empty before the first reveal, and clears everyone when no coin is missing", () => {
+    expect(suspicion(viewFor(game(6), "ana")).size).toBe(0);
+    expect(after(honest, "ana")).toEqual({ ben: 0, carl: 0, dee: 0, eve: 0, fay: 0 });
+  });
+
+  it("a claimed room with nobody in it exposes the liar to everyone", () => {
+    const turns = { ...honest, eve: { room: "vault", pocket: 1, alibi: "serverRoom" } };
+    expect(after(turns, "fay")).toEqual({ ana: 0, ben: 0, carl: 0, dee: 0, eve: 1 });
+  });
+
+  it("claims past the head-count are shared by the claimants; the only true one among them is certain", () => {
+    // Ben alone was in the Office; Carl skimmed the Vault and claims it.
+    const turns = { ...honest, carl: { room: "vault", pocket: 1, alibi: "office" } };
+    expect(after(turns, "fay")).toMatchObject({ ben: 0.5, carl: 0.5, eve: 0 });
+    expect(after(turns, "ben")).toMatchObject({ carl: 1, eve: 0 });
+  });
+
+  it("a thief knows the missing coins are its own", () => {
+    expect(Object.values(after({ ...honest, carl: { room: "vault", pocket: 1, alibi: "office" } }, "carl"))).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("a hand-in that does not fit the claimed room is a lie", () => {
+    expect(after({ ...honest, ana: { room: "vault", pocket: 2 } }, "fay")).toMatchObject({ ana: 1, ben: 0 });
+  });
+
+  it("a false claim with no coin missing suspects nobody", () => {
+    expect(after({ ...honest, ben: { room: "office", alibi: "lobby" } }, "fay")).toMatchObject({ ben: 0, dee: 0 });
   });
 });
 
-// The testkit's rooms: Vault 6 coins, Office 4, Lobby 2; `pocket` of a full grab is pocketed.
-describe("what the bot learned itself moves its suspicion — design §19.3", () => {
-  const learnedBy = (s: GameState, viewer: PlayerId) => Object.fromEntries(learned(viewFor(s, viewer)));
-  const lobby = { room: "lobby" };
+describe("Security — core §4", () => {
+  const watching = (turns: Turns, watch: string): Turns => ({ ...turns, fay: { room: "security", watch } });
 
-  it("the Audit card's counts are read the same way, by everyone; a raided room tells nothing — design §13, §5.3", () => {
-    const s = round(game(4), { ana: lobby, ben: { room: "office", pocket: 4 }, carl: lobby, dee: { room: "vault" } });
-    const card = applyEvent(s, { type: "auditReport", visibility: PUBLIC, round: 1, duffel: { vault: 6, office: 0, lobby: 4, security: 0, rooftop: 0 } });
-    expect(learnedBy(card, "ana")).toEqual({ ben: 1 });
-    expect(learnedBy(card, "dee")).toEqual({ ben: 1 });
-    const raided = applyEvent(card, { type: "roomRaided", visibility: PUBLIC, round: 1, room: "office", seized: 4, closedThrough: 3, wanted: 1 });
-    expect(learnedBy(raided, "ana")).toEqual({});
+  it("shows exactly who pocketed in the watched room, and clears the rest of it", () => {
+    const turns = watching({ ...honest, ben: { room: "vault", pocket: 1, alibi: "office" } }, "vault");
+    expect(after(turns, "fay")).toEqual({ ana: 0, ben: 1, carl: 0, dee: 0, eve: 0 });
   });
 
-  it("Security's coin count: coins that went missing in the watched room are on the players seen there — design §3.4, §7.4", () => {
-    const watch = { room: "security", watch: "vault" };
-    // 3 went missing and only 2 coins were taken outside the Vault, so at least 1 was pocketed in it.
-    expect(learnedBy(round(game(4), { ana: watch, ben: { room: "vault", pocket: 3 }, carl: lobby, dee: { room: "rooftop" } }), "ana")).toEqual({ ben: 1 });
-    // The missing coins can all be the Lobby's: the count shows nothing against Ben.
-    expect(learnedBy(round(game(4), { ana: watch, ben: { room: "vault" }, carl: { room: "lobby", pocket: 2 }, dee: { room: "rooftop" } }), "ana")).toEqual({});
-    // With the room's duffel count (the Audit card) the missing coins are exact: 6 taken, 5 handed in.
-    const skim = round(game(4), { ana: watch, ben: { room: "vault", pocket: 1 }, carl: { room: "office", pocket: 3 }, dee: { room: "rooftop" } });
-    expect(learnedBy(skim, "ana")).toEqual({});
-    expect(learnedBy(applyEvent(skim, { type: "auditReport", visibility: PUBLIC, round: 1, duffel: { vault: 5, office: 1, lobby: 0, security: 0, rooftop: 0 } }), "ana")).toEqual({ ben: 1 });
+  it("whoever claims the watched room unseen lied", () => {
+    expect(after(watching({ ...honest, ben: { room: "vault", pocket: 1, alibi: "office" } }, "office"), "fay")).toMatchObject({ ben: 1, carl: 0 });
+  });
+});
+
+describe("raids — core §3.3, §5.2", () => {
+  it("leaves out the raided players, and a claim to the raided room by anyone else is a lie", () => {
+    const bells = { alarm: { bulbs: 1 } };
+    const turns: Turns = { ...honest, dee: { room: "vault", pocket: 2, alibi: "lobby" }, ben: { room: "serverRoom", alibi: "vault" }, eve: { room: "lobby" }, carl: { room: "office" } };
+    const view = viewFor(reveal(game(6, "raid", bells), turns), "fay");
+    expect(view.raided).toEqual(["ana", "dee"]);
+    const scores = suspicion(view);
+    expect([...scores.keys()].sort()).toEqual(["ben", "carl", "eve"]);
+    expect(scores.get("ben")).toBe(0); // no room with more coins than its hand-in had anyone else in it
+  });
+});
+
+describe("hired hands hide a lie from the count, so past rounds speak — core §8", () => {
+  const skim: Turns = {
+    ana: { room: "vault" },
+    ben: { room: "vault", pocket: 1, hands: ["office"], alibi: "office" },
+    carl: { room: "vault" },
+    dee: { room: "vault" },
+  };
+
+  it("a covered lie is only a hunch at first", () => {
+    const first = suspicion(viewFor(reveal(game(4), skim), "ana"));
+    expect(first.get("ben")).toBeCloseTo(1 / 3);
+    expect(first.get("carl")).toBe(0); // handed in the most any room gives
+  });
+
+  it("the hunch grows as coins go missing round after round with nobody else to blame", () => {
+    const state = reveal(round(round(game(4), skim), skim), skim);
+    expect(suspicion(viewFor(state, "ana")).get("ben")).toBeCloseTo(3 / 5);
+  });
+
+  it("and shrinks when none do", () => {
+    const clean: Turns = { ...skim, ben: { room: "office" } };
+    expect(suspicion(viewFor(reveal(round(round(game(4), clean), clean), skim), "ana")).get("ben")).toBeCloseTo(1 / 5);
   });
 });

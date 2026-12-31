@@ -18,9 +18,7 @@ import { coinsOf, lastReveal, missingIn, ofType, ownMove } from "./read";
  *   evenly over its claimants. The bot takes its own body and hired hands out
  *   of the count first, since it knows where they stood.
  * - With no hired hands in play, head-counts give the coins taken exactly: if
- *   none are missing beyond the bot's own pocket, nobody else skimmed; if some
- *   are and no claim looks false, two liars covered for each other, and it
- *   could be anyone who could have pocketed.
+ *   none are missing beyond the bot's own pocket, nobody else skimmed.
  * - With hired hands in play a false claim can have a body to back it, so the
  *   count clears nobody: a player it does not expose is as suspect as their
  *   past rounds make them (`habits`).
@@ -79,11 +77,10 @@ function readRound(view: PlayerView, reveal: EventOfType<"roundRevealed">): { re
     raidedRooms.has(room) ? 0 : (headCounts[room] ?? 0) - (mine?.room === room ? 1 : 0) - (mine?.hands.filter((r) => r === room).length ?? 0);
   const couldPocket = (id: PlayerId) => view.rooms.some((r) => r !== watch?.room && bodies(r) > 0 && coins(r) > handIn(id));
 
-  const exact = view.handsPerPlayer === 0;
   const ownPocket = mine?.pocket ?? 0;
   const taken = view.rooms.reduce((sum, r) => sum + (headCounts[r] ?? 0) * coins(r), 0);
   const missing = taken - Object.values(handIns).reduce((sum, n) => sum + n, 0) - ownPocket;
-  if (exact && missing === 0) return { scores: new Map(others.map((id) => [id, 0])), suspects: [] };
+  if (view.handsPerPlayer === 0 && missing === 0) return { scores: new Map(others.map((id) => [id, 0])), suspects: [] };
 
   const claims = new Map<RoomId, PlayerId[]>();
   for (const id of others) {
@@ -99,8 +96,6 @@ function readRound(view: PlayerView, reveal: EventOfType<"roundRevealed">): { re
   }
 
   const suspects = others.filter((id) => (scores.get(id) as number) > 0 || [...claims.values()].flat().includes(id));
-  // A raided player's pocket is in the missing coins too, so this needs a round with nobody raided.
-  if (exact && raided.size === 0 && [...scores.values()].every((s) => s === 0)) for (const id of suspects) scores.set(id, 1 / suspects.length);
   return { scores, suspects };
 }
 
