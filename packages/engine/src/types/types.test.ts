@@ -40,13 +40,16 @@ describe("event samples", () => {
 // Compile-time checks (enforced by `pnpm typecheck`): secrets can't be tagged public.
 describe("event visibility is fixed by type — design §17.2", () => {
   it("secret events only accept their own visibility", () => {
-    expectTypeOf<Extract<GameEvent, { type: "coinsGrabbed" }>["visibility"]>().toEqualTypeOf<PrivateVisibility>();
+    expectTypeOf<Extract<GameEvent, { type: "coinsTaken" }>["visibility"]>().toEqualTypeOf<PrivateVisibility>();
     expectTypeOf<Extract<GameEvent, { type: "moveSubmitted" }>["visibility"]>().toEqualTypeOf<PrivateVisibility>();
     expectTypeOf<Extract<GameEvent, { type: "rngSeeded" }>["visibility"]>().toEqualTypeOf<RevealVisibility>();
-    expectTypeOf<Extract<GameEvent, { type: "roundResolved" }>["visibility"]>().toEqualTypeOf<PublicVisibility>();
+    expectTypeOf<Extract<GameEvent, { type: "roundRevealed" }>["visibility"]>().toEqualTypeOf<PublicVisibility>();
 
-    // @ts-expect-error a grab can never be public
-    const leak: GameEvent = { type: "coinsGrabbed", visibility: PUBLIC, player: "ana", round: 1, room: "vault", duffel: 1, pocket: 0, seized: 0 };
+    // core §4
+    for (const type of ["voteCast", "alibiPosted", "pocketKept", "handsArrested", "roomWatched"] as const) expect(sampleEvents[type].visibility.kind).toBe("private");
+
+    // @ts-expect-error a player's take can never be public
+    const leak: GameEvent = { type: "coinsTaken", visibility: PUBLIC, player: "ana", round: 1, room: "vault", duffel: 3, pocket: 0, lost: 0 };
     expect(leak).toBeDefined();
   });
 });

@@ -4,12 +4,12 @@
 // must stay secret (a real split) cannot be constructed as public.
 // When you add an event type: add it to GameEvent, add a sample to
 // `samples.ts`, and make sure viewFor() tests cover it (CLAUDE.md).
-import type { EventId, JobId, RoomId, RulesetId } from "@skimjob/content";
+import type { JobId, RoomId, RulesetId } from "@skimjob/content";
 import type { ContentOverrides, PlayerId, PlayerSeat } from "./config";
 import type { Move } from "./commands";
 import type { PrivateVisibility, PublicVisibility, RevealVisibility } from "./visibility";
 
-// ---------------------------------------------------------------- setup (§8.1, §6.2)
+// ---------------------------------------------------------------- setup (core §2)
 
 /** Public game setup. Deliberately excludes the seed. */
 export interface GameCreated {
@@ -19,7 +19,6 @@ export interface GameCreated {
   readonly job: JobId;
   /** The game's ruleset (public: the content everyone plays). design §19.2 seam 3 */
   readonly ruleset: RulesetId;
-  readonly eventsEnabled: boolean;
   /** `CONTENT_VERSION` the game was set up with, so an old log can be replayed against the right numbers. design §17.4 */
   readonly contentVersion: string;
   /** The config's content overrides (public: they are the rules everyone plays by), or null. design §17.4 */
@@ -33,14 +32,14 @@ export interface RngSeeded {
   readonly seed: string;
 }
 
-/** Rooms in play for this player count. design §3.1 */
+/** Rooms in play for this crew size. core §2 */
 export interface RoomsSet {
   readonly type: "roomsSet";
   readonly visibility: PublicVisibility;
   readonly rooms: readonly RoomId[];
 }
 
-/** The bank's starting pile of coins: coins per player × crew size. Public. design §6.1 */
+/** The bank's starting pile of coins: coins per player × crew size. Public. core §2 */
 export interface BankFilled {
   readonly type: "bankFilled";
   readonly visibility: PublicVisibility;
@@ -59,15 +58,24 @@ export interface RngAdvanced {
   readonly words: readonly number[];
 }
 
-// ---------------------------------------------------------------- rounds (§5)
+// ---------------------------------------------------------------- a round's steps (core §3)
 
+/** A new round: its move step is open. core §3.1 */
 export interface RoundStarted {
   readonly type: "roundStarted";
   readonly visibility: PublicVisibility;
   readonly round: number;
 }
 
-/** A player's (re)submitted move. Only they see it. design §5.1 */
+/** Public: a player has locked in their move. Never what they chose. core §4 */
+export interface MoveLocked {
+  readonly type: "moveLocked";
+  readonly visibility: PublicVisibility;
+  readonly player: PlayerId;
+  readonly round: number;
+}
+
+/** A player's move. Only they see it. core §3.1 */
 export interface MoveSubmitted {
   readonly type: "moveSubmitted";
   readonly visibility: PrivateVisibility;
@@ -76,21 +84,7 @@ export interface MoveSubmitted {
   readonly move: Move;
 }
 
-/**
- * Public: a player has locked in a move this round (their first `submitMove`
- * of the round; a later change emits nothing new). Never the room or split.
- * Owner decision (2 Nov): lock-ins are public. design §5.1
- */
-export interface MoveLocked {
-  readonly type: "moveLocked";
-  readonly visibility: PublicVisibility;
-  readonly player: PlayerId;
-  readonly round: number;
-}
-
-/**
- * Missed the deadline: lie low on the Rooftop, grabbing nothing (owner, 19 Nov). design §3.3
- */
+/** Missed the timer: on the Rooftop, hired hands too. core §3.1 */
 export interface DefaultMoveAssigned {
   readonly type: "defaultMoveAssigned";
   readonly visibility: PrivateVisibility;
@@ -99,35 +93,107 @@ export interface DefaultMoveAssigned {
   readonly move: Move;
 }
 
+/** Every move is in: the alibi step is open. Nothing about the round is told. core §3.2 */
+export interface MovesClosed {
+  readonly type: "movesClosed";
+  readonly visibility: PublicVisibility;
+  readonly round: number;
+}
+
+/** Public: a player has locked in their alibi. Never what they said: that comes with the reveal. core §3.2, §4 */
+export interface AlibiLocked {
+  readonly type: "alibiLocked";
+  readonly visibility: PublicVisibility;
+  readonly player: PlayerId;
+  readonly round: number;
+}
+
+/** A player's alibi, private until the reveal. core §3.2 */
+export interface AlibiPosted {
+  readonly type: "alibiPosted";
+  readonly visibility: PrivateVisibility;
+  readonly player: PlayerId;
+  readonly round: number;
+  readonly room: RoomId;
+}
+
+/** Public: a player has voted or skipped. Never which. core §3.4, §4 */
+export interface VoteLocked {
+  readonly type: "voteLocked";
+  readonly visibility: PublicVisibility;
+  readonly player: PlayerId;
+  readonly round: number;
+}
+
+/** A player's vote (`null`: a skip), private until the step ends. core §3.4 */
+export interface VoteCast {
+  readonly type: "voteCast";
+  readonly visibility: PrivateVisibility;
+  readonly player: PlayerId;
+  readonly round: number;
+  readonly target: PlayerId | null;
+}
+
+// ---------------------------------------------------------------- the reveal and raids (core §3.3, §5)
+
 /**
- * The coins a player really grabbed this round and which bag each went into
- * (after any short-bank cut, design §3.2). In a raided room the police seize
- * the whole grab before the split: `seized` holds it and both bags are 0
- * (§5.3). Private to them; the full set becomes the per-round breakdown in
- * the reveal. design §3.2, §5.3, §18
+ * The round's reveal; the vote step is open. The bank and the honesty meter
+ * move only when the round settles. core §3.3
  */
-export interface CoinsGrabbed {
-  readonly type: "coinsGrabbed";
+export interface RoundRevealed {
+  readonly type: "roundRevealed";
+  readonly visibility: PublicVisibility;
+  readonly round: number;
+  /** The coins each player put in the duffel (before any raid). */
+  readonly handIns: Readonly<Record<PlayerId, number>>;
+  /** The bodies in each room in play: players and hired hands together. core §8 */
+  readonly headCounts: Readonly<Record<RoomId, number>>;
+  /** The room each player says they were in: true, false, or the real one if they missed the timer (not marked). */
+  readonly alibis: Readonly<Record<PlayerId, RoomId>>;
+  /** Lit bulbs on every bell with this round's bodies, at most the bell's size. core §5.1 */
+  readonly bells: Readonly<Record<RoomId, number>>;
+}
+
+/**
+ * What a player really took this round, private to them: `lost` holds all of it
+ * if their room was raided, and then both bags are 0. core §3.3, §5.2
+ */
+export interface CoinsTaken {
+  readonly type: "coinsTaken";
   readonly visibility: PrivateVisibility;
   readonly player: PlayerId;
   readonly round: number;
   readonly room: RoomId;
   readonly duffel: number;
   readonly pocket: number;
-  readonly seized: number;
+  readonly lost: number;
 }
 
-/** Who else was in your room. design §5.2 step 5 */
-export interface RoomSighting {
-  readonly type: "roomSighting";
+/** `room` was raided. Its bell is back at 0. core §5.2 */
+export interface RoomRaided {
+  readonly type: "roomRaided";
+  readonly visibility: PublicVisibility;
+  readonly round: number;
+  readonly room: RoomId;
+  /** The players in it, in seat order: out of this round's vote. */
+  readonly players: readonly PlayerId[];
+  /** Their coins, which left the game. */
+  readonly lost: number;
+  /** The last round the room is closed. */
+  readonly closedThrough: number;
+  readonly wanted: number;
+}
+
+/** `count` of the player's hired hands were in a raided room and sit out the next round. Only the player sees it. core §8 */
+export interface HandsArrested {
+  readonly type: "handsArrested";
   readonly visibility: PrivateVisibility;
   readonly player: PlayerId;
   readonly round: number;
-  readonly room: RoomId;
-  readonly others: readonly PlayerId[];
+  readonly count: number;
 }
 
-/** Security's cameras: everyone seen in the watched room. design §3.4 */
+/** Security: the players (never hired hands) who were in the watched coin room, in seat order. core §4 */
 export interface RoomWatched {
   readonly type: "roomWatched";
   readonly visibility: PrivateVisibility;
@@ -135,85 +201,70 @@ export interface RoomWatched {
   readonly round: number;
   readonly room: RoomId;
   readonly seen: readonly PlayerId[];
-  /** The coins taken from the watched room this round, every visitor's grab together (seized ones too), like an Audit of one room (owner, 19 Nov). design §3.1 */
-  readonly taken: number;
 }
 
-/** Honesty's two counts over the whole game: coins that reached the duffel and coins taken from the bank (seized ones left out). design §7.5 */
-export interface Honesty {
-  readonly reached: number;
-  readonly taken: number;
+// ---------------------------------------------------------------- the vote and the settle (core §3.4, §3.5)
+
+/** One vote. `coins` is what the voter gains (right) or pays the target (wrong). core §3.4 */
+export interface RevealedVote {
+  readonly voter: PlayerId;
+  readonly target: PlayerId;
+  readonly right: boolean;
+  readonly coins: number;
 }
 
 /**
- * design §4.2 step 7, §7.4, §7.5: the public round summary on the ledger.
- * Public through the fact catalogue (§19 seam 1); it never says who pocketed.
+ * The vote step ended: every vote by name, in seat order (skips are left out).
+ * `caught` is each thief the crew named: the `coins` they had pocketed, of which
+ * `kitty` did not divide among the right voters. The coins move in the
+ * `roundSettled` that follows. Absent when fewer than 2 players could vote. core §3.4
  */
-export interface RoundResolved {
-  readonly type: "roundResolved";
+export interface VotesRevealed {
+  readonly type: "votesRevealed";
   readonly visibility: PublicVisibility;
   readonly round: number;
-  /** Coins left in the bank after this round's grabs. design §6.1 */
-  readonly bank: number;
-  /** Coins taken from the bank this round, seized ones left out. design §7.4 */
+  readonly votes: readonly RevealedVote[];
+  readonly caught: readonly { readonly player: PlayerId; readonly coins: number; readonly kitty: number }[];
+}
+
+/** Honesty's two counts over the whole game; coins lost in a raid are in neither. core §6.2 */
+export interface Honesty {
+  readonly handedIn: number;
   readonly taken: number;
-  /** "N coins went missing": `taken` less the coins handed in this round. design §7.4 */
-  readonly missing: number;
-  /** Honesty so far, after this round's split. design §7.5 */
+}
+
+/** The round's public settling. core §3.5 steps 1 and 2 */
+export interface RoundSettled {
+  readonly type: "roundSettled";
+  readonly visibility: PublicVisibility;
+  readonly round: number;
+  /** Coins that reached the duffel this round. */
+  readonly handedIn: number;
+  /** The kitty that joined them. */
+  readonly kittyIn: number;
+  /** Each player's equal share of the two. */
+  readonly cut: number;
+  /** Net vote payments of every player they moved coins for; may be negative. */
+  readonly payments: Readonly<Record<PlayerId, number>>;
+  /** The kitty now: the split's remainder and any coins a right vote left over. */
+  readonly kitty: number;
+  /** Coins left in the bank. */
+  readonly bank: number;
+  /** The honesty meter so far. */
   readonly honesty: Honesty;
 }
 
-/**
- * design §4.2 step 5, §7.1–§7.3: the duffel (this round's hand-ins, the coins
- * set aside since the last split and the kitty) split equally among all
- * players: each gets `cut` (this round's cut), the change that doesn't divide
- * evenly is the new `kitty`, and `share` is the share after it. No split on a
- * bust (§5.5). Public through the fact catalogue (§19 seam 1).
- */
-export interface DuffelSplit {
-  readonly type: "duffelSplit";
-  readonly visibility: PublicVisibility;
+/** The player's pocketed coins were settled: `coins` of them were not caught, and `kept` is their hidden total now. core §3.5 step 3 */
+export interface PocketKept {
+  readonly type: "pocketKept";
+  readonly visibility: PrivateVisibility;
+  readonly player: PlayerId;
   readonly round: number;
-  readonly handedIn: number;
-  /** The kitty carried into this split. */
-  readonly kittyIn: number;
-  readonly cut: number;
-  readonly kitty: number;
-  readonly share: number;
+  readonly coins: number;
+  readonly kept: number;
 }
 
-/**
- * design §5.2 (§4.2 step 2): the round's rings have lit their bulbs. `bells`
- * is every open room's lit bulbs now (at most the bell's size; a taped-off
- * room's bell is off, so it isn't listed). Public through the fact catalogue (§19 seam 1).
- */
-export interface BellsRung {
-  readonly type: "bellsRung";
-  readonly visibility: PublicVisibility;
-  readonly round: number;
-  readonly bells: Readonly<Record<RoomId, number>>;
-}
-
-/**
- * design §5.3 (§4.2 step 3): `room` was rung past its last bulb. Its visitors' grabs
- * (`seized` coins in all) left the game, it is taped off through round
- * `closedThrough` with its bell off, and Wanted is now `wanted`. Public; it
- * never says who was inside.
- */
-export interface RoomRaided {
-  readonly type: "roomRaided";
-  readonly visibility: PublicVisibility;
-  readonly round: number;
-  readonly room: RoomId;
-  readonly seized: number;
-  readonly closedThrough: number;
-  readonly wanted: number;
-}
-
-/**
- * design §5.6 (§4.2 step 6): every room turned off a bulb, then each Rooftop
- * player cooled the hottest. `bells` is every open room's lit bulbs after it. Public.
- */
+/** The bells after cooling. core §5.4 */
 export interface BellsCooled {
   readonly type: "bellsCooled";
   readonly visibility: PublicVisibility;
@@ -221,101 +272,40 @@ export interface BellsCooled {
   readonly bells: Readonly<Record<RoomId, number>>;
 }
 
-// ---------------------------------------------------------------- events deck (§13)
-
-/**
- * The round's event card, flipped for everyone at the start of the round
- * (from round 2, a 4-in-10 chance, when events are on). `room` is the room Lockdown closes, else null. design §13
- */
-export interface EventFlipped {
-  readonly type: "eventFlipped";
+/** The bank ran low: its last `coins` went to the duffel and were split with the kitty, `cut` each. The game ends. core §6.1 */
+export interface BankSplit {
+  readonly type: "bankSplit";
   readonly visibility: PublicVisibility;
   readonly round: number;
-  readonly card: EventId;
-  readonly room: RoomId | null;
+  readonly coins: number;
+  readonly cut: number;
+  readonly kitty: number;
 }
 
-/** Audit: the coins that reached the duffel from each room in play this round, 0 where none. design §13 */
-export interface AuditReport {
-  readonly type: "auditReport";
-  readonly visibility: PublicVisibility;
-  readonly round: number;
-  readonly duffel: Readonly<Record<RoomId, number>>;
-}
+// ---------------------------------------------------------------- end of game (core §6)
 
-// ---------------------------------------------------------------- said (§10, §19.2 seam 5)
-
-/** What a player said: talk that changes no rule, possibly false. */
-export type Statement =
-  /** "I was in the `room` in round `round`", posted in its alibi window (design §10). */
-  { readonly kind: "alibi"; readonly player: PlayerId; readonly round: number; readonly room: RoomId };
-
-/** design §19.2 seam 5: every player statement is one public "said" event. design §18 */
-export interface Said {
-  readonly type: "said";
-  readonly visibility: PublicVisibility;
-  readonly statement: Statement;
-}
-
-
-/**
- * design §10: `round`'s alibi window closed. Everyone who played the round and posted no alibi is
- * shown in the room they were really in, as a fact (seat order). Public.
- */
-export interface AlibiWindowClosed {
-  readonly type: "alibiWindowClosed";
-  readonly visibility: PublicVisibility;
-  readonly round: number;
-  readonly noAlibi: readonly { readonly player: PlayerId; readonly room: RoomId }[];
-}
-
-// ---------------------------------------------------------------- end of game (§3, §13)
-
-/**
- * One player's line in the final ranking, which the reveal shows (design §8.6, §15.5).
- * Ranked by stash; equal stashes keep seat order, with no tie-break (§8.5).
- */
+/** One player's line in the final ranking: highest total first, equal totals in seat order. core §6.2 */
 export interface RankEntry {
   readonly player: PlayerId;
-  /** Final stash. design §7.6, §8 */
-  readonly stash: number;
+  /** `publicTotal + kept`. */
+  readonly total: number;
+  readonly publicTotal: number;
+  readonly kept: number;
 }
 
+/** What ended the game: the bank ran low, nobody took a coin, or a bust. core §6.1 */
+export type EndedBy = "bankLow" | "nobodyTook" | "bust";
+
 /**
- * design §8: the top group is everyone tied for the biggest stash (§8.5). A
- * success (bank or round cap, honesty at or above the line, §8.1) is won by the
- * top group, the whole crew when every stash is equal (§8.2); a heist sunk by
- * theft (§8.4) by nobody. The full ranking is always kept,
- * shown as a loss unless someone won (§8.6).
+ * How the heist went. `winners` are everyone tied at the top: of the whole crew
+ * on a success, of the `escapees` (the round's Rooftop players) on a bust, and
+ * nobody on a theft (honesty below the line). core §6.2
  */
-export type Outcome =
-  | {
-      readonly result: "success";
-      readonly ranking: readonly RankEntry[];
-      readonly winners: readonly PlayerId[];
-      /** The kitty and any unsplit duffel, paid for the getaway car: they leave the game. design §6.3 */
-      readonly getaway: number;
-    }
-  | {
-      readonly result: "failed";
-      readonly reason: "theft";
-      readonly ranking: readonly RankEntry[];
-      readonly winners: readonly PlayerId[];
-      /** As on a success. design §6.3 */
-      readonly getaway: number;
-    }
-  /**
-   * design §5.5: Wanted reached the bust line. Only `escapees` (on the Rooftop
-   * that round) get away; `winners` are the escapees tied for the biggest stash
-   * among them, and nobody if nobody escaped.
-   */
-  | {
-      readonly result: "failed";
-      readonly reason: "bust";
-      readonly escapees: readonly PlayerId[];
-      readonly ranking: readonly RankEntry[];
-      readonly winners: readonly PlayerId[];
-    };
+export type Outcome = { readonly ranking: readonly RankEntry[]; readonly winners: readonly PlayerId[] } & (
+  | { readonly result: "success"; readonly endedBy: Exclude<EndedBy, "bust"> }
+  | { readonly result: "failed"; readonly reason: "theft"; readonly endedBy: Exclude<EndedBy, "bust"> }
+  | { readonly result: "failed"; readonly reason: "bust"; readonly endedBy: "bust"; readonly escapees: readonly PlayerId[] }
+);
 
 /** design §6.2, §16: the host ended the game early. Nobody wins, nothing is scored and there is no reveal. */
 export interface GameAborted {
@@ -342,18 +332,21 @@ export type GameEvent =
   | MoveLocked
   | MoveSubmitted
   | DefaultMoveAssigned
-  | CoinsGrabbed
-  | RoomSighting
-  | RoomWatched
-  | RoundResolved
-  | DuffelSplit
-  | BellsRung
+  | MovesClosed
+  | AlibiLocked
+  | AlibiPosted
+  | RoundRevealed
+  | CoinsTaken
   | RoomRaided
+  | HandsArrested
+  | RoomWatched
+  | VoteLocked
+  | VoteCast
+  | VotesRevealed
+  | RoundSettled
+  | PocketKept
   | BellsCooled
-  | EventFlipped
-  | AuditReport
-  | Said
-  | AlibiWindowClosed
+  | BankSplit
   | GameEnded;
 
 export type GameEventType = GameEvent["type"];

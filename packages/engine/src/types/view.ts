@@ -29,11 +29,27 @@ export type CaseFileEvent = WithVisibility<GameEvent, PrivateVisibility>;
  */
 export type PhaseView = Phase;
 
-export interface SelfView {
+/** What everyone sees of a player. core §4 */
+export interface PublicPlayer {
+  /** Shares plus vote payments; may be negative. */
+  readonly total: number;
+  /** Wrong votes in a row: the next one costs `wrongVoteCosts[missStreak]` (the last cost repeats). core §3.4 */
+  readonly missStreak: number;
+}
+
+/** You: the public part, and what only you know. core §4 */
+export interface SelfView extends PublicPlayer {
   readonly id: PlayerId;
-  readonly stash: number;
-  /** Your current move for this round, if submitted. */
+  /** Your hidden pocketed coins that were not caught. */
+  readonly kept: number;
+  /** Hired hands you can place this round: arrested ones sit out. core §8 */
+  readonly hands: number;
+  /** Your move this round (the default one if you missed the timer), until the next round starts. */
   readonly move: Move | null;
+  /** The room you claimed this round, if you posted an alibi. */
+  readonly alibi: RoomId | null;
+  /** Your vote this round, if you cast one; its `target` is null for a skip. */
+  readonly vote: { readonly target: PlayerId | null } | null;
 }
 
 /**
@@ -52,8 +68,8 @@ export interface LoggedEvent<E extends GameEvent = GameEvent> {
   readonly event: E;
 }
 
-/** What everyone can see about another player. No stash or moves. */
-export type OtherPlayerView = PlayerSeat;
+/** What you see of another player: never their room, pocket, kept coins or hired hands. core §4 */
+export type OtherPlayerView = PlayerSeat & PublicPlayer;
 
 export interface PlayerView {
   readonly me: SelfView;
@@ -63,41 +79,34 @@ export interface PlayerView {
   /** The latest round started; 0 during setup. Kept because not every phase carries it. */
   readonly round: number;
   readonly rooms: readonly RoomId[];
-  /** Coins left in the bank (public). design §6.1 */
+  /** Coins left in the bank; a round's coins leave it when the round settles. core §4 */
   readonly bank: number;
-  /** The share: each player's equal cut of every split so far (public). design §7.3 */
-  readonly share: number;
-  /** The kitty: leftover change carried into the next split (public). design §7.2 */
+  /** Coins carried into the next split. core §3.5 */
   readonly kitty: number;
-  /** Honesty so far, the meter against the two-thirds line (public). design §7.5 */
+  /** The honesty meter, as of the last settled round. core §6.2 */
   readonly honesty: Honesty;
-  /**
-   * Lit bulbs on each open room's bell; a taped-off room's bell is off. Public. design §5.1, §5.3
-   */
+  /** Bulbs on every bell: one more body and the room is raided. core §5.1 */
+  readonly bulbs: number;
+  /** Lit bulbs on every bell; the Rooftop has none. core §5.1 */
   readonly bells: Readonly<Record<RoomId, number>>;
-  /** Taped-off rooms, each closed through this round (public). design §5.3 */
-  readonly taped: Readonly<Record<RoomId, number>>;
-  /** Wanted stars (public). design §5.4 */
+  /** Closed rooms, each through this round. core §5.2 */
+  readonly closed: Readonly<Record<RoomId, number>>;
+  /** Wanted stars. core §5.2 */
   readonly wanted: number;
-  /** This round's event card (public): its id and the room Lockdown closes. design §13 */
-  readonly card: { readonly round: number; readonly id: string; readonly room: RoomId | null } | null;
-  /**
-   * Players who have locked in a move for the round being planned, in seat
-   * order, you included; empty otherwise.
-   * Public: the same as this round's `moveLocked` events (owner decision, 2 Nov). design §5.1
-   */
+  /** Hired hands every player started with. core §8 */
+  readonly handsPerPlayer: number;
+  /** Players raided this round, in seat order: they can't vote or be voted for. core §3.4 */
+  readonly raided: readonly PlayerId[];
+  /** Who has acted in the open step (move, alibi or vote), in seat order, you included; never what they chose. core §4 */
   readonly lockedIn: readonly PlayerId[];
-  /** Players who have posted an alibi in the open alibi window, in seat order; empty otherwise. Public: alibis are said entries. design §10.1 */
-  readonly alibisIn: readonly PlayerId[];
-  /** Public events, oldest first. design §13 */
+  /** Public events, oldest first. */
   readonly ledger: readonly LoggedEvent<PublicEvent>[];
-  /** Events private to this player, oldest first. design §13 */
+  /** Events private to this player, oldest first. */
   readonly caseFile: readonly LoggedEvent<CaseFileEvent>[];
   /**
-   * Null until the game ends; then every event this player may see after the
-   * game (every real room and split) for the reveal timeline.
-   * `seq` numbers this stream (see `LoggedEvent`). `summary` is worked out
-   * from this same log (engine `revealSummary`). design §13
+   * Null until the game ends; then every event (every real room, pocket and
+   * hired hand). `seq` numbers this stream (see `LoggedEvent`). `summary` is
+   * worked out from this same log (engine `revealSummary`). core §4
    */
   readonly reveal: { readonly outcome: Outcome; readonly log: readonly LoggedEvent[]; readonly summary: RevealSummary } | null;
 }

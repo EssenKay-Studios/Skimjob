@@ -2,47 +2,47 @@
 //
 // Player commands are what a client (human or bot) sends. System commands are
 // sent by the server scheduler or the simulator: the engine has no clock, so it
-// never decides by itself that time is up.
+// never decides by itself that time is up. A step ends by itself, inside the
+// command that completes it, once every player has acted (core §3).
 import type { RoomId } from "@skimjob/content";
 import type { PlayerId } from "./config";
 
 /**
- * One player's secret move for a round: a room, and the coins grabbed there
- * split into two bags. design §3.2
- *
- * The grab is `duffel + pocket`: 1 up to the room's limit in a coin room, 0 in
- * Security and on the Rooftop. A short bank can cut the grab at resolution
- * (pocket-bound coins first, design §3.2), so the coins a player really got
- * are in their `coinsGrabbed` event.
+ * One player's secret move for a round. The room decides how many coins they
+ * take; the player only decides how many of them go to the pocket, and the rest
+ * go to the duffel. core §3.1
  */
 export interface Move {
   readonly room: RoomId;
-  /** Coins handed in to the crew duffel. */
-  readonly duffel: number;
-  /** Coins kept in your own pocket. */
+  /** Coins for your own pocket: 0 up to the room's coins. */
   readonly pocket: number;
-  /** Required when `room` is a watcher room (Security): which room to watch. design §3.1 */
+  /** Security only, and required there: the coin room to watch. */
   readonly watch?: RoomId;
+  /** One open room for each hired hand you can place this round (`me.hands` in the view); `[]` when you have none. core §8 */
+  readonly hands: readonly RoomId[];
 }
 
 export type PlayerCommand =
-  | { readonly type: "submitMove"; readonly player: PlayerId; readonly move: Move }
-  /** Say (truthfully or not) you were in `room` in `round`, only in that round's alibi window; once, never changed. design §10 */
-  | { readonly type: "postAlibi"; readonly player: PlayerId; readonly round: number; readonly room: RoomId };
+  /** Lock in this round's move; final. `hands` may be left out when you have none to place. core §3.1 */
+  | { readonly type: "submitMove"; readonly player: PlayerId; readonly move: Omit<Move, "hands"> & Partial<Pick<Move, "hands">> }
+  /** Say (truthfully or not) you were in `room` in `round`; final, and secret until the reveal. core §3.2 */
+  | { readonly type: "postAlibi"; readonly player: PlayerId; readonly round: number; readonly room: RoomId }
+  /** Name one other player who was not raided, or `null` to skip; final, and secret until the step ends. core §3.4 */
+  | { readonly type: "castVote"; readonly player: PlayerId; readonly round: number; readonly target: PlayerId | null };
+
+/** The steps of a round that wait for players. core §3 */
+export type Step = "move" | "alibi" | "vote";
 
 /**
- * Which deadline has passed. The engine has no clock, so the scheduler must say
- * which one it means; the engine rejects a deadline that isn't pending. design §4.1
+ * Which step's timer has run out. The engine has no clock, so the scheduler
+ * must say which one it means; one that isn't pending is refused, so a retried
+ * or late deadline can't end a later step early. Whoever has not acted gets the
+ * default: the Rooftop, their real room, or a skip. core §3
  */
-export type Deadline =
-  /**
-   * The planning deadline for `round`: resolve it (default moves for anyone
-   * missing). Rejected unless `round` is the one being planned, so a retried
-   * or late deadline can't resolve the next round early. design §4.2
-   */
-  | { readonly kind: "round"; readonly round: number }
-  /** `round`'s alibi window has ended: the no-alibi facts, then the next round. design §4.1, §10 */
-  | { readonly kind: "alibi"; readonly round: number };
+export interface Deadline {
+  readonly kind: Step;
+  readonly round: number;
+}
 
 export type SystemCommand = { readonly type: "abortGame" } | { readonly type: "advance"; readonly deadline: Deadline };
 

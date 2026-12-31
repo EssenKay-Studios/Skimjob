@@ -4,10 +4,10 @@
 // State is a fold over `log`; every field other than `config` and `log` must be
 // derivable by replaying the log from the start. `rng` is set from the seed by
 // `rngSeeded` and then by each reveal-only `rngAdvanced` (docs/decisions.md).
-import type { EventId, RoomId } from "@skimjob/content";
+import type { RoomId } from "@skimjob/content";
 import type { GameConfig, PlayerId } from "./config";
 import type { Move } from "./commands";
-import type { GameEvent, Outcome } from "./events";
+import type { GameEvent, Honesty, Outcome } from "./events";
 
 /**
  * Seeded RNG state: the four unsigned 32-bit words of sfc32 (see `rng.ts`).
@@ -19,80 +19,70 @@ export interface RngState {
 }
 
 /**
- * Resting phases of the state machine: Setup → Planning → Resolving (with the
- * end check, design §4.2) → the alibi window (§10) → Planning … → Reveal. design §4.1
- * Resolving and the end check happen inside a single `advance()` and leave
- * only events behind, so they are not resting phases here.
+ * Resting phases of the state machine: setup, then each round's move, alibi and
+ * vote steps, then ended. The reveal, the raids and the settle happen inside the
+ * command that ends a step and leave only events behind. core §3
  */
 export type Phase =
   | { readonly kind: "setup" }
-  /** Players are submitting moves for `round` (1 up to the round cap, design §6.2). */
-  | { readonly kind: "planning"; readonly round: number }
-  /**
-   * The alibi window after `round` resolved: each player may post one alibi for it until it
-   * closes (`advance { kind: "alibi", round }`); then the next round. design §4.1, §10
-   */
+  /** Players are choosing their moves for `round`. core §3.1 */
+  | { readonly kind: "move"; readonly round: number }
+  /** Players are saying where they were; nothing is revealed yet. core §3.2 */
   | { readonly kind: "alibi"; readonly round: number }
-  /** Game over; everything is revealed. design §13 */
+  /** The round is revealed; players who were not raided may vote. core §3.4 */
+  | { readonly kind: "vote"; readonly round: number }
+  /** Game over; everything is revealed. core §4 */
   | { readonly kind: "ended"; readonly outcome: Outcome }
-  /** The host ended the game early: no outcome, no reveal. design §6.2 */
+  /** The host ended the game early: no outcome, no reveal. */
   | { readonly kind: "aborted" };
 
 export interface PlayerState {
   readonly id: PlayerId;
   readonly name: string;
   readonly isBot: boolean;
-  /** Private: share received + coins pocketed. design §7.6 */
-  readonly stash: number;
+  /** Public: shares plus vote payments; may be negative. core §3.4, §4 */
+  readonly total: number;
+  /** Private: pocketed coins that were not caught. core §3.5 */
+  readonly kept: number;
+  /** Public: wrong votes in a row, which set the next one's cost. core §3.4 */
+  readonly missStreak: number;
+  /** Private: hired hands arrested in `round`, out of the next one. core §8 */
+  readonly arrested: { readonly round: number; readonly count: number } | null;
   /** For the host's "replace with a bot" prompt after 2 missed rounds. design §15 */
   readonly consecutiveMissedMoves: number;
-}
-
-/** The event card flipped for `round`; cleared when the round resolves. design §13 */
-export interface ActiveCard {
-  readonly round: number;
-  readonly id: EventId;
-  /** The room Lockdown closes; null for other cards. Public. */
-  readonly room: RoomId | null;
 }
 
 export interface GameState {
   readonly config: GameConfig;
   readonly rng: RngState;
   readonly phase: Phase;
-  /** The latest round started (1 up to the round cap); 0 before round 1. Set by `roundStarted`. */
+  /** The latest round started; 0 before round 1. */
   readonly round: number;
-  /** Rooms in play for this player count. design §3.1 */
+  /** Rooms in play for this crew size. core §2 */
   readonly rooms: readonly RoomId[];
-  /** Coins left in the bank (public). design §6.1 */
+  /** Coins left in the bank (public). A round's coins leave it when the round settles, or in its raid. core §7 */
   readonly bank: number;
-  /** The bank's starting pile (public). design §6.1 */
-  readonly bankStart: number;
   /** Seat order, matching config.players. */
   readonly playerOrder: readonly PlayerId[];
   readonly players: Readonly<Record<PlayerId, PlayerState>>;
-  /** The share: each player's equal cut of every split so far (public). design §7.3 */
-  readonly share: number;
-  /** Leftover change from the last split, carried into the next (public). design §7.2 */
+  /** Coins that did not divide equally, carried into the next split (public). core §3.5 */
   readonly kitty: number;
-  /** Coins that reached the duffel this game, each counted once (public): honesty's numerator. design §7.5 */
-  readonly reached: number;
-  /**
-   * Lit bulbs on each open room's bell (public). A taped-off room's bell is
-   * off, so it has no entry; it comes back at 0 when the tape comes off. design §5.1, §5.3
-   */
+  /** Coins lost to raids, which left the game (public). core §5.2, §7 */
+  readonly lost: number;
+  /** The honesty meter's counts (public). core §6.2 */
+  readonly honesty: Honesty;
+  /** Lit bulbs on every bell (public); the Rooftop has none, and a closed room's is 0. core §5.1 */
   readonly bells: Readonly<Record<RoomId, number>>;
-  /** Taped-off rooms (public): each stays closed through this round. design §5.3 */
-  readonly taped: Readonly<Record<RoomId, number>>;
-  /** Wanted stars (public); never goes down. design §5.4 */
+  /** Closed rooms (public): each through this round. core §5.2 */
+  readonly closed: Readonly<Record<RoomId, number>>;
+  /** Wanted stars (public); never goes down. core §5.2 */
   readonly wanted: number;
-  /** Coins the police have seized this game (public): they left the game. design §5.3, §7.7 */
-  readonly seized: number;
-  /** This round's event card, if one was flipped (cleared when the round resolves). design §13 */
-  readonly card: ActiveCard | null;
-  /** Moves submitted so far for the current round (cleared when it resolves). */
+  /** This round's moves, alibis and votes so far; each is cleared when the next round starts. */
   readonly moves: Readonly<Record<PlayerId, Move>>;
-  /** The latest round resolved; 0 before any. Alibis are posted for it in its alibi window. design §10 */
-  readonly resolvedRound: number;
+  readonly alibis: Readonly<Record<PlayerId, RoomId>>;
+  /** `null` is a skip. */
+  readonly votes: Readonly<Record<PlayerId, PlayerId | null>>;
+  /** Players raided this round (public), in seat order: they can't vote or be voted for. core §3.4 */
+  readonly raided: readonly PlayerId[];
   readonly log: readonly GameEvent[];
 }

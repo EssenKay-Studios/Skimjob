@@ -165,11 +165,71 @@ Measured in the simulator for every crew size from 3 to 14:
 
 ## 11. Engine contract
 
-The engine branch (`redesign/engine`) owns the exact names. It fills in this section in its first commit, before the rules are implemented, so the simulator and web branches can build against it.
+The types are in `packages/engine/src/types/` (`commands.ts`, `events.ts`, `state.ts`, `view.ts`, `reveal.ts`, `config.ts`), with one sample of every event in `samples.ts`. This section is the summary.
 
-Expected shape:
+### Commands
 
-- **Commands:** `submitMove` (room, pocket, optional watch, hired-hand rooms), `postAlibi` (round, room), `castVote` (round, target or skip), and the system `advance` with deadlines for the move, alibi and vote steps.
-- **Phases:** move, alibi, vote, ended.
-- **Events:** at least one public event for the reveal (hand-ins, head-counts, alibis), raids, votes revealed, the settle (split, payments), cooling and the game's end; private events for the player's own move, their Security report and their kept coins.
-- **View:** per player, the public table above plus that player's private fields. `viewFor` and `view.leak.test.ts` are updated for every new field.
+| Command | Fields | Notes |
+|---|---|---|
+| `submitMove` | `player`, `move: { room, pocket, watch?, hands }` | `pocket` is 0 up to the room's coins; the rest goes to the duffel. `watch` is required in Security (any coin room in play) and refused elsewhere. `hands` holds one open room for each hired hand the player can place this round (`me.hands`); it may be left out when that is 0. |
+| `postAlibi` | `player`, `round`, `room` | Any room in play, closed ones too. |
+| `castVote` | `player`, `round`, `target` | Another player who was not raided, or `null` to skip. |
+| `advance` | `deadline: { kind: "move" \| "alibi" \| "vote", round }` | System. The step's timer ran out. Refused unless that step of that round is open. |
+| `abortGame` | | System. |
+
+Each is final and accepted only in its own step. **A step ends by itself** inside the command that completes it (the last move, alibi or vote), so `advance` is only for a step that someone missed.
+
+### Phases
+
+`{ kind: "move" | "alibi" | "vote", round }`, `{ kind: "ended", outcome }`, `{ kind: "aborted" }` (and `setup` before the first event).
+
+### Events, in the order they are logged
+
+| Event | Seen by | Carries |
+|---|---|---|
+| `gameCreated`, `roomsSet`, `bankFilled` | public | setup |
+| `rngSeeded`, `rngAdvanced` | nobody until the end | the seed and the random state |
+| `roundStarted` | public | `round`; the move step opens |
+| `moveLocked` / `moveSubmitted` | public / the player | the tick / the move |
+| `defaultMoveAssigned` | the player | a missed move |
+| `movesClosed` | public | `round`; the alibi step opens |
+| `alibiLocked` / `alibiPosted` | public / the player | the tick / the room claimed |
+| `roundRevealed` | public | `handIns`, `headCounts`, `alibis`, `bells`; the vote step opens |
+| `coinsTaken` | the player | `room`, `duffel`, `pocket`, `lost` (to a raid) |
+| `roomRaided` | public | `room`, `players`, `lost`, `closedThrough`, `wanted` |
+| `handsArrested` | the player | `count` |
+| `roomWatched` | the player | `room`, `seen` |
+| `voteLocked` / `voteCast` | public / the player | the tick / the `target` |
+| `votesRevealed` | public | `votes: { voter, target, right, coins }[]` (skips left out), `caught: { player, coins, kitty }[]` |
+| `roundSettled` | public | `handedIn`, `kittyIn`, `cut`, `payments` (net, by player), `kitty`, `bank`, `honesty: { handedIn, taken }` |
+| `pocketKept` | the player | `coins` not caught, the new `kept` total |
+| `bellsCooled` | public | `bells` |
+| `bankSplit` | public | the last `coins`, `cut`, `kitty` |
+| `gameEnded` | public | `outcome` |
+| `gameAborted` | public | |
+
+`outcome` is `{ result: "success" | "failed", endedBy: "bankLow" | "nobodyTook" | "bust", ranking: { player, total, publicTotal, kept }[], winners }`, with `reason: "theft" | "bust"` on a failure and `escapees` on a bust.
+
+### View (`viewFor(state, player)`)
+
+- **`me`:** `id`, `total` (public), `missStreak` (public), and private to you: `kept`, `hands` (how many you can place this round), `move`, `alibi`, `vote` (`{ target } | null`).
+- **`players`:** every other player: `id`, `name`, `isBot`, `total`, `missStreak`.
+- **Table:** `phase`, `round`, `rooms`, `bank`, `kitty`, `honesty`, `bulbs` (each bell's size), `bells` (no Rooftop), `closed` (room to its last closed round), `wanted`, `handsPerPlayer`, `raided` (barred from this round's vote), `lockedIn` (who has acted in the open step).
+- **`ledger`:** the public events. **`caseFile`:** your private events: your coins, your Security report, your kept coins.
+- **`reveal`:** null until the game ends, then `outcome`, the whole `log` and a `summary` (`seats` and `rounds`).
+
+### Content and overrides
+
+Numbers are on `BANK_JOB` (`packages/content/src/jobs.ts`). `GameConfig.contentOverrides` can replace: `rooms.<id>.coins`, `bank.{coinsPerPlayer, lowCoinsPerPlayer}`, `alarm.{bulbs, closedRounds, bustStars, coolPerRound, coolPerRooftopBody}`, `handsPerPlayer`, `wrongVoteCosts` and `honestyLine`. `GameConfig` has no `eventsEnabled`.
+
+### Details the rules above leave open
+
+- **Bulbs** are fixed at the start: an arrested hired hand does not shrink the bells.
+- **A player who misses the move timer** has their hired hands on the Rooftop too.
+- **The bank count and the honesty meter move when the round settles**, not at the reveal: a drop at the reveal would tell voters how much was pocketed. Until then the round's coins still count as in the bank, so a bust settles nothing and leaves them there. Coins lost in a raid leave the bank with the raid.
+- **Hand-ins at the reveal** are what players put in, raided players included; the raid then takes those coins.
+- **No vote step** when fewer than 2 players can vote: the round settles at once.
+- **A right vote's coins** are paid to public totals. Its remainder joins the kitty after the round's split, so it is shared in the next one.
+- **Coins left when the bank runs low** are split together with the kitty and do not count in honesty. What does not divide stays in the kitty.
+- **A round where every coin taken was lost in a raid** is not a round in which nobody took a coin.
+- **A missed alibi** is not marked in the reveal, but the ticks show who had not answered when the timer ran out.
