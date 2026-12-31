@@ -1,5 +1,5 @@
 // What one player is allowed to know: the output of viewFor(state, playerId).
-// Clients and bots receive only this. design §13, §17.2, §17.3
+// Clients and bots receive only this. core §4, design §17.2, §17.3
 import type { RoomId } from "@skimjob/content";
 import type { PlayerId, PlayerSeat } from "./config";
 import type { Move } from "./commands";
@@ -18,9 +18,9 @@ export type WithVisibility<E extends GameEvent, V extends Visibility> = E extend
     : E & { readonly visibility: Extract<E["visibility"], V> }
   : never;
 
-/** Events that can appear in the public ledger. design §13 */
+/** Events that can appear in the public ledger. core §4 */
 export type PublicEvent = WithVisibility<GameEvent, PublicVisibility>;
-/** Events that can appear in a case file: private to you. design §13 */
+/** Events that can appear in a case file: private to you. core §4 */
 export type CaseFileEvent = WithVisibility<GameEvent, PrivateVisibility>;
 
 /**

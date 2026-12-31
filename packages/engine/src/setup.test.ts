@@ -1,5 +1,5 @@
 // Deterministic setup: rooms by player count, config validation, RNG on replay.
-// design §3.1, §16, §17.2
+// core §2, design §17.2
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameConfig, GameEvent } from "./types";
 import { canSee } from "./types";
@@ -12,40 +12,33 @@ function config(players: number, overrides: Partial<GameConfig> = {}): GameConfi
     seed: "test-seed",
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: i > 0 })),
     job: "bank",
-    eventsEnabled: false,
     ...overrides,
   };
 }
-
 
 const CORE = ["vault", "office", "lobby", "security", "rooftop"];
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("rooms by player count — design §6.2, §16", () => {
-  it("3–4 players: core rooms only (5)", () => {
+describe("rooms by crew size — core §2", () => {
+  it("adds the Server room at 5 players and the Manager's office at 9", () => {
     for (const n of [3, 4]) expect(roomsFor("bank", n)).toEqual(CORE);
+    for (const n of [5, 8]) expect(roomsFor("bank", n)).toEqual([...CORE, "serverRoom"]);
+    for (const n of [9, 14]) expect(roomsFor("bank", n)).toEqual([...CORE, "serverRoom", "managersOffice"]);
   });
 
-  it("5–8 players: adds Deposit boxes and Server room (7)", () => {
-    for (const n of [5, 6, 7, 8]) expect(roomsFor("bank", n)).toEqual([...CORE, "depositBoxes", "serverRoom"]);
-  });
-
-  it("9–12 players: adds Manager's office too (8) (design §3.1)", () => {
-    for (const n of [9, 10, 11, 12]) {
-      expect(roomsFor("bank", n)).toEqual([...CORE, "depositBoxes", "serverRoom", "managersOffice"]);
-    }
-  });
-
-  it("the game state holds the rooms for its crew size", () => {
-    expect(createGame(config(6)).rooms).toHaveLength(7);
+  it("the game state holds the rooms for its crew, and 16 coins a player", () => {
+    const s = createGame(config(6));
+    expect(s.rooms).toHaveLength(6);
+    expect(s.bank).toBe(96);
   });
 });
 
-describe("config validation — design §1, §15", () => {
-  it("rejects fewer than 3 or more than 12 players", () => {
+describe("config validation — core §2", () => {
+  it("rejects fewer than 3 or more than 14 players", () => {
     expect(() => setupEvents(config(2))).toThrow();
-    expect(() => setupEvents(config(13))).toThrow();
+    expect(() => setupEvents(config(15))).toThrow();
+    for (const n of [3, 14]) expect(validateConfig(config(n))).toEqual([]);
   });
 
   it("rejects duplicate or empty player ids", () => {
@@ -72,8 +65,7 @@ describe("config validation — design §1, §15", () => {
     }
   });
 
-  it("rejects non-boolean eventsEnabled / isBot and other wrong types", () => {
-    expect(validateConfig({ ...config(6), eventsEnabled: 0 })).toEqual([expect.stringMatching(/eventsEnabled/)]);
+  it("rejects a non-boolean isBot and other wrong types", () => {
     const players = config(3).players.map((p) => ({ ...p, isBot: "no" }));
     expect(validateConfig({ ...config(3), players })).toEqual([expect.stringMatching(/isBot/)]);
     expect(validateConfig({ ...config(3), seed: 42 })).toEqual(["seed must be a string"]);
@@ -99,7 +91,6 @@ describe("setup events and visibility — design §17.2", () => {
       for (const w of finalWords) expect(json).not.toContain(String(w));
     }
   });
-
 });
 
 describe("determinism and replay — design §17.2", () => {
@@ -114,7 +105,7 @@ describe("determinism and replay — design §17.2", () => {
     vi.spyOn(Date, "now").mockImplementation(() => {
       throw new Error("Date.now used");
     });
-    expect(() => createGame(config(12, { eventsEnabled: true }))).not.toThrow();
+    expect(() => createGame(config(14))).not.toThrow();
   });
 
   it("replaying the log rebuilds the same state, RNG included", () => {
@@ -122,8 +113,6 @@ describe("determinism and replay — design §17.2", () => {
     const state = createGame(cfg);
     const rebuilt = replay(cfg, JSON.parse(JSON.stringify(state.log)) as GameEvent[]);
     expect(rebuilt).toEqual(state);
-    const full = config(9, { eventsEnabled: true });
-    expect(replay(full, JSON.parse(JSON.stringify(createGame(full).log)) as GameEvent[])).toEqual(createGame(full));
   });
 
   it("rngSeeded sets the RNG from the seed; rngAdvanced replaces it", () => {
@@ -135,9 +124,9 @@ describe("determinism and replay — design §17.2", () => {
     expect(advanced.log).toHaveLength(2);
   });
 
-  it("after setup, round 1 is open for planning — design §4.1, §3.2", () => {
+  it("after setup, round 1's move step is open — core §3.1", () => {
     const state = createGame(config(3));
-    expect(state.phase).toEqual({ kind: "planning", round: 1 });
+    expect(state.phase).toEqual({ kind: "move", round: 1 });
     expect(state.round).toBe(1);
   });
 });

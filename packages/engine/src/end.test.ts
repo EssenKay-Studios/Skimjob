@@ -1,168 +1,79 @@
-// End of game: the end check after a round (the bank, the round cap), the
-// honesty line, the ranking and the winners. design §4.2 step 8, §6.2, §7.5, §8
+// The end of the game and who wins. core §6
 import { describe, expect, it } from "vitest";
-import { handleThroughResult } from "./result.testkit";
-import { BANK_JOB } from "@skimjob/content";
-import type { ContentOverrides, GameConfig, GameEvent, GameState, Outcome, PlayerState } from "./types";
-import { createGame } from "./setup";
-import { replay } from "./reduce";
-import { handleCommand } from "./handle";
-import { NO_RAIDS, withPinnedNumbers } from "./numbers.testkit";
-import { outcomeFor, ranking } from "./end";
-import { honesty } from "./shares";
+import type { ContentOverrides, GameState } from "./types";
+import { all, coinsInGame, game, last, move, NO_RAIDS, play, run, timeout, totals } from "./play.testkit";
 
-function config(players: number, overrides?: ContentOverrides): GameConfig {
-  return {
-    seed: "end-seed",
-    players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
-    job: "bank",
-    eventsEnabled: false,
-    // The Lobby is these scripts' filler, so they keep the pinned numbers (numbers.testkit.ts).
-    contentOverrides: withPinnedNumbers(overrides),
-  };
-}
+const outcome = (s: GameState) => last(s, "gameEnded").outcome;
+/** 3 players, 14 coins: one round of 6 or more leaves fewer than 9. */
+const small: ContentOverrides = { ...NO_RAIDS, bank: { coinsPerPlayer: 5 } };
 
-/** A new game. */
-function game(players: number, overrides?: ContentOverrides): GameState {
-  return createGame(config(players, overrides));
-}
-
-type Cmd = unknown | ((s: GameState) => unknown);
-function run(state: GameState, ...commands: Cmd[]): GameState {
-  return commands.reduce<GameState>((s, c) => {
-    const command = typeof c === "function" ? c(s) : c;
-    const r = handleThroughResult(s, command);
-    if (!r.ok) throw new Error(`rejected: ${r.reason}`);
-    return r.state;
-  }, state);
-}
-
-const mv = (player: string, room: string, duffel: number, pocket = 0) => ({ type: "submitMove", player, move: { room, duffel, pocket } });
-const ROUND = (s: GameState) => ({ type: "advance", deadline: { kind: "round", round: s.round } });
-
-const outcome = (s: GameState): Outcome => {
-  if (s.phase.kind !== "ended") throw new Error(`game not over (${s.phase.kind})`);
-  return s.phase.outcome;
-};
-
-/** Every seat in the Vault with a full grab (3 coins), `pockets[i]` of them pocketed. */
-const vaultRound = (s: GameState, pockets: number[]): GameState => run(s, ...pockets.map((p, i) => mv(`p${i}`, "vault", 3 - p, p)), ROUND);
-
-/** Set players' end-of-game numbers directly (state is plain data). */
-function withPlayers(s: GameState, change: Record<string, Partial<PlayerState>>): GameState {
-  const players = Object.fromEntries(Object.entries(s.players).map(([id, p]) => [id, { ...p, ...change[id] }]));
-  return { ...s, players };
-}
-
-describe("the bank empties — design §6.2, §4.2 step 8", () => {
-  it("the game ends after the round that empties the bank, early", () => {
-    // 3 players × 9 coins: three rounds of three full Vault grabs (bells too big to raid).
-    let s = game(3, { ...NO_RAIDS, bank: { coinsPerPlayer: 9 } });
-    s = vaultRound(s, [0, 0, 0]);
-    s = vaultRound(s, [0, 0, 0]);
-    s = vaultRound(s, [0, 0, 0]);
-    expect(s.bank).toBe(0);
-    expect(s.round).toBe(3);
-    expect(outcome(s)).toMatchObject({ result: "success" });
-    // design §4.2 step 8: nothing below the end check runs.
-    const after = s.log.slice(s.log.findIndex((e) => e.type === "roundResolved" && e.round === 3));
-    expect(after.map((e) => e.type)).toEqual(["roundResolved", "gameEnded"]);
-    expect(handleCommand(s, { type: "advance", deadline: { kind: "alibi", round: 3 } })).toMatchObject({ ok: false, reason: "the game is over" });
+describe("how it ends — core §6.1", () => {
+  it("the bank below 3 per player: its last coins are split with the kitty, and count nothing in honesty", () => {
+    const s = play(game(3, small), ["vault", "office", "office"]); // 15 - 7 = 8 left, kitty 1
+    expect(last(s, "bankSplit")).toMatchObject({ coins: 8, cut: 3, kitty: 0 });
+    expect([s.bank, s.kitty, totals(s)]).toEqual([0, 0, [5, 5, 5]]);
+    expect(s.honesty).toEqual({ handedIn: 7, taken: 7 });
+    expect(outcome(s)).toMatchObject({ result: "success", endedBy: "bankLow", winners: ["p0", "p1", "p2"] });
   });
 
-  it("a short last round still ends it: the bank is empty, not just low (design §3.2)", () => {
-    const s = vaultRound(game(3, { ...NO_RAIDS, bank: { coinsPerPlayer: 2 } }), [0, 0, 0]); // 6 coins, 9 asked for
-    expect(s.bank).toBe(0);
+  it("exactly 3 per player plays on", () => {
+    const s = play(game(3, small), ["vault", "office", "lobby"]);
+    expect([s.bank, s.phase.kind]).toEqual([9, "move"]);
+  });
+
+  it("a round in which no player took a coin; the bank stays as it is", () => {
+    const s = play(game(3), ["rooftop", "security", "rooftop"]);
+    expect(outcome(s)).toMatchObject({ result: "success", endedBy: "nobodyTook", winners: ["p0", "p1", "p2"] });
+    expect([s.bank, all(s, "bankSplit")]).toEqual([48, []]);
+    // Everyone missing every timer ends it the same way.
+    expect(outcome(timeout(timeout(timeout(game(4))))).endedBy).toBe("nobodyTook");
+  });
+
+  it("coins lost to a raid were taken, so the game goes on", () => {
+    expect(play(game(3), ["vault", "vault", "vault"]).phase).toEqual({ kind: "move", round: 2 });
+  });
+
+  it("there is no round cap", () => {
+    let s = game(3, { ...NO_RAIDS, bank: { coinsPerPlayer: 16 } });
+    for (let i = 0; i < 30; i++) s = play(s, ["lobby", "rooftop", "rooftop"]);
+    expect([s.round, s.phase.kind]).toEqual([31, "move"]);
+  });
+
+  it("the game takes no command after its end", () => {
+    const s = play(game(3), ["rooftop", "rooftop", "rooftop"]);
+    expect(() => run(s, move("p0", "vault"))).toThrow(/game is over/);
+  });
+});
+
+describe("who wins — core §6.2", () => {
+  it("the highest total, kept coins included; everyone tied at the top", () => {
+    const s = play(game(4, { ...NO_RAIDS, bank: { coinsPerPlayer: 5 } }), [["office", 1], ["office", 1], "vault", "vault"]);
+    expect(outcome(s)).toMatchObject({ result: "success", winners: ["p0", "p1"] });
+    expect(outcome(s).ranking).toEqual([
+      { player: "p0", total: 5, publicTotal: 4, kept: 1 },
+      { player: "p1", total: 5, publicTotal: 4, kept: 1 },
+      { player: "p2", total: 4, publicTotal: 4, kept: 0 },
+      { player: "p3", total: 4, publicTotal: 4, kept: 0 },
+    ]);
+  });
+
+  it("honesty below 50% sinks the heist; exactly 50% does not", () => {
+    // 3 of 6 handed in, then nobody takes a coin.
+    const half = play(play(game(3, NO_RAIDS), [["vault", 3], "vault", "rooftop"]), ["rooftop", "rooftop", "rooftop"]);
+    expect(outcome(half)).toMatchObject({ result: "success", winners: ["p0"] });
+    const under = play(play(game(3, NO_RAIDS), [["vault", 3], ["vault", 1], "rooftop"]), ["rooftop", "rooftop", "rooftop"]);
+    expect(outcome(under)).toMatchObject({ result: "failed", reason: "theft", endedBy: "nobodyTook", winners: [] });
+    expect(outcome(under).ranking).toHaveLength(3);
+  });
+
+  it("a pocketed coin counts against honesty even if a vote takes it", () => {
+    const s = play(game(3, NO_RAIDS), [["vault", 3], "lobby", "rooftop"], { p1: "p0" });
+    expect(s.honesty).toEqual({ handedIn: 1, taken: 4 });
+  });
+
+  it("the line comes from content", () => {
+    const s = play(play(game(3, { ...NO_RAIDS, honestyLine: 0.2 }), [["vault", 2], "rooftop", "rooftop"]), ["rooftop", "rooftop", "rooftop"]);
     expect(outcome(s).result).toBe("success");
+    expect(coinsInGame(s)).toBe(48);
   });
-
-  it("a round that leaves a coin in the bank plays on", () => {
-    const s = vaultRound(game(3, { ...NO_RAIDS, bank: { coinsPerPlayer: 4 } }), [0, 0, 0]); // 12 coins
-    expect(s.bank).toBe(3);
-    expect(s.phase).toEqual({ kind: "planning", round: 2 });
-  });
-});
-
-describe("the round cap — design §6.2", () => {
-  it("12 rounds: with coins still in the bank the game ends after round 12", () => {
-    expect(BANK_JOB.roundCap).toBe(12);
-    let s = game(3);
-    for (let round = 1; round <= 12; round++) {
-      // The shipped numbers: 48 coins, 3 Lobby coins a round (silent), all handed in.
-      s = run(s, mv("p0", "lobby", 1), mv("p1", "lobby", 1), mv("p2", "lobby", 1), ROUND);
-      if (round < 12) expect(s.phase.kind, `round ${round}`).not.toBe("ended");
-    }
-    expect(s.bank).toBe(48 - 36);
-    expect(s.log.at(-2)).toMatchObject({ type: "roundResolved", round: 12 });
-    expect(outcome(s)).toMatchObject({ result: "success" });
-  });
-
-  it("the cap is content: an override ends the game sooner", () => {
-    const s = vaultRound(game(3, { ...NO_RAIDS, roundCap: 1 }), [0, 0, 0]);
-    expect(s.bank).toBe(48 - 9);
-    expect(outcome(s).result).toBe("success");
-  });
-});
-
-describe("success or sunk by theft: the honesty line — design §7.5, §8.1, §8.4", () => {
-  const once: ContentOverrides = { ...NO_RAIDS, roundCap: 1 };
-
-  it("honesty is the coins that reached the duffel ÷ the coins taken, full before any coin is taken", () => {
-    expect(honesty({ reached: 0, taken: 0 })).toBe(1);
-    expect(honesty({ reached: 6, taken: 9 })).toBe(2 / 3);
-    expect(honesty({ reached: 5, taken: 9 })).toBeLessThan(BANK_JOB.honestyLine);
-  });
-
-  it("exactly two-thirds handed in is a success", () => {
-    const s = vaultRound(game(3, once), [1, 1, 1]); // 6 of 9
-    expect(outcome(s)).toMatchObject({ result: "success" });
-  });
-
-  it("below two-thirds the heist is sunk by theft, and nobody wins", () => {
-    const s = vaultRound(game(3, once), [2, 1, 1]); // 5 of 9
-    expect(outcome(s)).toMatchObject({ result: "failed", reason: "theft", winners: [] });
-    // design §8.6: the full ranking is still shown.
-    // The pockets plus the cut of 1 (5 handed in, 3 ways; the kitty of 2 pays the getaway car, design §6.3).
-    expect(outcome(s).ranking.map((e) => [e.player, e.stash])).toEqual([["p0", 3], ["p1", 2], ["p2", 2]]);
-    expect(outcome(s)).toMatchObject({ getaway: 2 });
-  });
-
-  it("seized coins count neither as taken nor as reaching the duffel", () => {
-    // Real bells: two full Vault grabs ring 6 and raid it (design §5.3); the Lobby coin is the only one taken.
-    let s = game(3, { roundCap: 1 });
-    s = run(s, mv("p0", "vault", 3), mv("p1", "vault", 2, 1), mv("p2", "lobby", 1), ROUND);
-    expect(s.seized).toBe(6);
-    expect(s.wanted).toBe(1);
-    expect(outcome(s).result).toBe("success"); // 1 of 1; counting the seized coins would make it 1 of 7
-  });
-
-  it("the gameEnded event is public and replays to the same state", () => {
-    const s = vaultRound(game(3, once), [2, 1, 1]);
-    expect(s.log.at(-1)).toMatchObject({ type: "gameEnded", visibility: { kind: "public" } });
-    expect(replay(s.config, s.log)).toEqual(s);
-    expect(replay(s.config, JSON.parse(JSON.stringify(s.log)) as GameEvent[])).toEqual(s);
-  });
-});
-
-describe("who wins — design §8.2, §8.5", () => {
-  it("the ranking is by stash; equal stashes keep seat order, with no tie-break", () => {
-    const s = withPlayers(game(4), {
-      p0: { stash: 5 },
-      p1: { stash: 5 },
-      p2: { stash: 6 },
-      p3: { stash: 1 },
-    });
-    expect(ranking(s).map((e) => [e.player, e.stash])).toEqual([["p2", 6], ["p0", 5], ["p1", 5], ["p3", 1]]);
-  });
-
-  it("everyone tied for the biggest stash wins", () => {
-    const s = withPlayers(game(3), { p0: { stash: 4 }, p1: { stash: 4 }, p2: { stash: 1 } });
-    expect(outcomeFor(s, null).winners).toEqual(["p0", "p1"]);
-  });
-
-  it("every stash equal on a success: the whole crew wins together", () => {
-    const s = vaultRound(game(3, { ...NO_RAIDS, roundCap: 1 }), [0, 0, 0]);
-    expect(outcome(s)).toMatchObject({ result: "success", winners: ["p0", "p1", "p2"] });
-  });
-
 });

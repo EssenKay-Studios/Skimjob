@@ -1,146 +1,139 @@
-// Leak tests over real scripted games: 3, 5, 9 and 12 players, with the events
-// deck on (design §13).
+// Leak tests over real scripted games: 3, 5, 9 and 14 players.
 // After every command, for every player:
 //  - the ledger holds only public events, the case file only their own, and
 //    together they are exactly what canSee() allows during the game;
-//  - changing, removing or adding anything hidden from them (other players'
-//    stashes and moves, the seed and RNG, hidden events) leaves their view
-//    identical, so nothing hidden — not even a count — leaks;
+//  - changing, removing or adding anything hidden from them (scrub.testkit.ts)
+//    leaves their view identical, so nothing hidden — not even a count — leaks;
 //  - after the game the reveal opens everything.
-// design §5.1, §13, §18
+// core §4
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
-import type { GameConfig, GameEvent, GameState, LoggedEvent, Move, PlayerId, PlayerState, PlayerView } from "./types";
-import { REVEAL, canSee, privateTo } from "./types";
-import { EVENT_DECK, BANK_JOB } from "@skimjob/content";
+import type { GameEvent, GameState, LoggedEvent, PlayerId, PlayerState, PlayerView } from "./types";
+import { canSee } from "./types";
 import { createGame } from "./setup";
 import { handleCommand } from "./handle";
+import { isClosed } from "./bells";
 import { viewFor } from "./view";
-import { fullGrab } from "./grab.testkit";
-import { PINNED_NUMBERS } from "./numbers.testkit";
+import { config, game, move, NO_RAIDS, reveal, run, type Play } from "./play.testkit";
+import { scrub } from "./scrub.testkit";
 
-function config(players: number): GameConfig {
-  return {
-    seed: `scrub-${players}`,
-    players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: i % 2 === 1 })),
-    job: "bank",
-    eventsEnabled: true,
-    // design §5: bells ring, raids tape rooms off and Wanted rises, but no bust, so the script plays to the end.
-    // The script's filler is the Lobby, so it keeps the pinned numbers (PINNED_NUMBERS).
-    contentOverrides: { ...PINNED_NUMBERS, alarm: { ...PINNED_NUMBERS.alarm, bustStars: 99 } },
-  };
-}
-
-const NO_COINS = new Set(["security", "rooftop"]);
-
-/** A scripted game: rooms in turn, some pocketing, a Security watch, a missed move, some alibis true and some false. */
+/** A scripted game: rooms in turn, some pocketing, a Security watch, hired hands, missed steps, lies, right and wrong votes, raids. */
 function playGame(players: number): GameState[] {
-  let s = createGame(config(players));
-  const ids = s.playerOrder;
+  // Raids happen, but no bust, so the script plays until the bank runs low.
+  let s = createGame(config(players, { alarm: { bulbs: Math.max(4, players - 2), bustStars: 99 } }));
   const states = [s];
-  const over = (): boolean => s.phase.kind === "ended";
   const step = (command: unknown): void => {
-    if (over()) return;
     const r = handleCommand(s, command);
-    if (!r.ok) throw new Error(`rejected ${JSON.stringify(command)}: ${r.reason}`);
+    if (!r.ok) throw new Error(`refused ${JSON.stringify(command)}: ${r.reason}`);
     s = r.state;
     states.push(s);
   };
-  for (let round = 1; round <= BANK_JOB.roundCap && !over(); round++) {
-    ids.forEach((id, i) => {
-      if (round % 2 === 1 && i === ids.length - 1 && players > 2) return; // misses the deadline
-      const open = s.rooms.filter((r) => !Object.hasOwn(s.taped, r) && r !== s.card?.room && !NO_COINS.has(r));
-      if (i === 0 && s.rooms.includes("security") && s.card?.room !== "security" && !Object.hasOwn(s.taped, "security")) {
-        step({ type: "submitMove", player: id, move: { ...fullGrab("security"), watch: open[round % open.length] } });
-        return;
-      }
-      const room = open[(i + round) % open.length] as string;
-      step({ type: "submitMove", player: id, move: fullGrab(room, (i + round) % 3 === 0 ? 1 : 0, PINNED_NUMBERS) });
+  while (s.phase.kind !== "ended") {
+    const { round } = s;
+    const open = s.rooms.filter((r) => !isClosed(s, r));
+    const coinRooms = open.filter((r) => r !== "security" && r !== "rooftop");
+    /** Everyone acts in the open step, then its timer runs out if anyone is missing; the last seat misses its timer every few rounds. */
+    const each = (kind: "move" | "alibi" | "vote", missEvery: number, command: (id: PlayerId, i: number) => unknown): void => {
+      s.playerOrder.forEach((id, i) => {
+        if (s.phase.kind !== kind || s.round !== round || s.raided.includes(id)) return;
+        if (i === players - 1 && round % missEvery === 0) return;
+        step(command(id, i));
+      });
+      if (s.phase.kind === kind && s.round === round) step({ type: "advance", deadline: { kind, round } });
+    };
+    each("move", 3, (id, i) => {
+      const hands = Array.from({ length: s.players[id]?.hands ?? 0 }, (_, h) => open[(i + h + round) % open.length] as string);
+      if (i === 0 && round % 2 === 1 && open.includes("security")) return move(id, ["security", 0, hands, coinRooms[round % coinRooms.length] as string]);
+      return move(id, [coinRooms[(i + round) % coinRooms.length] as string, (i + round) % 3 === 0 ? 1 : 0, hands]);
     });
-    step({ type: "advance", deadline: { kind: "round", round } });
-    if (over()) break;
-    // design §10: some post an alibi (every other one a lie), the rest are shown where they were.
-    ids.forEach((id, i) => {
-      if (i % 3 === 2) return;
-      step({ type: "postAlibi", player: id, round, room: s.rooms[(i + round) % s.rooms.length] });
+    each("alibi", 4, (id, i) => ({ type: "postAlibi", player: id, round, room: i % 2 === 0 ? s.moves[id]?.room : s.rooms[(i + round) % s.rooms.length] }));
+    each("vote", 5, (id, i) => {
+      const targets = s.playerOrder.filter((p) => p !== id && !s.raided.includes(p));
+      return { type: "castVote", player: id, round, target: i % 4 === 3 ? null : targets[(i + round) % targets.length] };
     });
-    step({ type: "advance", deadline: { kind: "alibi", round } });
   }
   return states;
 }
 
 const owned = (e: GameEvent, viewer: PlayerId): boolean => e.visibility.kind === "private" && e.visibility.player === viewer;
 
-/**
- * The state with everything hidden from `viewer` changed: other players'
- * private fields, their moves, the seed and RNG, and the log's hidden events
- * (removed, and junk ones added). After the game nothing is hidden.
- */
-function scrub(state: GameState, viewer: PlayerId): GameState {
-  if (state.phase.kind === "ended") return state;
-  const other = state.playerOrder.find((id) => id !== viewer) as PlayerId;
-  const junk: GameEvent[] = [
-    { type: "rngAdvanced", visibility: REVEAL, words: [9, 9, 9, 9] },
-    { type: "coinsGrabbed", visibility: privateTo(other), player: other, round: 1, room: "vault", duffel: 0, pocket: 3, seized: 0 },
-    { type: "coinsGrabbed", visibility: privateTo(other), player: other, round: 1, room: "vault", duffel: 0, pocket: 0, seized: 3 },
-    { type: "roomSighting", visibility: privateTo(other), player: other, round: 1, room: "vault", others: [viewer] },
-  ];
-  const log = state.log.filter((e) => canSee(e.visibility, viewer, false)).flatMap((e) => [e, ...junk]);
-  const players = Object.fromEntries(
-    Object.entries(state.players).map(([id, p]): [string, PlayerState] => [id, id === viewer ? p : { ...p, stash: p.stash + 101, consecutiveMissedMoves: 5 }]),
-  );
-  // Who has locked in is public (owner decision, 2 Nov: `moveLocked`, design §5.1); what they picked is not.
-  const moves: Record<PlayerId, Move> = {};
-  for (const id of state.playerOrder) {
-    if (!Object.hasOwn(state.moves, id)) continue;
-    moves[id] = id === viewer ? (state.moves[id] as Move) : { room: "vault", duffel: 0, pocket: 3 };
-  }
-  return { ...state, config: { ...state.config, seed: "scrubbed" }, rng: { words: [1, 2, 3, 4] }, players, moves, log };
-}
-
 /** The same events (equal, since views are copies) in the same order, numbered 0, 1, 2, … */
 const sameEvents = (logged: readonly LoggedEvent[], events: readonly GameEvent[]): boolean =>
   logged.length === events.length && logged.every((e, i) => isDeepStrictEqual(e.event, events[i]) && e.seq === i);
 
 function checkView(state: GameState, viewer: PlayerId, view: PlayerView): void {
-  // design §13: ledger = public; case file = yours.
-  // (One expect per check, not per event: expect() is slow over ~400 states × 12 players.)
+  // One expect per check, not per event: expect() is slow over many states × players.
   expect(view.ledger.every(({ event }) => event.visibility.kind === "public")).toBe(true);
   expect(view.caseFile.every(({ event }) => owned(event, viewer))).toBe(true);
   // Together exactly what canSee allows during the game, in log order, numbered without gaps.
   const merged = [...view.ledger, ...view.caseFile].sort((a, b) => a.seq - b.seq);
   expect(sameEvents(merged, state.log.filter((e) => canSee(e.visibility, viewer, false)))).toBe(true);
   // Own fields come from your own state.
-  expect(view.me.stash).toBe((state.players[viewer] as PlayerState).stash);
+  const me = state.players[viewer] as PlayerState;
+  expect([view.me.total, view.me.kept, view.me.hands]).toEqual([me.total, me.kept, me.hands]);
   expect(view.players.map((p) => p.id)).toEqual(state.playerOrder.filter((id) => id !== viewer));
-  // design §13: the reveal opens every room and split, only once the game has ended.
+  // core §4: everything is revealed only at the end.
   if (state.phase.kind !== "ended") expect(view.reveal).toBeNull();
   else expect(sameEvents(view.reveal?.log ?? [], state.log)).toBe(true);
 }
 
-describe("no leaks in real games — design §17.2, §13", () => {
+describe("no leaks in real games — core §4", () => {
   const seenTypes = new Set<string>();
-  const seenCards = new Set<string>();
 
-  it.each([3, 5, 9, 12])("%i players", (players) => {
+  it.each([3, 5, 9, 14])("%i players", (players) => {
     const states = playGame(players);
-    const final = states[states.length - 1] as GameState;
-    expect(final.phase.kind).toBe("ended");
-    for (const e of final.log) seenTypes.add(e.type);
-    for (const e of final.log) if (e.type === "eventFlipped") seenCards.add(e.card);
+    for (const e of states.at(-1)?.log ?? []) seenTypes.add(e.type);
     for (const state of states) {
       for (const viewer of state.playerOrder) {
         const view = viewFor(state, viewer);
         checkView(state, viewer, view);
-        // JSON, not toEqual: same check, much faster over ~400 states × 12 players.
+        // JSON, not toEqual: same check, much faster.
         expect(JSON.stringify(viewFor(scrub(state, viewer), viewer)), `scrubbed view for ${viewer}`).toBe(JSON.stringify(view));
       }
     }
   }, 30_000);
 
-  it("the games above reach every event type and every event card (design §5, §7, §10, §13)", () => {
-    for (const t of ["moveSubmitted", "defaultMoveAssigned", "roomWatched", "roomSighting", "said", "alibiWindowClosed", "gameEnded"]) expect(seenTypes, t).toContain(t);
-    for (const t of ["bellsRung", "roomRaided", "bellsCooled", "duffelSplit", "roundResolved", "eventFlipped", "auditReport"]) expect(seenTypes, t).toContain(t);
-    for (const c of EVENT_DECK) expect(seenCards, c).toContain(c);
+  it("the games above reach every event a round can log", () => {
+    expect([...seenTypes].sort()).toEqual(
+      [
+        "gameCreated", "rngSeeded", "roomsSet", "bankFilled", "roundStarted",
+        "moveLocked", "moveSubmitted", "defaultMoveAssigned", "movesClosed", "alibiLocked", "alibiPosted",
+        "roundRevealed", "coinsTaken", "roomRaided", "handsArrested", "roomWatched",
+        "voteLocked", "voteCast", "votesRevealed", "roundSettled", "pocketKept", "bellsCooled", "bankSplit", "gameEnded",
+      ].sort(),
+    );
+  });
+});
+
+describe("two different rounds that look the same — core §4", () => {
+  /** p0's view before the vote and after a round of `plays`, p1 and p2 claiming the same rooms either way. */
+  const views = (plays: readonly Play[], handsPerPlayer = 0): PlayerView[] => {
+    const revealed = reveal(game(4, { ...NO_RAIDS, handsPerPlayer }), plays, { p1: "vault", p2: "vault" });
+    const settled = run(revealed, { type: "advance", deadline: { kind: "vote", round: 1 } });
+    return [viewFor(revealed, "p0"), viewFor(settled, "p0")];
+  };
+  it("who was in which room, and so who pocketed", () => {
+    const one = views(["lobby", ["vault", 1], "office", "rooftop"]);
+    const two = views(["lobby", "office", ["vault", 1], "rooftop"]);
+    expect(one).toEqual(two);
+    expect(one[0]?.ledger.at(-1)?.event).toMatchObject({ type: "roundRevealed", handIns: { p1: 2, p2: 2 } });
+  });
+
+  it("whose hired hand stood where, or that a body is a hired hand", () => {
+    const one = views([["lobby", 0, ["lobby"]], ["office", 0, ["vault"]], ["office", 0, ["lobby"]], ["rooftop", 0, ["rooftop"]]], 1);
+    const two = views([["lobby", 0, ["lobby"]], ["office", 0, ["rooftop"]], ["office", 0, ["vault"]], ["rooftop", 0, ["lobby"]]], 1);
+    expect(one).toEqual(two);
+  });
+
+  it("before the reveal: nothing but the ticks", () => {
+    const before = (play: Play, alibi: string) => viewFor(run(game(3), move("p0", "lobby"), move("p2", "lobby"), move("p1", play), { type: "postAlibi", player: "p1", round: 1, room: alibi }), "p0");
+    expect(before(["vault", 3], "office")).toEqual(before("rooftop", "rooftop"));
+    expect(before("vault", "vault").lockedIn).toEqual(["p1"]);
+  });
+
+  it("a vote's target, until the step ends", () => {
+    const open = reveal(game(3, NO_RAIDS), ["lobby", "vault", "vault"]);
+    const after = (target: string | null) => viewFor(run(open, { type: "castVote", player: "p1", round: 1, target }), "p0");
+    expect(after("p2")).toEqual(after(null));
   });
 });

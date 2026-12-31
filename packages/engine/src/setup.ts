@@ -33,10 +33,11 @@ export function validateConfig(config: unknown): string[] {
   const errors: string[] = [];
   const { seed, players, job, ruleset, contentOverrides } = config;
   if (typeof seed !== "string") errors.push("seed must be a string");
-  if (ruleset !== undefined && (typeof ruleset !== "string" || !Object.hasOwn(RULESETS, ruleset))) errors.push(`unknown ruleset ${show(ruleset)}`);
+  const rules = ruleset === undefined ? RULESETS[DEFAULT_RULESET] : typeof ruleset === "string" && Object.hasOwn(RULESETS, ruleset) ? RULESETS[ruleset] : undefined;
+  if (!rules) errors.push(`unknown ruleset ${show(ruleset)}`);
   if (typeof job !== "string" || !Object.hasOwn(JOBS, job)) errors.push(`unknown job ${show(job)}`);
-  // design §17.4: overrides name the job's rooms, so they're checked once the job is known.
-  else errors.push(...validateOverrides(contentOverrides, jobById(job)));
+  // design §17.4: overrides name the job's rooms and sit on the ruleset's bank, so they're checked once both are known.
+  else errors.push(...validateOverrides(contentOverrides, { ...jobById(job), ...(rules?.bank && { bank: rules.bank }) }));
 
   if (!Array.isArray(players)) {
     errors.push("players must be an array");

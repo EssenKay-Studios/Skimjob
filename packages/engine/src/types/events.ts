@@ -307,7 +307,7 @@ export type Outcome = { readonly ranking: readonly RankEntry[]; readonly winners
   | { readonly result: "failed"; readonly reason: "bust"; readonly endedBy: "bust"; readonly escapees: readonly PlayerId[] }
 );
 
-/** design §6.2, §16: the host ended the game early. Nobody wins, nothing is scored and there is no reveal. */
+/** design §16: the host ended the game early. Nobody wins, nothing is scored and there is no reveal. */
 export interface GameAborted {
   readonly type: "gameAborted";
   readonly visibility: PublicVisibility;

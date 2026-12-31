@@ -1,6 +1,6 @@
 // One plain line for every engine event: the ledger, the case file and the
 // reveal timeline read through this. Pure; the switch is
-// exhaustive, so a new event fails typecheck until it has a line here. design §13
+// exhaustive, so a new event fails typecheck until it has a line here.
 import { JOBS } from "@skimjob/content";
 import type { RoomId } from "@skimjob/content";
 import type { GameEvent, PlayerId } from "./types";
@@ -62,9 +62,9 @@ function line(e: GameEvent, ctx: DescribeContext): string {
     case "defaultMoveAssigned":
       return `${verb(e.player, "missed", "missed")} round ${e.round}'s move and sat on ${the(e.move.room)}.`;
     case "movesClosed":
-      return `Every move for round ${e.round} is in. Where was everyone?`;
+      return `Every move for round ${e.round} is in. Time for the alibis.`;
     case "alibiLocked":
-      return `${verb(e.player, "have", "has")} an alibi for round ${e.round}.`;
+      return `${verb(e.player, "locked", "locked")} in an alibi for round ${e.round}.`;
     case "alibiPosted":
       return `${verb(e.player, "say", "says")} ${you(e.player) ? "you were" : "they were"} in ${the(e.room)} in round ${e.round}.`;
     case "roundRevealed": {
@@ -83,7 +83,7 @@ function line(e: GameEvent, ctx: DescribeContext): string {
     case "roomWatched":
       return `Round ${e.round}, on the cameras: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in ${the(e.room)}${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
     case "voteLocked":
-      return `${verb(e.player, "have", "has")} voted in round ${e.round}.`;
+      return `${verb(e.player, "locked", "locked")} in a vote for round ${e.round}.`;
     case "voteCast":
       return e.target === null ? `${verb(e.player, "skipped", "skipped")} round ${e.round}'s vote.` : `${verb(e.player, "voted", "voted")} for ${who(e.target)} in round ${e.round}.`;
     case "votesRevealed":

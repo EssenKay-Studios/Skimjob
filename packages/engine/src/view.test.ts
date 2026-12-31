@@ -1,14 +1,13 @@
 // viewFor(): one sample of every event type, every viewer, during and after the
-// game; the viewer's own fields; per-viewer numbering. design §13, §17.2
+// game; the viewer's own fields; per-viewer numbering. core §4, design §17.2
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { GameConfig, GameEvent, GameState, PlayerView, PrivateVisibility, PublicVisibility } from "./types";
 import { REVEAL, privateTo } from "./types";
 import { sampleEvents } from "./types/samples";
 import { createGame, validateConfig } from "./setup";
-import { handleCommand } from "./handle";
 import { viewFor } from "./view";
-import { fullGrab } from "./grab.testkit";
+import { game, move, NO_RAIDS, play, reveal, run, timeout, vote } from "./play.testkit";
 
 const config = (): GameConfig => ({
   seed: "view",
@@ -18,7 +17,6 @@ const config = (): GameConfig => ({
     { id: "carl", name: "Carl", isBot: false },
   ],
   job: "bank",
-  eventsEnabled: false,
 });
 
 const VIEWERS = ["ana", "ben", "carl"]; // carl owns no sample event
@@ -26,14 +24,6 @@ const ended = (s: GameState): GameState => ({ ...s, phase: { kind: "ended", outc
 const withEvent = (s: GameState, event: GameEvent): GameState => ({ ...s, log: [...s.log, event] });
 // Views are copies (never the state's own objects), so events are compared by value.
 const has = (list: readonly { event: GameEvent }[], event: GameEvent) => list.some((e) => isDeepStrictEqual(e.event, event));
-
-function run(state: GameState, ...commands: unknown[]): GameState {
-  return commands.reduce<GameState>((s, c) => {
-    const r = handleCommand(s, c);
-    if (!r.ok) throw new Error(`rejected: ${r.reason}`);
-    return r.state;
-  }, state);
-}
 
 /** Every sample. */
 const samples = Object.values(sampleEvents) as GameEvent[];
@@ -65,44 +55,63 @@ describe("viewFor over every event type — design §17.2, §13", () => {
   });
 });
 
-describe("ledger and case file are narrowed by type — design §13", () => {
+describe("ledger and case file are narrowed by type — core §4", () => {
   it("ledger events are public, case-file events private", () => {
     expectTypeOf<PlayerView["ledger"][number]["event"]["visibility"]>().toEqualTypeOf<PublicVisibility>();
     expectTypeOf<PlayerView["caseFile"][number]["event"]["visibility"]>().toEqualTypeOf<PrivateVisibility>();
-    // A grab only in the case file.
-    expectTypeOf<Extract<PlayerView["ledger"][number]["event"]["type"], "coinsGrabbed" | "rngSeeded">>().toBeNever();
+    // A take is only in the case file.
+    expectTypeOf<Extract<PlayerView["ledger"][number]["event"]["type"], "coinsTaken" | "voteCast" | "alibiPosted" | "rngSeeded">>().toBeNever();
     expectTypeOf<Extract<PlayerView["caseFile"][number]["event"]["type"], "gameCreated" | "rngSeeded">>().toBeNever();
   });
 });
 
-describe("viewFor — the viewer's own data and public state — design §13", () => {
-  it("me: own stash and move; others: seat info only", () => {
-    const s = run(createGame(config()), { type: "submitMove", player: "ana", move: fullGrab("office", 1) });
-    const ana = viewFor(s, "ana");
-    expect(ana.me).toEqual({ id: "ana", stash: 0, move: fullGrab("office", 1) });
-    expect(ana.players).toEqual([
-      { id: "ben", name: "Ben", isBot: true },
-      { id: "carl", name: "Carl", isBot: false },
+describe("viewFor — the viewer's own data and the public table — core §4", () => {
+  it("me: my total, kept coins, hands and this round's choices; others: their public part only", () => {
+    let s = play(game(3, { ...NO_RAIDS, handsPerPlayer: 1 }), [["vault", 2, ["lobby"]], ["office", 0, ["lobby"]], ["rooftop", 0, ["rooftop"]]], { p1: "p2" });
+    expect(viewFor(s, "p0").me).toEqual({ id: "p0", total: 1, missStreak: 0, kept: 2, hands: 1, move: null, alibi: null, vote: null });
+    expect(viewFor(s, "p0").players).toEqual([
+      { id: "p1", name: "P1", isBot: true, total: 0, missStreak: 1 },
+      { id: "p2", name: "P2", isBot: false, total: 2, missStreak: 0 },
     ]);
-    expect(viewFor(s, "ben").me.move).toBeNull();
+    s = reveal(s, [["vault", 1, ["office"]], ["office", 0, ["lobby"]], ["rooftop", 0, ["rooftop"]]], { p0: "office" });
+    s = run(s, { type: "castVote", player: "p0", round: 2, target: null });
+    // My own choices stay until the next round.
+    expect(viewFor(s, "p0").me).toMatchObject({ move: { room: "vault", pocket: 1, hands: ["office"] }, alibi: "office", vote: { target: null } });
+    expect(viewFor(s, "p1").me.vote).toBeNull();
   });
 
-  it("public state: phase, round, rooms, the share, bells, tape, Wanted — design §13, §5.1, §5.3, §5.4", () => {
+  it("the table: phase, bank, kitty, honesty, bells and their size, closed rooms, Wanted, who was raided", () => {
     const s = createGame(config());
-    const fresh = viewFor(s, "ben");
-    expect([fresh.phase, fresh.round, fresh.share, fresh.wanted, fresh.taped]).toEqual([{ kind: "planning", round: 1 }, 1, 0, 0, {}]);
-    expect(fresh.bells).toEqual(Object.fromEntries(s.rooms.map((r) => [r, 0])));
-    expect(fresh.rooms).toEqual(s.rooms);
+    expect(viewFor(s, "ben")).toMatchObject({
+      phase: { kind: "move", round: 1 },
+      round: 1,
+      rooms: ["vault", "office", "lobby", "security", "rooftop"],
+      bank: 48,
+      kitty: 0,
+      honesty: { handedIn: 0, taken: 0 },
+      bulbs: 8,
+      bells: { vault: 0, office: 0, lobby: 0, security: 0 },
+      closed: {},
+      wanted: 0,
+      handsPerPlayer: 2,
+      raided: [],
+    });
+    const raided = reveal(game(5, { alarm: { bulbs: 1 } }), ["vault", "vault", "lobby", "office", "rooftop"]);
+    expect(viewFor(raided, "p4")).toMatchObject({ bank: 74, closed: { vault: 3 }, wanted: 1, raided: ["p0", "p1"] });
   });
 
-  it("who has posted an alibi in the open window is public, and the list empties when it closes — design §10.1", () => {
-    let s = createGame(config());
-    s = run(s, { type: "advance", deadline: { kind: "round", round: 1 } }, { type: "postAlibi", player: "carl", round: 1, room: "lobby" });
-    for (const viewer of VIEWERS) expect(viewFor(s, viewer).alibisIn).toEqual(["carl"]);
-    s = run(s, { type: "postAlibi", player: "ana", round: 1, room: "vault" });
-    expect(viewFor(s, "ben").alibisIn).toEqual(["ana", "carl"]);
-    s = run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } });
-    expect(viewFor(s, "ben").alibisIn).toEqual([]);
+  it("the ticks of the open step are public, and start again with each step", () => {
+    let s = run(game(3), move("p2", "vault"), move("p0", "lobby"));
+    const ticks = () => viewFor(s, "p1").lockedIn;
+    expect(ticks()).toEqual(["p0", "p2"]);
+    s = timeout(s);
+    expect(ticks()).toEqual([]);
+    s = run(s, { type: "postAlibi", player: "p2", round: 1, room: "lobby" });
+    expect(ticks()).toEqual(["p2"]);
+    s = run(timeout(s), { type: "castVote", player: "p1", round: 1, target: null });
+    expect(ticks()).toEqual(["p1"]);
+    s = vote(s);
+    expect(ticks()).toEqual([]);
   });
 
   it("refuses a player who isn't seated", () => {
@@ -111,7 +120,7 @@ describe("viewFor — the viewer's own data and public state — design §13", (
   });
 });
 
-describe("seq numbers count only what you can see — design §13, docs/decisions.md", () => {
+describe("seq numbers count only what you can see — core §4, docs/decisions.md", () => {
   const merged = (v: PlayerView) => [...v.ledger, ...v.caseFile].map((e) => e.seq).sort((a, b) => a - b);
 
   it("ledger and case file share one gap-free numbering", () => {
@@ -122,10 +131,10 @@ describe("seq numbers count only what you can see — design §13, docs/decision
     }
   });
 
-  it("hidden events (e.g. another player's grab) don't shift your numbers", () => {
+  it("hidden events (e.g. another player's take) don't shift your numbers", () => {
     const s = createGame(config());
     const hidden: GameEvent[] = [
-      { ...sampleEvents.coinsGrabbed, visibility: privateTo("ben"), player: "ben" },
+      { ...sampleEvents.coinsTaken, visibility: privateTo("ben"), player: "ben" },
       { type: "rngAdvanced", visibility: REVEAL, words: [1, 2, 3, 4] },
     ];
     const extra = { ...s, log: [...s.log.slice(0, 3), ...hidden, ...s.log.slice(3)] };
@@ -137,17 +146,11 @@ describe("seq numbers count only what you can see — design §13, docs/decision
 
 describe("views are copies — design §17.3 (bots only get viewFor), task 8 review", () => {
   it("changing every part of a view changes neither the game nor later views", () => {
-    // A game with a Security watch, a resolved round, an alibi (design §10) and a pending move.
-    let s = run(
-      createGame(config()),
-      { type: "submitMove", player: "ana", move: { ...fullGrab("security"), watch: "vault" } },
-      { type: "advance", deadline: { kind: "round", round: 1 } },
-      { type: "postAlibi", player: "ana", round: 1, room: "office" },
-      { type: "advance", deadline: { kind: "alibi", round: 1 } },
-      { type: "submitMove", player: "ana", move: fullGrab("office", 1) },
-    );
+    // A settled round with a Security watch, kept coins and a vote, then a pending move.
+    const settled = play(game(3), [["security"], ["vault", 1], "office"], { p1: "p2" });
+    const s = run(settled, move("p1", ["office", 1]));
     const before = JSON.stringify(s);
-    const view = viewFor(s, "ana");
+    const view = viewFor(s, "p1");
     const fresh = JSON.stringify(view);
 
     // Write through everything the view holds, nested objects included (casts get past `readonly`).
@@ -168,11 +171,7 @@ describe("views are copies — design §17.3 (bots only get viewFor), task 8 rev
     scribble(view);
 
     expect(JSON.stringify(s)).toBe(before);
-    expect(JSON.stringify(viewFor(s, "ana"))).toBe(fresh);
-    // And the game still plays the same afterwards.
-    s = run(s, { type: "advance", deadline: { kind: "round", round: 2 } });
-    // The pocket; round 2's missed moves lie low and hand nothing in, so its cut is 0 (design §3.3, §7.6).
-    expect(s.players.ana?.stash).toBe(1);
+    expect(JSON.stringify(viewFor(s, "p1"))).toBe(fresh);
   });
 
   it("two views of the same state share nothing", () => {
@@ -190,11 +189,10 @@ describe("views are copies — design §17.3 (bots only get viewFor), task 8 rev
 describe("view copies keep every key — PR #9 QA", () => {
   it("an entry keyed __proto__ survives the copy instead of becoming the prototype", () => {
     // Setup refuses such ids now; this guards the copy itself (QA's repro: a record keyed by a __proto__ room).
-    const duffel = JSON.parse('{"__proto__": 2, "vault": 1}') as Record<string, number>;
-    const audit: GameEvent = { ...sampleEvents.auditReport, duffel };
-    const copied = viewFor(withEvent(createGame(config()), audit), "ana").ledger.at(-1)?.event;
-    expect(copied?.type === "auditReport" && Object.keys(copied.duffel)).toEqual(["__proto__", "vault"]);
-    expect(copied && Object.getPrototypeOf(copied.type === "auditReport" ? copied.duffel : null)).toBe(Object.prototype);
+    const bells = JSON.parse('{"__proto__": 2, "vault": 1}') as Record<string, number>;
+    const copied = viewFor(withEvent(createGame(config()), { ...sampleEvents.bellsCooled, bells }), "ana").ledger.at(-1)?.event;
+    expect(copied?.type === "bellsCooled" && Object.keys(copied.bells)).toEqual(["__proto__", "vault"]);
+    expect(copied && Object.getPrototypeOf(copied.type === "bellsCooled" ? copied.bells : null)).toBe(Object.prototype);
   });
 
   it("validateConfig refuses unsafe player ids", () => {

@@ -8,7 +8,7 @@ import { honesty } from "./shares";
 export const isOver = (phase: Phase): boolean => phase.kind === "ended" || phase.kind === "aborted";
 
 /** Everyone, highest total first; equal totals keep seat order. core §6.2 */
-export function ranking(state: GameState): RankEntry[] {
+function ranking(state: GameState): RankEntry[] {
   return state.playerOrder
     .map((player): RankEntry => {
       const { total, kept } = state.players[player] as PlayerState;
