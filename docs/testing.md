@@ -12,8 +12,8 @@ All tests are seeded and deterministic. Nothing reads the wall clock (the server
 | Engine properties | `packages/engine/src/invariants.prop.test.ts` | Invariants under random configs and command streams (below). | `pnpm test` or `npx vitest run packages/engine/src/invariants.prop.test.ts` |
 | Server scenarios | `apps/server/src/scenarios.int.test.ts` | Named end-to-end stories over the real HTTP + WebSocket API on PGlite. | `pnpm test` (`pnpm test:pg` for real Postgres) |
 | Web e2e | `apps/web/e2e/*.spec.ts` | Three full-game runs only: a game against bots to the end with the board, move and recap (`game.spec.ts`), the game screen at every launch width with no overflow and 44 px targets (`game.responsive.spec.ts`), and Learn the game (`learn.spec.ts`). Everything else is unit-tested. Size checks wait for the entrance animations to finish first. | `pnpm test:e2e` (ports and clock via `E2E_*` env, see `playwright.config.ts`) |
-| Simulation suite | `apps/sim/src/suite/` | The balance targets over the whole settings matrix, with confidence intervals (below). Manual: long. | `pnpm sim:suite` |
-| Simulator smoke | `scripts/sim-smoke.sh` | 200 all-bot games each at 3/6/12 players (events on) end with no refused bot command. | `bash scripts/sim-smoke.sh [games]` |
+| Simulation suite | `apps/sim/src/suite/` | The balance targets (`docs/core-loop.md` §10) at every crew size, with confidence intervals (below). Manual: long. | `pnpm sim:suite` |
+| Simulator smoke | `scripts/sim-smoke.sh` | 200 all-bot games each at 3/6/12 players end with no refused bot command. | `bash scripts/sim-smoke.sh [games]` |
 | Typecheck | every workspace | Strict TS. New event or command types must fail exhaustive switches. | `pnpm typecheck` |
 | Dead code | every workspace | `knip` fails on unused files, exports and dependencies (`knip.json`; zero today, keep it so). | `pnpm knip` |
 | Theme tokens | `apps/web/src` (`.css`, `.ts`, `.tsx`), `scripts/theme-lint.mjs` | No raw colours, fonts, shadows or radii outside `theme.css` (CLAUDE.md UI rules). One lint for the whole app; it replaces the per-module token tests. | `pnpm lint:theme` |
@@ -55,28 +55,28 @@ It stops at the first failing step, and does nothing at all when only `.md` file
 Run the suite after any change to rules, numbers or bots. It shows what the change did to balance.
 
 ```
-pnpm sim:suite                                   # whole matrix, ±2 pp, all CPU cores (hours on a laptop)
-pnpm sim:suite -- -p 6 --events on               # one cell
+pnpm sim:suite                                   # every crew size, ±2 pp, all CPU cores
+pnpm sim:suite -- -p 6                           # one cell
 pnpm sim:suite -- --ci 5 --max-games 1000        # quicker and rougher
 pnpm sim:suite -- --compare <report.json>
 pnpm sim:suite -- --help
 ```
 
-- **Matrix:** player counts 3–12 × events on/off (report format 2, 30 Dec: no role setups).
-- **Adaptive:** each cell plays batches of 200 games (`--batch`, at most `--min-games`), starting with at least 400. It stops once every checked rate's 95% interval (Wilson) is within `--ci` (±2 pp), or at `--max-games` (6000). `-n N` plays a fixed N per cell instead.
-- **Checks (gates):** the S5 balance gates (heist success, raid and bust rates, Rooftop stalls, the share of whole-crew wins) are set in S1 and wired in S3. Cells outside the gated set are reported only and stop at `--min-games`.
-- **Reports:** the ending split, the no-winner and shared-win rates per cell.
+- **Cells:** one per crew size, 3–14 (report format 3). Seats are dealt evenly to the careful, light and greedy play styles, or by `--bots`.
+- **Adaptive:** each cell plays batches of 200 games (`--batch`, at most `--min-games`), starting with at least 400. It stops once every checked share of games has a 95% interval (Wilson) within `--ci` (±2 pp), or at `--max-games` (6000). `-n N` plays a fixed N per cell instead.
+- **Measures and targets:** `apps/sim/src/suite/targets.ts`.
+- **Reports:** every measure and its 95% half-width per cell.
   - A check is **PASS** or **FAIL** only when its whole 95% interval is inside or outside the target. Otherwise it is **inconclusive** (`inconcl.`, more games needed); the point estimate is still printed.
   - A `+` after a cell's game count means it hit `--max-games` (rounded up to whole batches) first. A fixed `-n` run says "Fixed" and has no `+`.
   - Refused bot commands are a FAIL.
 - **Exit codes:** 0 ok. 1 = `--strict` and at least one confirmed FAIL. 2 = bad input: arguments, a missing or malformed `--compare` baseline or shard file, an unwritable `--out`. These are all checked before any game runs. 3 = the run itself broke.
-- **Caveats:** the intervals are nominal. They are not adjusted for adaptive stopping, which stops on interval width rather than on the estimate, so the effect is small. Nor are they adjusted for running 250+ checks, so expect a few confirmed FAILs by chance when a true rate sits right on a bound.
+- **Caveats:** the intervals are nominal. They are not adjusted for adaptive stopping, which stops on interval width rather than on the estimate, so the effect is small. Nor are they adjusted for running about 80 checks, so expect a few confirmed FAILs by chance when a true rate sits right on a bound.
 - **Output:** the report goes to `sim-output/suite.json` (`--out`, or `--no-files`), and the same text is printed. `--json` prints the JSON instead.
-- **Compare:** `--compare <report.json>` prints each rate's change in pp. A `*` marks a move bigger than both intervals together. It also lists checks that changed verdict, and notes when the two runs used different seeds or sampling settings. Content overrides don't change the seeds, so a rule change replays the same deals and bot dice, and the deltas are the change, not noise. There is no committed baseline now (deleted 30 Dec); the S5 balance pass writes a fresh one.
+- **Compare:** `--compare <report.json>` prints each measure's change. A `*` marks a move bigger than both intervals together. It also lists checks that changed verdict, and notes when the two runs used different seeds or sampling settings. Content overrides don't change the seeds, so a rule change replays the same deals and bot dice, and the deltas are the change, not noise. There is no committed baseline now (deleted 30 Dec); the S5 balance pass writes a fresh one.
 - **Deterministic:** every game's seed is `<seed>/<cell>/<n>p/<index>`. The report is byte-identical for any `--workers` or `--shard` split (`suite/determinism.test.ts` checks this with real worker threads). `pnpm sim -- --workers N` also gives the same records for any N.
 - **Shards:** `--shard i/n` runs only some cells (split by estimated cost) and writes `sim-output/suite-shard-i-of-n.json`. `pnpm sim:suite -- merge <shards...>` combines them into exactly the report one run would give, and takes `--compare` and `--strict`.
 - **Long runs:** split a full run with `--shard i/n` across the Mac and the Linux box, then `pnpm sim:suite -- merge <shards...>`.
-- **Cost:** a game takes about 8 ms per player on one core. The default full run is roughly 100–300k games, so shard it across machines or run a narrower matrix. Most of a game's time is `viewFor`'s deep copy of the view for every bot.
+- **Cost:** 500 games at every crew size take about a minute on 2 cores. Most of a game's time is `viewFor`'s deep copy of the view for every bot.
 
 ## Engine properties
 

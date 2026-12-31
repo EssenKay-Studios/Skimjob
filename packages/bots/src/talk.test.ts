@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, PHRASES, VOICES } from "@skimjob/content";
 import { viewFor, type PlayerView } from "@skimjob/engine";
-import { botRandom } from "./random";
+import { botRandom } from "./bot";
 import { lineFor, lineText, type Line, type TalkTrigger } from "./talk";
 import { game, reveal, round, type Turns } from "./testkit";
 
@@ -50,12 +50,11 @@ describe("a bot's answers come from its own view", () => {
 });
 
 describe("what a bot volunteers at a moment", () => {
-  it("in the vote step: its alibi and its suspect; about half the time nothing", () => {
+  it("in the vote step: its suspect; about half the time nothing", () => {
     const said = lines(viewFor(voting, "ben"), { kind: "moment" });
     expect(said.length).toBeGreaterThan(20);
     expect(said.length).toBeLessThan(60);
-    expect(distinct(said)).toHaveLength(2);
-    expect(distinct(said)).toEqual(expect.arrayContaining([{ kind: "was", room: "office" }, { kind: "accuse", player: "carl" }]));
+    expect(distinct(said)).toEqual([{ kind: "accuse", player: "carl" }]);
   });
 
   it("in the move step: the missing coins, a hot bell, Wanted and a raid", () => {

@@ -4,10 +4,9 @@
 // Bots are deterministic: all their randomness comes from their own seeded RNG,
 // so same seed + same views = same commands. Their seed is their own, not the
 // game's (which is secret).
-import type { PlayerCommand, PlayerId, PlayerView } from "@skimjob/engine";
-import { chooseAlibi, chooseMove } from "./move";
+import { nextUint32, seedRng, type PlayerCommand, type PlayerId, type PlayerView, type RngState } from "@skimjob/engine";
+import { chooseAlibi, chooseMove } from "./plan";
 import type { Personality } from "./personalities";
-import { botRandom, type Random } from "./random";
 import { jobOf } from "./read";
 import { suspicion, topSuspects } from "./suspicion";
 
@@ -19,6 +18,27 @@ import { suspicion, topSuspects } from "./suspicion";
 export interface Agent {
   readonly player: PlayerId;
   act(view: PlayerView): PlayerCommand[];
+}
+
+/** A bot's random numbers in [0, 1). */
+export type Random = () => number;
+
+/** A bot's own random numbers: the engine's seeded sfc32, kept apart from the game's RNG. */
+export function botRandom(seed: string): Random {
+  let rng: RngState = seedRng(`bot:${seed}`);
+  return () => {
+    const next = nextUint32(rng);
+    rng = next.rng;
+    return next.value / 0x1_0000_0000;
+  };
+}
+
+/** One of `items`, by weight; undefined from an empty list. */
+export function weighted<T>(items: readonly (readonly [T, number])[], random: Random): T | undefined {
+  const total = items.reduce((sum, [, w]) => sum + w, 0);
+  let roll = random() * total;
+  for (const [item, w] of items) if ((roll -= w) < 0) return item;
+  return items.at(-1)?.[0];
 }
 
 export interface BotOptions {

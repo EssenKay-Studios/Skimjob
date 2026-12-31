@@ -2,7 +2,7 @@
 // rooms, the bells, the closed rooms and Wanted. core §3.1, §3.2, §8
 import type { RoomId } from "@skimjob/content";
 import { roomDef, type Move, type PlayerView } from "@skimjob/engine";
-import { weighted, type Random } from "./random";
+import { weighted, type Random } from "./bot";
 import type { Personality } from "./personalities";
 import { coinsOf, jobOf } from "./read";
 

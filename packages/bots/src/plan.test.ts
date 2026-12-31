@@ -1,9 +1,9 @@
 // A bot's move and alibi from the public numbers. core §3.1, §3.2, §5, §8
 import { describe, expect, it } from "vitest";
 import { viewFor, type Move, type PlayerView } from "@skimjob/engine";
-import { chooseAlibi, chooseMove } from "./move";
+import { chooseAlibi, chooseMove } from "./plan";
 import { PERSONALITIES } from "./personalities";
-import { botRandom } from "./random";
+import { botRandom } from "./bot";
 import { coinsOf } from "./read";
 import { game } from "./testkit";
 

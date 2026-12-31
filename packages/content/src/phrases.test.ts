@@ -8,10 +8,9 @@ import { VOICES } from "./voices";
 
 /** The slots each kind's lines must carry (the fact), and no others. */
 const SLOTS: Readonly<Record<PhraseKind, readonly string[]>> = {
-  bell: ["{room}", "{n}"], raid: ["{room}"], missing: ["{n}"], wanted: ["{n}"], going: ["{room}"], was: ["{room}"],
+  bell: ["{room}", "{n}"], raid: ["{room}"], missing: ["{n}"], wanted: ["{n}"], was: ["{room}"],
   accuse: ["{name}"],
-  defend: [], trust: ["{name}"], deny: [], admit: ["{n}"], deflect: [],
-  plan: ["{room}", "{n}"], deal: ["{room}", "{n}"], nodeal: ["{room}", "{n}"],
+  defend: [], deny: [], admit: ["{n}"], deflect: [],
 };
 const rooms = Object.values(BANK_JOB.rooms).map((r) => r.name);
 /** A nickname at the server's 24-character limit, in two words: the worst case for characters. A name of more words can push a line over the word cap; `lineText` then drops it (bots package). */
@@ -20,13 +19,13 @@ const all = VOICES.flatMap((v) => PHRASE_KINDS.flatMap((kind) => PHRASES[v.id][k
 const words = (text: string) => text.trim().split(/\s+/).length;
 
 describe("the phrase catalog — design §15.2", () => {
-  it("has about 690 lines, at least 2 per kind and voice, more for the kinds said most", () => {
+  it("has about 480 lines, at least 2 per kind and voice, more for the kinds said most", () => {
     expect(NAME).toHaveLength(24);
-    expect(all.length).toBeGreaterThanOrEqual(680);
+    expect(all.length).toBeGreaterThanOrEqual(480);
     for (const v of VOICES) {
       expect(Object.keys(PHRASES[v.id]).sort()).toEqual([...PHRASE_KINDS].sort());
       for (const kind of PHRASE_KINDS) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(2);
-      for (const kind of ["bell", "missing", "going", "was", "defend", "plan"] as const) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(8);
+      for (const kind of ["bell", "missing", "was", "defend"] as const) expect(PHRASES[v.id][kind].length, `${v.id} ${kind}`).toBeGreaterThanOrEqual(8);
       const lines = PHRASE_KINDS.flatMap((kind) => PHRASES[v.id][kind]);
       expect(new Set(lines).size, `${v.id} repeats a line`).toBe(lines.length);
     }

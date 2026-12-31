@@ -1,9 +1,8 @@
 // A bot's commands in each step, and its vote against the cost of a miss. core §3
 import { describe, expect, it } from "vitest";
 import { viewFor, type PlayerView } from "@skimjob/engine";
-import { chooseVote, createBot } from "./bot";
+import { botRandom, chooseVote, createBot } from "./bot";
 import { PERSONALITIES } from "./personalities";
-import { botRandom } from "./random";
 import { game, reveal, run, type Turns } from "./testkit";
 
 const honest: Turns = { ana: { room: "vault" }, ben: { room: "office" }, carl: { room: "office" }, dee: { room: "lobby" }, eve: { room: "serverRoom" }, fay: { room: "rooftop" } };

@@ -3,7 +3,7 @@
 // crew chat reaches a bot as the same two notes (the server's reader).
 import type { RoomId } from "@skimjob/content";
 import { roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
-import type { Random } from "./random";
+import type { Random } from "./bot";
 import { coinsOf, jobOf, lastReveal, ofType } from "./read";
 import { suspicion, topSuspects } from "./suspicion";
 

@@ -7,7 +7,7 @@
 // vote has shown it did.
 import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, PHRASES, type RoomId, type VoiceId } from "@skimjob/content";
 import { roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
-import { weighted, type Random } from "./random";
+import { weighted, type Random } from "./bot";
 import { jobOf, lastReveal, missingIn, ofType } from "./read";
 import { topSuspects } from "./suspicion";
 import { suspicionWith, type Heard } from "./whisper";
@@ -33,8 +33,7 @@ const HOT_BULBS_LEFT = 2;
 
 /**
  * What the bot says now, or null to stay silent. At a moment it speaks half the
- * time: in the move step about the table, in the vote step about the round just
- * revealed. A question it always answers, with a deflection when it has no
+ * time: in the vote step its suspect, in the move step the table and the last round. A question it always answers, with a deflection when it has no
  * answer; named in a person's warning, it stands by its alibi if it has one.
  */
 export function lineFor(view: PlayerView, random: Random, trigger: TalkTrigger, heard: readonly Heard[] = []): Line | null {
@@ -58,14 +57,11 @@ export function lineFor(view: PlayerView, random: Random, trigger: TalkTrigger, 
 
   const phase = view.phase.kind;
   if ((phase !== "move" && phase !== "vote") || random() >= SPEAK_CHANCE) return null;
+  if (phase === "vote") return accuse;
   const options: (readonly [Line, number])[] = [];
   const raid = ofType(view.ledger, "roomRaided").filter((e) => e.round === reveal?.round).at(-1);
   if (raid) options.push([{ kind: "raid", room: raid.room }, 3]);
   if (story) options.push([story, 1]);
-  if (phase === "vote") {
-    if (accuse) options.push([accuse, 3]);
-    return weighted(options, random) ?? null;
-  }
   const missing = reveal ? missingIn(view, reveal.round) : 0;
   if (missing > 0) options.push([{ kind: "missing", n: missing }, 3]);
   const [hottest, lit] = Object.entries(view.bells).sort((a, b) => b[1] - a[1])[0] ?? [];

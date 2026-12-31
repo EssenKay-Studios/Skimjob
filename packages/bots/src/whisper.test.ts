@@ -1,7 +1,7 @@
 // Bot-to-bot whispers during the vote, and how the receiver weighs them. core §3.4, §4
 import { describe, expect, it } from "vitest";
 import { viewFor } from "@skimjob/engine";
-import { botRandom } from "./random";
+import { botRandom } from "./bot";
 import { game, reveal, type Turns } from "./testkit";
 import { suspicionWith, whisperFor, whisperText, type Heard } from "./whisper";
 
