@@ -69,15 +69,11 @@ export function validateOverrides(raw: unknown, job: JobDef): string[] {
   }
   const line = raw.honestyLine;
   if (line !== undefined && !(typeof line === "number" && line >= 0 && line <= 1)) errors.push("contentOverrides.honestyLine must be a number from 0 to 1");
-  return errors.length > 0 ? errors : bankErrors(overrideJob(job, raw));
-}
-
-/** core §6.1: the bank must cover a round of the biggest take whenever a round starts. */
-export function bankErrors(job: JobDef): string[] {
-  const most = Math.max(...Object.values(job.rooms).map((r) => r.coins));
-  return (["coinsPerPlayer", "lowCoinsPerPlayer"] as const).flatMap((k) =>
-    job.bank[k] < most ? [`bank.${k} must be at least ${most}, the most coins a room gives`] : [],
-  );
+  if (errors.length > 0) return errors;
+  // core §6.1: the bank must cover a round of the biggest take whenever a round starts.
+  const { bank, rooms } = overrideJob(job, raw);
+  const most = Math.max(...Object.values(rooms).map((r) => r.coins));
+  return (["coinsPerPlayer", "lowCoinsPerPlayer"] as const).filter((k) => bank[k] < most).map((k) => `bank.${k} must be at least ${most}, the most coins a room gives`);
 }
 
 /** `job` with the override's numbers. */

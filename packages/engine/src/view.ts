@@ -1,4 +1,4 @@
-// What one player may see: viewFor(state, playerId). design §13, §17.2
+// What one player may see: viewFor(state, playerId). core §4, design §17.2
 //
 // Clients and bots receive only this. It reads the viewer's own player state,
 // the public parts of the game state, and the log filtered by `canSee`. Other
@@ -111,7 +111,7 @@ function buildView(state: GameState, playerId: PlayerId): PlayerView {
   };
 }
 
-/** design §13: the summary reads only the viewer's reveal log, so it can't leak more than that log. */
+/** core §4: the summary reads only the viewer's reveal log, so it can't leak more than that log. */
 function revealOf(state: GameState, outcome: Outcome, log: readonly LoggedEvent[]): NonNullable<PlayerView["reveal"]> {
   const summary = revealSummary(
     log.map((e) => e.event),

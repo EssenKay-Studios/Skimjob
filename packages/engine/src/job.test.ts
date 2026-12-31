@@ -1,8 +1,7 @@
-// Job helpers: rooms by crew size and rings.
-// design §3.1
+// Job helpers: rooms by crew size. core §2
 import { describe, expect, it } from "vitest";
 import { BANK_JOB } from "@skimjob/content";
-import { jobById, ringsOf, roomDef, roomsInPlay } from "./job";
+import { jobById, roomDef, roomsInPlay } from "./job";
 
 const bank = BANK_JOB;
 
@@ -13,26 +12,14 @@ describe("jobById", () => {
   });
 });
 
-describe("rooms in play — design §3.1", () => {
-  it("5 rooms at 3–4, 7 at 5–8, 8 at 9–12", () => {
-    for (let n = 3; n <= 12; n++) expect(roomsInPlay(bank, n)).toHaveLength(n <= 4 ? 5 : n <= 8 ? 7 : 8);
+describe("rooms in play — core §2", () => {
+  it("5 rooms at 3–4, 6 at 5–8, 7 at 9–14", () => {
+    for (let n = 3; n <= 14; n++) expect(roomsInPlay(bank, n)).toHaveLength(n <= 4 ? 5 : n <= 8 ? 6 : 7);
   });
 
   it("roomDef rejects rooms the job doesn't have", () => {
     expect(roomDef(bank, "vault").coins).toBe(3);
     expect(() => roomDef(bank, "casinoFloor")).toThrow(/no room/);
     expect(() => roomDef(bank, "constructor")).toThrow(/no room/);
-  });
-});
-
-describe("rings — design §3.1, §5.2", () => {
-  it("every coin rings once, the Lobby's too (owner, 19 Nov)", () => {
-    const ring = (room: string, coins: number) => ringsOf(roomDef(bank, room), coins);
-    expect(ring("lobby", 1)).toBe(1);
-    expect([1, 2].map((n) => ring("office", n))).toEqual([1, 2]);
-    for (const room of ["depositBoxes", "managersOffice", "serverRoom"]) expect(ring(room, 2), room).toBe(2);
-    expect([1, 2, 3].map((n) => ring("vault", n))).toEqual([1, 2, 3]);
-    // Nothing grabbed, nothing rung (Security, the Rooftop, a cut grab).
-    for (const room of ["security", "rooftop", "vault", "office"]) expect(ring(room, 0), room).toBe(0);
   });
 });

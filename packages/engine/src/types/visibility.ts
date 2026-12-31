@@ -26,7 +26,7 @@ export const privateTo = (player: PlayerId): PrivateVisibility => ({ kind: "priv
 /**
  * Can `viewer` see an event with this visibility?
  * After the game ends, private and reveal-only events open up for the reveal
- * (design §13). Unknown kinds fail closed.
+ * (core §4). Unknown kinds fail closed.
  */
 export function canSee(visibility: Visibility, viewer: PlayerId, gameOver: boolean): boolean {
   switch (visibility.kind) {

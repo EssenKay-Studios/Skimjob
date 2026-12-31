@@ -1,134 +1,69 @@
 // Content overrides on the game config: validation (untrusted JSON) and their
 // effect on the rules. design §17.4 "config overrides"
 import { describe, expect, it } from "vitest";
-import { handleThroughResult } from "./result.testkit";
-import { BANK_JOB, CONTENT_VERSION, EVENTS } from "@skimjob/content";
-import type { Command, ContentOverrides, GameConfig, GameState } from "./types";
+import { BANK_JOB, CONTENT_VERSION } from "@skimjob/content";
+import type { ContentOverrides } from "./types";
 import { createGame, setupEvents, validateConfig } from "./setup";
-import { eventsFor, jobFor, overrideEvents, overrideJob, validateOverrides } from "./overrides";
+import { crewFor, jobFor, overrideJob, validateOverrides } from "./overrides";
 import { viewFor } from "./view";
-
-function config(players: number, contentOverrides?: unknown): GameConfig {
-  return {
-    seed: "override-seed",
-    players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
-    job: "bank",
-    eventsEnabled: false,
-    ...(contentOverrides !== undefined && { contentOverrides: contentOverrides as ContentOverrides }),
-  };
-}
-
-/** A new game. */
-const game = (cfg: GameConfig): GameState => createGame(cfg);
-
-function run(state: GameState, ...commands: Command[]): GameState {
-  return commands.reduce<GameState>((s, c) => {
-    const r = handleThroughResult(s, c);
-    if (!r.ok) throw new Error(`rejected: ${r.reason}`);
-    return r.state;
-  }, state);
-}
-
-/** A submitMove; with no `duffel`, the rest of the room's 1-coin-or-more grab goes into the duffel. */
-const submit = (player: string, move: Record<string, unknown>): Command =>
-  ({ type: "submitMove", player, move: { duffel: 1, pocket: 0, ...move } }) as Command;
-const ROUND = (s: GameState): Command => ({ type: "advance", deadline: { kind: "round", round: s.round } });
-const after = (s: GameState, ...commands: ((s: GameState) => Command)[]): GameState =>
-  commands.reduce((st, c) => run(st, c(st)), s);
+import { config, game, move, play, refusal, reveal } from "./play.testkit";
 
 describe("validateOverrides — configs are untrusted JSON (design §17.4)", () => {
   const errs = (raw: unknown) => validateOverrides(raw, BANK_JOB);
 
   it("accepts no overrides and a full, valid override", () => {
-    expect(errs(undefined)).toEqual([]);
-    expect(errs(null)).toEqual([]);
-    expect(errs({})).toEqual([]);
-    expect(
-      errs({
-        rooms: { vault: { coins: 7, quietCoins: 1 } },
-        bank: { coinsPerPlayer: 20 },
-        alarm: { bulbs: 5, tapedRounds: 3, bustStars: 4 },
-        roundCap: 9,
-      }),
-    ).toEqual([]);
+    for (const none of [undefined, null, {}]) expect(errs(none)).toEqual([]);
+    const full: Required<ContentOverrides> = {
+      rooms: { vault: { coins: 4 } },
+      bank: { coinsPerPlayer: 20, lowCoinsPerPlayer: 4 },
+      alarm: { bulbs: 5, closedRounds: 3, bustStars: 4, coolPerRound: 0, coolPerRooftopBody: 2 },
+      handsPerPlayer: 0,
+      wrongVoteCosts: [0, 2],
+      honestyLine: 0.4,
+    };
+    expect(errs(full)).toEqual([]);
   });
 
   it("rejects non-objects and unknown sections", () => {
     expect(errs(5)).toEqual(["contentOverrides must be an object"]);
     expect(errs([])).toEqual(["contentOverrides must be an object"]);
-    expect(errs({ deck: {} })).toEqual(["contentOverrides.deck is not an overridable section"]);
     expect(errs({ rooms: [] })).toEqual(["contentOverrides.rooms must be an object"]);
     expect(errs({ alarm: "loud" })).toEqual(["contentOverrides.alarm must be an object"]);
-    // R6 Heat and police activity are gone (design §5).
-    expect(errs({ heat: {} })).toEqual(["contentOverrides.heat is not an overridable section"]);
-    expect(errs({ police: {} })).toEqual(["contentOverrides.police is not an overridable section"]);
+    // Out of the game: core §9.
+    for (const gone of ["roundCap", "events"]) expect(errs({ [gone]: 9 })).toEqual([`contentOverrides.${gone} is not an overridable section`]);
   });
 
   it("rejects rooms the job doesn't have, including prototype keys from JSON.parse", () => {
-    expect(errs({ rooms: { casinoFloor: { coins: 3 } } })).toEqual(["contentOverrides.rooms.casinoFloor: job bank has no such room"]);
+    expect(errs({ rooms: { depositBoxes: { coins: 2 } } })).toEqual(["contentOverrides.rooms.depositBoxes: job bank has no such room"]);
     expect(errs(JSON.parse('{"rooms":{"__proto__":{"coins":3}}}'))).toHaveLength(1);
     expect(errs({ rooms: { toString: { coins: 3 } } })).toHaveLength(1);
   });
 
-  it("rejects bad numbers: fractions where coins are counted, NaN, Infinity, strings, negatives", () => {
+  it("rejects bad numbers", () => {
     expect(errs({ rooms: { vault: { coins: 6.5 } } })).toEqual(["contentOverrides.rooms.vault.coins must be a whole number, 1 or more"]);
-    expect(errs({ rooms: { vault: { coins: -1 } } })).toHaveLength(1);
-    expect(errs({ rooms: { vault: { coins: "6" } } })).toHaveLength(1);
-    expect(errs({ bank: { coinsPerPlayer: 0 } })).toEqual(["contentOverrides.bank.coinsPerPlayer must be a whole number, 1 or more"]);
-    expect(errs({ bank: { coinsPerPlayer: 2.5 } })).toHaveLength(1);
-    expect(errs({ bank: { perPlayer: 16 } })).toEqual(["contentOverrides.bank.perPlayer is not an overridable field"]);
-    expect(errs({ rooms: { vault: { quietCoins: Number.NaN } } })).toHaveLength(1);
-    expect(errs({ rooms: { vault: { quietCoins: -1 } } })).toHaveLength(1);
-    expect(errs({ alarm: { bulbs: Number.POSITIVE_INFINITY } })).toHaveLength(1);
-    expect(errs({ alarm: { bulbs: 0 } })).toEqual(["contentOverrides.alarm.bulbs must be a whole number, 1 or more"]);
-    expect(errs({ alarm: { tapedRounds: 0 } })).toHaveLength(1);
-    expect(errs({ alarm: { bustStars: 1.5 } })).toHaveLength(1);
+    for (const coins of [0, -1, "2", Number.NaN]) expect(errs({ rooms: { vault: { coins } } })).toHaveLength(1);
+    for (const alarm of [{ bulbs: 0 }, { bulbs: Infinity }, { closedRounds: 0 }, { bustStars: 1.5 }, { coolPerRound: -1 }]) expect(errs({ alarm })).toHaveLength(1);
+    for (const handsPerPlayer of [-1, 0.5, "1", null]) expect(errs({ handsPerPlayer })).toHaveLength(1);
+    for (const wrongVoteCosts of [[], 1, [1, -1], ["1"], null]) expect(errs({ wrongVoteCosts })).toHaveLength(1);
+    for (const honestyLine of [-0.1, 1.1, Number.NaN, "half", null]) expect(errs({ honestyLine })).toHaveLength(1);
   });
 
-  it("rejects unknown fields, so a typo isn't silently ignored", () => {
-    expect(errs({ rooms: { vault: { lot: 7 } } })).toEqual(["contentOverrides.rooms.vault.lot is not an overridable field"]);
+  it("rejects unknown fields, and coins for a room that gives none", () => {
     expect(errs({ alarm: { bulb: 3 } })).toHaveLength(1);
     expect(errs({ rooms: { vault: { name: "Big vault" } } })).toHaveLength(1);
-    // R6's checkpoint targets are gone (design §6.2: no targets).
-    expect(errs({ checkpoints: { perPlayer: [1, 2, 3] } })).toEqual(["contentOverrides.checkpoints is not an overridable section"]);
-  });
-
-  it("the round cap is a whole number, 1 or more (design §6.2)", () => {
-    for (const bad of [0, 2.5, -1, "12", Number.NaN, null]) {
-      expect(errs({ roundCap: bad }), String(bad)).toEqual(["contentOverrides.roundCap must be a whole number, 1 or more"]);
-    }
-  });
-
-  it("a coin room keeps 1 coin or more and a no-coin room stays at 0 (design §3.2)", () => {
-    expect(errs({ rooms: { lobby: { coins: 0 } } })).toEqual(["contentOverrides.rooms.lobby.coins must be a whole number, 1 or more"]);
     expect(errs({ rooms: { rooftop: { coins: 2 } } })).toEqual(["contentOverrides.rooms.rooftop.coins is not an overridable field"]);
-    expect(errs({ rooms: { security: { coins: 0 } } })).toEqual(["contentOverrides.rooms.security.coins is not an overridable field"]);
-    expect(errs({ rooms: { rooftop: { quietCoins: 1 } } })).toEqual(["contentOverrides.rooms.rooftop.quietCoins is not an overridable field"]);
-    expect(errs({ rooms: { depositBoxes: { capacity: { max: 2 } } } })).toEqual(["contentOverrides.rooms.depositBoxes.capacity is not an overridable field"]);
   });
 
-  it("event cards: each card tunes only its own effect's numbers (design §13, balance pass 2)", () => {
-    expect(errs({ events: { shiftChange: { extraCoins: 2 } } })).toEqual([]);
-    expect(errs({ events: { shiftChange: { lootMultiplier: 2 } } })).toEqual(["contentOverrides.events.shiftChange.lootMultiplier is not an overridable field"]);
-    expect(errs({ events: { shiftChange: { extraCoins: 0.5 } } })).toHaveLength(1);
-    expect(errs({ events: { shiftChange: { loss: 3 } } })).toEqual(["contentOverrides.events.shiftChange.loss is not an overridable field"]);
-    // Police patrol has left the deck.
-    expect(errs({ events: { policePatrol: { amount: 10 } } })).toEqual(["contentOverrides.events.policePatrol: no such event card"]);
-    expect(errs({ events: { audit: { amount: 1 } } })).toHaveLength(1);
-    expect(errs({ events: { shiftChange: { heatMultiplier: 2 } } })).toEqual(["contentOverrides.events.shiftChange.heatMultiplier is not an overridable field"]);
-    expect(errs({ events: { shiftChange: { extraCoins: Infinity } } })).toHaveLength(1);
-    expect(errs({ events: { meteor: { amount: 1 } } })).toEqual(["contentOverrides.events.meteor: no such event card"]);
-    expect(errs({ events: [] })).toHaveLength(1);
-    const tuned = overrideEvents(EVENTS, { events: { shiftChange: { extraCoins: 3 } } });
-    expect(tuned.shiftChange?.effect).toEqual({ kind: "roomSurge", room: "vault", extraCoins: 3 });
-    expect(tuned.audit).toBe(EVENTS.audit);
-    expect(eventsFor({ contentOverrides: null })).toBe(EVENTS);
+  it("the bank must always cover a round of the biggest take (core §6.1)", () => {
+    expect(errs({ rooms: { vault: { coins: 4 } } })).toEqual(["bank.lowCoinsPerPlayer must be at least 4, the most coins a room gives"]);
+    expect(errs({ bank: { coinsPerPlayer: 2 } })).toHaveLength(1);
+    // The Learn the game ruleset's smaller bank counts too.
+    expect(validateConfig(config(4, { rooms: { vault: { coins: 11 } }, bank: { lowCoinsPerPlayer: 11 } }))).toEqual([]);
+    expect(validateConfig(config(4, { rooms: { vault: { coins: 11 } }, bank: { lowCoinsPerPlayer: 11 } }, { ruleset: "learn" }))).toHaveLength(1);
   });
 
   it("validateConfig reports override errors, and setupEvents refuses them", () => {
     expect(validateConfig(config(4, { alarm: { bulbs: "4" } } as never))).toEqual(["contentOverrides.alarm.bulbs must be a whole number, 1 or more"]);
-    expect(validateConfig(config(4, { alarm: { bulbs: 5 } }))).toEqual([]);
-    expect(validateConfig(config(4, null))).toEqual([]);
     expect(() => setupEvents(config(4, { rooms: { moon: {} } }))).toThrow(/no such room/);
   });
 });
@@ -136,56 +71,44 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
 describe("merging overrides (design §17.4)", () => {
   it("changes only the named numbers and never the shipped content", () => {
     const before = JSON.stringify(BANK_JOB);
-    const job = overrideJob(BANK_JOB, { rooms: { vault: { coins: 9 } }, bank: { coinsPerPlayer: 5 }, alarm: { bustStars: 2 } });
-    expect(job.rooms.vault).toEqual({ ...BANK_JOB.rooms.vault, coins: 9 });
-    expect(job.rooms.office).toBe(BANK_JOB.rooms.office);
-    expect(job.bank).toEqual({ coinsPerPlayer: 5 });
-    expect(job.alarm).toEqual({ ...BANK_JOB.alarm, bustStars: 2 });
-    expect(job.roundCap).toBe(BANK_JOB.roundCap);
-    expect(overrideJob(BANK_JOB, { roundCap: 6 }).roundCap).toBe(6);
+    const job = overrideJob(BANK_JOB, { rooms: { vault: { coins: 9 } }, bank: { coinsPerPlayer: 5 }, alarm: { bustStars: 2, bulbs: 4 } });
+    expect(job).toEqual({
+      ...BANK_JOB,
+      rooms: { ...BANK_JOB.rooms, vault: { ...BANK_JOB.rooms.vault, coins: 9 } },
+      bank: { ...BANK_JOB.bank, coinsPerPlayer: 5 },
+      alarm: { ...BANK_JOB.alarm, bustStars: 2 },
+    });
     expect(JSON.stringify(BANK_JOB)).toBe(before);
   });
 
   it("no overrides plays the shipped content", () => {
     expect(jobFor(config(4))).toBe(BANK_JOB);
+    expect(jobFor({ ...config(4), contentOverrides: null })).toBe(BANK_JOB);
   });
 });
 
 describe("overrides in play (design §17.4)", () => {
   it("gameCreated is public and carries the content version and overrides", () => {
-    const overrides = { alarm: { bulbs: 7 } };
-    const created = setupEvents(config(3, overrides))[0];
-    expect(created).toMatchObject({ type: "gameCreated", visibility: { kind: "public" }, contentVersion: CONTENT_VERSION, contentOverrides: overrides });
-    expect(setupEvents(config(3))[0]).toMatchObject({ contentOverrides: null });
-    // Every player sees the rules they play by.
-    const s = game(config(3, overrides));
-    expect(viewFor(s, "p1").ledger[0]?.event).toMatchObject({ contentOverrides: overrides });
+    const overrides: ContentOverrides = { alarm: { bulbs: 6 } };
+    const s = createGame(config(3, overrides));
+    expect(viewFor(s, "p0").ledger[0]?.event).toMatchObject({ type: "gameCreated", contentVersion: CONTENT_VERSION, contentOverrides: overrides });
   });
 
-  it("room coins and noise, the bank and the alarm numbers change resolution (design §3.1, §5, §6.1)", () => {
-    // A bank of 120 (design §6.1).
-    const s0 = game(config(3, { rooms: { vault: { coins: 9, quietCoins: 9 } }, bank: { coinsPerPlayer: 40 }, alarm: { bulbs: 2 } }));
-    expect(s0.bank).toBe(120);
-    const s1 = after(s0, () => submit("p0", { room: "vault", duffel: 0, pocket: 9 }), () => submit("p1", { room: "vault", duffel: 9 }), () => submit("p2", { room: "vault", duffel: 9 }), ROUND);
-    expect(s1.players.p0?.stash).toBe(9 + 6); // the pocket and a third of the 18 handed in (design §7.2)
-    expect(s1.reached).toBe(18);
-    expect(s1.bank).toBe(120 - 27);
-    // A silent Vault: no ring, so no raid.
-    expect(s1.bells.vault).toBe(0);
-    expect(s1.wanted).toBe(0);
-    // Two Office grabs of 2 ring twice: a 2-bulb bell raids. design §5.3
-    const s2 = after(s1, () => submit("p0", { room: "office", duffel: 2 }), () => submit("p1", { room: "office", duffel: 2 }), ROUND);
-    expect(s2.taped).toEqual({ office: 4 });
-    expect(s2.wanted).toBe(1);
-    // A grab above the overridden limit is refused, like the shipped one.
-    expect(handleThroughResult(s1, submit("p0", { room: "vault", duffel: 0, pocket: 10 })).ok).toBe(false);
+  it("the room's coins, the bank and cooling change the round", () => {
+    let s = game(3, { rooms: { vault: { coins: 5 } }, bank: { coinsPerPlayer: 40, lowCoinsPerPlayer: 5 }, alarm: { bulbs: 9, coolPerRound: 0, coolPerRooftopBody: 2 } });
+    expect(refusal(s, move("p0", ["vault", 6]))).toMatch(/gives 5 coins/);
+    s = play(s, [["vault", 5], "vault", "vault"]);
+    expect([s.bank, s.players.p0?.kept, s.bells.vault]).toEqual([120 - 15, 5, 3]);
+    expect(play(s, ["office", "office", "rooftop"]).bells).toMatchObject({ vault: 1, office: 0 });
   });
 
-  it("the round cap changes when the game ends (design §6.2)", () => {
-    let s = game(config(3, { roundCap: 2 }));
-    for (let i = 0; i < 2; i++) s = after(s, () => submit("p0", { room: "lobby" }), () => submit("p1", { room: "lobby" }), () => submit("p2", { room: "lobby" }), ROUND);
-    expect(s.phase).toMatchObject({ kind: "ended", outcome: { result: "success" } });
-    expect(s.round).toBe(2);
+  it("closedRounds sets how long a raided room stays closed", () => {
+    expect(reveal(game(3, { alarm: { bulbs: 1, closedRounds: 4 } }), ["vault", "vault", "lobby"]).closed).toEqual({ vault: 5 });
   });
 
+  it("hired hands change the bodies, and the bells with them; `bulbs` sets the bells outright (core §5.1)", () => {
+    expect(crewFor(config(6, { handsPerPlayer: 1 }))).toEqual({ handsPerPlayer: 1, bulbs: 11 });
+    expect(crewFor(config(3, { handsPerPlayer: 0 }))).toEqual({ handsPerPlayer: 0, bulbs: 2 });
+    expect(crewFor(config(3, { alarm: { bulbs: 4 } }))).toEqual({ handsPerPlayer: 2, bulbs: 4 });
+  });
 });

@@ -1,4 +1,4 @@
-// The host ends the game early: no winner, no reveal. design §6.2, §16
+// The host ends the game early: no winner, no reveal. design §16
 import { describe, expect, it } from "vitest";
 import type { GameConfig } from "./types";
 import { createGame } from "./setup";
@@ -10,10 +10,9 @@ const config: GameConfig = {
   seed: "abort-seed",
   players: Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: i > 0 })),
   job: "bank",
-  eventsEnabled: false,
 };
 
-describe("abortGame — design §6.2, §16", () => {
+describe("abortGame — design §16", () => {
   const start = createGame(config);
   const r = handleCommand(start, { type: "abortGame" });
   if (!r.ok) throw new Error(r.reason);
@@ -35,6 +34,6 @@ describe("abortGame — design §6.2, §16", () => {
 
   it("takes no more commands (ending twice is refused, the game stays aborted)", () => {
     expect(handleCommand(r.state, { type: "abortGame" })).toEqual({ ok: false, reason: "the game is over" });
-    expect(handleCommand(r.state, { type: "advance", deadline: { kind: "result", round: 1 } })).toMatchObject({ ok: false });
+    expect(handleCommand(r.state, { type: "advance", deadline: { kind: "move", round: 1 } })).toMatchObject({ ok: false });
   });
 });

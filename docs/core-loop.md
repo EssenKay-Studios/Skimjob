@@ -220,7 +220,7 @@ Each is final and accepted only in its own step. **A step ends by itself** insid
 
 ### Content and overrides
 
-Numbers are on `BANK_JOB` (`packages/content/src/jobs.ts`). `GameConfig.contentOverrides` can replace: `rooms.<id>.coins`, `bank.{coinsPerPlayer, lowCoinsPerPlayer}`, `alarm.{bulbs, closedRounds, bustStars, coolPerRound, coolPerRooftopBody}`, `handsPerPlayer`, `wrongVoteCosts` and `honestyLine`. `GameConfig` has no `eventsEnabled`.
+Numbers are on `BANK_JOB` (`packages/content/src/jobs.ts`). `GameConfig.contentOverrides` can replace: `rooms.<id>.coins`, `bank.{coinsPerPlayer, lowCoinsPerPlayer}`, `alarm.{bulbs, closedRounds, bustStars, coolPerRound, coolPerRooftopBody}`, `handsPerPlayer`, `wrongVoteCosts` and `honestyLine`. Left alone, `alarm.bulbs` follows the bodies, so changing `handsPerPlayer` changes the bells too. Both bank numbers must be at least the most coins a room gives, so the bank can't run short inside a round (§6.1). The event deck is gone, and `GameConfig.eventsEnabled` with it.
 
 ### Details the rules above leave open
 

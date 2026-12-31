@@ -6,77 +6,74 @@
 // locally with FC_RUNS=500 (and FC_SEED=<n> to explore other streams); a
 // failure prints the seed and a shrunk counterexample to replay.
 //
-// Invariants (design section in brackets):
+// Invariants (spec section in brackets):
 //  - handleCommand never throws, and a rejection leaves the state untouched
-//    (states are deep-frozen, so any mutation throws). [§17.2]
-//  - a command for a seat that isn't in the game is always refused. [§17.2]
-//  - loot is conserved: kitty + stashes = loot split from rooms (less a bust
-//    round's unsplit hand-ins); nothing goes negative; the kitty is change
-//    smaller than the crew; at the end the kitty pays the getaway car.
-//    [§5.5, §6.3, §7.2, §7.7]
-//  - coins are conserved: bank + seized + coins in the bags = the bank's
-//    start. [§6.1, §7.7]
-//  - every open room's bell is a whole number up to its size (all bulbs lit is
-//    safe; a ring past them is raided at once), a taped-off room has no bell, Wanted never goes down,
-//    and the game is over once Wanted reaches the bust line. [§5.1–§5.5]
-//  - the phase machine never sticks: until the game ends, some scheduler
-//    deadline is accepted; and every game ends. [§4.1, §17.2]
-//  - alibis are posted only in their round's alibi window, one per player;
-//    the window's close names everyone who played and posted none. [§4.1, §10]
-//  - replay(config, log) rebuilds the state; same seed + commands = same log. [§17.2]
+//    (states are deep-frozen, so any mutation throws). [design §17.2]
+//  - a command for a seat that isn't in the game is always refused. [design §17.2]
+//  - every coin of the starting bank is in the bank, a public total, a kept
+//    total or the kitty, or was lost to a raid. [core §7]
+//  - every room but the Rooftop has a bell, from 0 to its size, at 0 while the room
+//    is closed; Wanted counts the raids, and the game is over at the bust line. [core §5]
+//  - each player acts at most once a step, only in that step, and raided
+//    players neither vote nor are voted for. [core §3]
+//  - a step always waits for somebody, its deadline is always accepted, and every game ends. [core §3, §6.1]
+//  - replay(config, log) rebuilds the state; same seed + commands = same log. [design §17.2]
 //  - viewFor never leaks: the ledger/case file are exactly what canSee allows,
-//    and changing anything hidden from a player leaves their view identical. [§13, §17.2]
-//  - the end-of-game ranking matches the final stashes; the winners are the
-//    top group (success), nobody (sunk by theft), and on a bust the escapees
-//    with the biggest stash among them. [§5.5, §8]
+//    and changing anything hidden from a player leaves their view identical. [core §4]
+//  - the final ranking matches the final totals and kept coins; the winners are
+//    everyone tied at the top (success), nobody (theft), or the best of the Rooftop (bust). [core §6.2]
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { BANK_JOB } from "@skimjob/content";
-import type { Command, GameConfig, GameEvent, GameState, Move, PlayerId, PlayerState } from "./types";
-import { REVEAL, canSee } from "./types";
+import type { Command, GameConfig, GameState, PlayerId, PlayerState } from "./types";
+import { canSee } from "./types";
 import { createGame } from "./setup";
 import { handleCommand } from "./handle";
 import { replay } from "./reduce";
 import { viewFor } from "./view";
-import { jobFor } from "./overrides";
+import { crewFor, jobFor } from "./overrides";
+import { coinsInGame } from "./play.testkit";
+import { scrub } from "./scrub.testkit";
+import { honesty } from "./shares";
 
 const RUNS = Number(process.env.FC_RUNS ?? 90);
-// Coverage of the endings and event types below is statistical, so 90 runs; the bust also has
-// its own deterministic case. Any FC_SEED should reach all of it.
+// Coverage of the endings and event types below is statistical, so 90 runs.
 const SEED = Number(process.env.FC_SEED ?? 20261102);
 const TIMEOUT = 60_000 + RUNS * 1_000;
 
 // ---------------------------------------------------------------- configs
 
+const TUNINGS = {
+  shipped: null,
+  loud: { alarm: { bulbs: 3 } },
+  raids: { alarm: { bulbs: 3, bustStars: 99 } },
+  short: { bank: { coinsPerPlayer: 6 } },
+} as const;
+
 const configArb = fc
   .record({
-    players: fc.integer({ min: 3, max: 12 }),
-    events: fc.boolean(),
-    // Random streams ring a lot and seize coins, so some games move the bust line out of reach (design §5.5
-    // [tunable]), and some of those also have a short round cap (§6.2), so games end by the cap as well as the bank.
-    tuning: fc.constantFrom("shipped", "calm", "short"),
+    players: fc.integer({ min: 3, max: 14 }),
+    // Random streams rarely fill the shipped bells, so some games have small ones, which reach the bust line;
+    // some have them without a bust, and some a small bank, so games end by the bank too.
+    tuning: fc.constantFrom<keyof typeof TUNINGS>("shipped", "loud", "raids", "short"),
     seed: fc.string({ minLength: 1, maxLength: 12 }),
   })
-  .map(({ players, events, tuning, seed }): GameConfig => ({
+  .map(({ players, tuning, seed }): GameConfig => ({
     seed,
     players: Array.from({ length: players }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}`, isBot: i % 2 === 1 })),
     job: "bank",
-    eventsEnabled: events,
-    ...(tuning === "shipped" ? {} : { contentOverrides: { alarm: { bustStars: 9 }, ...(tuning === "short" && { roundCap: 4 }) } }),
+    contentOverrides: TUNINGS[tuning],
   }));
 /** The command stream: each step reads a few numbers from this tape; when it runs out, only deadlines pass. */
 const tapeArb = fc.array(fc.nat({ max: 0xffff }), { minLength: 400, maxLength: 4000, size: "max" });
 
 // ---------------------------------------------------------------- the scheduler's deadlines
 
-/** The deadline that would pass next, as runBotGame's stand-in scheduler picks it. */
-function nextDeadlines(state: GameState): Command[] {
-  const phase = state.phase;
-  if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
-  // design §4.1, §10: the alibi window closes.
-  if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
-  return [];
+/** The one deadline that is pending, as the scheduler sends it. core §3 */
+function nextDeadline({ phase }: GameState): Command {
+  if (phase.kind !== "move" && phase.kind !== "alibi" && phase.kind !== "vote") throw new Failure(`no step is open in phase ${phase.kind}`);
+  return { type: "advance", deadline: { kind: phase.kind, round: phase.round } };
 }
 
 // ---------------------------------------------------------------- command generators
@@ -102,39 +99,33 @@ class Tape {
 
 const BOGUS_PLAYERS: readonly unknown[] = ["p99", "__proto__", "constructor", "", 3, null, undefined, "P1"];
 
-/** A command a client could plausibly send: mostly valid, sometimes refused by the rules. */
-/** Per game: how the crew plays. Hot crews court raids and busts; careful ones hand in and stay quiet. */
+/** Per game: how the crew plays. Hot crews court raids and busts; careful ones hand in and spread out. */
 type Style = "mixed" | "hot" | "careful" | "greedy";
 
+/** A command a client could plausibly send: mostly valid, sometimes refused by the rules. */
 function playerCommand(state: GameState, t: Tape, style: Style): { command: Record<string, unknown>; seated: boolean } {
   const seated = t.chance(92);
-  const player = !seated ? t.pick(BOGUS_PLAYERS) : t.pick(state.playerOrder);
+  // Mostly someone who hasn't acted in the open step, so steps complete by themselves too.
+  const acted = { move: state.moves, alibi: state.alibis, vote: state.votes, setup: {}, ended: {}, aborted: {} }[state.phase.kind];
+  const waiting = state.playerOrder.filter((id) => !Object.hasOwn(acted, id) && !(state.phase.kind === "vote" && state.raided.includes(id)));
+  const player = !seated ? t.pick(BOGUS_PLAYERS) : t.chance(85) ? t.pick(waiting) : t.pick(state.playerOrder);
   const room = (): string => {
-    if (style === "hot" && t.chance(85)) return t.pick(["vault", "depositBoxes", "managersOffice"].filter((r) => state.rooms.includes(r)));
-    if (style === "careful" && t.chance(60)) return t.pick(["office", "lobby", "rooftop"].filter((r) => state.rooms.includes(r)));
-    return t.chance(95) ? t.pick(state.rooms) : t.pick(["nowhere", "__proto__", "vault"]);
+    if (style === "hot" && t.chance(75)) return t.pick(["vault", "office"]);
+    if (style === "careful" && t.chance(40)) return t.pick(["office", "lobby", "rooftop"]);
+    return t.chance(95) ? t.pick(state.rooms) : t.pick(["nowhere", "__proto__", "depositBoxes"]);
   };
-  const base = { player };
-  // Mostly what fits the phase, sometimes anything.
-  const choice = t.chance(70) ? (state.phase.kind === "alibi" ? 5 : 0) : t.int(6);
-  switch (choice) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 4: {
-      const r = room();
-      // design §3.2: mostly a grab that fills the room's limit, sometimes any number.
-      const coins = BANK_JOB.rooms[r]?.coins ?? 0;
-      // design §8.4: greedy crews pocket most whole grabs, so some heists are sunk by theft.
-      const pocket = style === "greedy" ? (t.chance(80) ? coins : 0) : t.chance(style === "careful" ? 90 : 60) ? 0 : t.int(t.chance(80) ? 3 : 8);
-      const move: Record<string, unknown> = { room: r, duffel: t.chance(80) ? Math.max(0, coins - pocket) : t.int(5), pocket };
-      if (r === "security" || t.chance(5)) move.watch = room();
-      return { command: { ...base, type: "submitMove", move }, seated };
-    }
-    default:
-      return { command: { ...base, type: "postAlibi", round: t.int(state.resolvedRound + 2), room: room() }, seated };
-  }
+  const round = t.chance(95) ? state.round : t.int(state.round + 2);
+  const step = t.chance(85) ? state.phase.kind : t.pick(["move", "alibi", "vote"]);
+  if (step === "alibi") return { command: { type: "postAlibi", player, round, room: room() }, seated };
+  if (step === "vote") return { command: { type: "castVote", player, round, target: t.chance(30) ? null : t.pick([...state.playerOrder, "p99"]) }, seated };
+  const r = room();
+  const coins = BANK_JOB.rooms[r]?.coins ?? 0;
+  // Greedy crews pocket most of what they take, so some heists are sunk by theft (core §6.2).
+  const pocket = t.chance(3) ? t.int(6) : style === "greedy" ? (t.chance(80) ? coins : 0) : t.chance(style === "careful" ? 90 : 60) ? 0 : t.int(coins + 1);
+  const hands = seated ? (state.players[player as PlayerId]?.hands ?? 0) : 0;
+  const move: Record<string, unknown> = { room: r, pocket, hands: Array.from({ length: t.chance(97) ? hands : t.int(4) }, room) };
+  if (r === "security" || t.chance(2)) move.watch = t.chance(90) ? t.pick(["vault", "office", "lobby"]) : room();
+  return { command: { type: "submitMove", player, move }, seated };
 }
 
 /** Malformed or hostile input: wrong shapes, types, numbers and ids. */
@@ -151,30 +142,20 @@ function garbageCommand(state: GameState, t: Tape): unknown {
     { type: "toString" },
     { type: "__proto__" },
     { type: "constructor", player },
-    JSON.parse(`{"type":"submitMove","player":"${player}","move":{"room":"lobby","duffel":1,"pocket":0},"__proto__":{"pocket":5}}`),
     { type: "submitMove", player },
     { type: "submitMove", player, move: null },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: -1 } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 1.5 } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: Number.NaN } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: "1" } },
-    { type: "submitMove", player, move: { room: "vault", duffel: 0, pocket: 1e9 } },
-    { type: "submitMove", player, move: { room: "vault", duffel: 1e9, pocket: 0 } },
-    { type: "submitMove", player, move: { room: "vault", duffel: -1, pocket: 2 } },
-    { type: "submitMove", player, move: { room: "vault", duffel: 0, pocket: 0 } },
-    { type: "submitMove", player, move: { room: "rooftop", duffel: 1, pocket: 0 } },
-    { type: "submitMove", player, move: { room: "lobby", duffel: 1, pocket: 0, watch: "vault" } },
+    ...[-1, 1.5, Number.NaN, "1", 1e9].map((pocket) => ({ type: "submitMove", player, move: { room: "lobby", pocket, hands: [] } })),
+    ...[null, "lobby", { length: 2 }, Array(3), [3, 4]].map((hands) => ({ type: "submitMove", player, move: { room: "lobby", pocket: 0, hands } })),
+    { type: "submitMove", player, move: { room: "lobby", pocket: 0, watch: "vault" } },
     { type: "submitMove", player, move: { room: "security", pocket: 0 } },
     { type: "postAlibi", player, room: 3 },
+    { type: "castVote", player, round: state.round },
+    { type: "castVote", player, round: state.round, target: player },
     // Wrong or malformed deadlines.
     { type: "advance" },
     { type: "advance", deadline: null },
-    { type: "advance", deadline: { kind: "nap" } },
-    { type: "advance", deadline: { kind: "round", round: String(state.round) } },
-    { type: "advance", deadline: { kind: "round", round: state.round + 1 } },
-    { type: "advance", deadline: { kind: "round", round: state.round - 1 } },
-    { type: "advance", deadline: { kind: "round", round: state.round, plan: { entries: [{ player: "p99", placed: null, room: null, power: null, agreed: true }], history: [] } } },
-    { type: "advance", deadline: { kind: "alibi", round: state.round + 1 } },
+    { type: "advance", deadline: { kind: "nap", round: state.round } },
+    ...["move", "alibi", "vote"].flatMap((kind) => [String(state.round), state.round + 1, state.round - 1].map((round) => ({ type: "advance", deadline: { kind, round } }))),
   ];
   return t.pick(bad);
 }
@@ -187,25 +168,6 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
-/** Loot that entered or left the game through these events. */
-function lootFlow(events: readonly GameEvent[]): number {
-  let n = 0;
-  for (const e of events) {
-    if (e.type === "coinsGrabbed") n += e.duffel + e.pocket;
-  }
-  return n;
-}
-
-/** design §5.5: a bust round's hand-ins are never split; they are lost in the bust. */
-function lostInBust(state: GameState): number {
-  if (state.phase.kind !== "ended" || state.phase.outcome.result !== "failed" || state.phase.outcome.reason !== "bust") return 0;
-  return state.log.reduce((n, e) => n + (e.type === "coinsGrabbed" && e.round === state.resolvedRound ? e.duffel : 0), 0);
-}
-
-function holdings(state: GameState): number {
-  return state.kitty + lostInBust(state) + Object.values(state.players).reduce((sum, p) => sum + p.stash, 0);
-}
-
 const isCount = (n: number): boolean => Number.isInteger(n) && n >= 0;
 
 class Failure extends Error {}
@@ -213,82 +175,72 @@ function check(ok: boolean, what: string, detail?: unknown): void {
   if (!ok) throw new Failure(`${what}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
 }
 
-/** Invariants on one state. `inflow` is the running loot flow. */
-function checkState(state: GameState, inflow: number): void {
-  const { bulbs, bustStars } = jobFor(state.config).alarm;
-  // design §5.1, §5.3 (owner, 19 Nov): all bulbs lit is safe and a ring past them raids, so every open bell is at most its size; a taped-off room's is off.
-  for (const room of state.rooms) {
-    const open = Object.hasOwn(state.bells, room);
-    check(open !== Object.hasOwn(state.taped, room), "each room in play has a bell or tape, never both", { room, bells: state.bells, taped: state.taped });
-    if (open) check(isCount(state.bells[room] as number) && (state.bells[room] as number) <= bulbs, "an open bell is a whole number up to its size", state.bells);
-    else check((state.taped[room] as number) >= state.round, "a taped-off room is closed through this round or later", state.taped);
+/** Invariants on one state. */
+function checkState(state: GameState): void {
+  const { alarm, bank } = jobFor(state.config);
+  const { bulbs, handsPerPlayer } = crewFor(state.config);
+  const start = bank.coinsPerPlayer * state.playerOrder.length;
+  // core §7
+  check(coinsInGame(state) === start, "every coin is in exactly one place", { now: coinsInGame(state), start });
+  check([state.bank, state.kitty, state.lost].every(isCount), "the bank, the kitty and lost coins are whole numbers ≥ 0", state);
+  for (const p of Object.values(state.players)) {
+    check(isCount(p.kept) && Number.isInteger(p.total) && isCount(p.missStreak), "kept coins ≥ 0, whole totals", p);
+    check(isCount(p.hands) && isCount(p.arrested) && p.hands <= handsPerPlayer && p.arrested <= p.hands, "hired hands in play and arrested (core §8)", p);
   }
-  check(Object.keys(state.bells).every((r) => state.rooms.includes(r)), "bells only for rooms in play", state.bells);
-  // design §5.4, §5.5: Wanted counts the raids and never goes down; at the bust line the game is over.
+  // core §5.1, §5.2
+  check(isDeepStrictEqual(Object.keys(state.bells), state.rooms.filter((r) => r !== "rooftop")), "a bell in every room but the Rooftop", state.bells);
+  check(Object.values(state.bells).every((lit) => isCount(lit) && lit <= bulbs), "0 up to all bulbs lit", state.bells);
+  for (const [room, through] of Object.entries(state.closed)) check(state.bells[room] === 0 && through >= state.round, "a closed room's bell is dark", state);
   const raids = state.log.filter((e) => e.type === "roomRaided").length;
   check(state.wanted === raids, "Wanted = raids so far", { wanted: state.wanted, raids });
-  if (state.wanted >= bustStars) check(state.phase.kind === "ended", "the game is over at the bust line (design §5.5)", state.phase);
-  // design §7.2, §7.3, §7.5: the share is a whole number, the kitty is change smaller than the crew,
-  // and honesty's numerator never passes the coins taken.
-  check(isCount(state.share) && isCount(state.reached), "share and reached are whole numbers ≥ 0", [state.share, state.reached]);
-  check(isCount(state.kitty) && state.kitty < state.playerOrder.length, "the kitty is change smaller than the crew", state.kitty);
-  const taken = jobFor(state.config).bank.coinsPerPlayer * state.playerOrder.length - state.bank - state.seized;
-  check(state.reached <= taken, "coins reached ≤ coins taken (design §7.5)", [state.reached, taken]);
-  for (const p of Object.values(state.players)) check(isCount(p.stash), "stashes are whole numbers ≥ 0", p);
-  check(holdings(state) === inflow, "loot conservation (kitty + stashes = loot in, design §7.7)", { holdings: holdings(state), inflow });
-  // design §6.1, §7.7: every coin grabbed came out of the bank (into a bag, or seized), and the bank never goes below 0.
-  const filled = state.log.find((e) => e.type === "bankFilled");
-  const grabbed = state.log.reduce((n, e) => n + (e.type === "coinsGrabbed" ? e.duffel + e.pocket + e.seized : 0), 0);
-  const seized = state.log.reduce((n, e) => n + (e.type === "coinsGrabbed" ? e.seized : 0), 0);
-  check(isCount(state.bank) && filled?.type === "bankFilled" && state.bank === filled.coins - grabbed, "bank conservation (bank = filled − grabbed ≥ 0)", { bank: state.bank, grabbed });
-  check(state.seized === seized, "the seized total is every visitor's seized grab (design §5.3)", { seized: state.seized, grabs: seized });
-  const { roundCap } = jobFor(state.config);
-  check(state.round >= 1 && state.round <= roundCap && state.resolvedRound <= state.round, "rounds 1 up to the cap, resolved ≤ started (design §6.2)", [state.round, state.resolvedRound]);
-  // design §6.2: the game ends after the round that empties the bank or reaches the cap; no round follows.
-  if (state.resolvedRound > 0 && (state.bank === 0 || state.resolvedRound === roundCap)) check(state.phase.kind === "ended", "the game is over once the bank is empty or the cap is reached", state.phase);
-  if (state.phase.kind === "planning") check(state.phase.round === state.round, "planning the latest round");
-  // design §10: one alibi per player and round, posted in that round's alibi window (after it resolves, before its window closes).
-  const alibis = state.log.flatMap((e) => (e.type === "said" ? [`${e.statement.player}/${e.statement.round}`] : []));
-  check(new Set(alibis).size === alibis.length, "one alibi per player per round", alibis);
-  let resolved = 0;
-  let windowOpen = false;
+  if (state.wanted >= alarm.bustStars) check(state.phase.kind === "ended", "the game is over at the bust line (core §5.3)", state.phase);
+  // core §6.1: a round starts only while the bank covers it.
+  if (state.phase.kind === "move") check(state.bank >= bank.lowCoinsPerPlayer * state.playerOrder.length, "no round starts on a low bank", state.bank);
+  // core §6.2
+  check(isCount(state.honesty.handedIn) && state.honesty.handedIn <= state.honesty.taken, "handed in ≤ taken", state.honesty);
+
+  // core §3: walk the log's steps.
+  let step = null as string | null;
+  let round = 0;
+  let acted = new Set<PlayerId>();
+  let raided = new Set<PlayerId>();
+  const act = (kind: string, e: { player: PlayerId; round: number }): void => {
+    check(step === kind && e.round === round && !acted.has(e.player), "one act per player, in its own step", e);
+    acted.add(e.player);
+  };
+  const open = (next: string): void => {
+    step = next;
+    acted = new Set();
+  };
   for (const e of state.log) {
-    if (e.type === "roundResolved") [resolved, windowOpen] = [e.round, true];
-    if (e.type === "alibiWindowClosed") {
-      check(windowOpen && e.round === resolved, "an alibi window closes once, for the round just resolved", e);
-      // design §10: the no-alibi facts are everyone who played the round and posted none, in seat order.
-      const posted = new Set(state.log.flatMap((x) => (x.type === "said" && x.statement.round === e.round ? [x.statement.player] : [])));
-      const real = new Map(state.log.flatMap((x) => (x.type === "coinsGrabbed" && x.round === e.round ? [[x.player, x.room] as const] : [])));
-      const expected = state.playerOrder.filter((p) => real.has(p) && !posted.has(p)).map((p) => ({ player: p, room: real.get(p) }));
-      check(isDeepStrictEqual(e.noAlibi, expected), "no-alibi facts = who played and posted none, in their real room", { e, expected });
-      windowOpen = false;
-    }
-    if (e.type === "said") check(windowOpen && e.statement.round === resolved, "an alibi is posted only in its round's window", e);
+    if (e.type === "roundStarted") {
+      check(e.round === round + 1, "rounds count up", e);
+      round = e.round;
+      raided = new Set();
+      open("move");
+    } else if (e.type === "movesClosed") {
+      check(acted.size === state.playerOrder.length, "every player has a move", e);
+      open("alibi");
+    } else if (e.type === "roundRevealed") {
+      const bodies = Object.values(e.headCounts).reduce((a, b) => a + b, 0);
+      check(bodies >= state.playerOrder.length && bodies <= state.playerOrder.length * (1 + handsPerPlayer), "the head-counts hold every body (core §8)", e);
+      open("vote");
+    } else if (e.type === "roomRaided") e.players.forEach((id) => raided.add(id));
+    else if (e.type === "moveSubmitted" || e.type === "defaultMoveAssigned") act("move", e);
+    else if (e.type === "alibiPosted") act("alibi", e);
+    else if (e.type === "voteCast") {
+      act("vote", e);
+      check(!raided.has(e.player) && !(e.target !== null && raided.has(e.target)) && e.target !== e.player, "raided players are out of the vote (core §3.4)", e);
+    } else if (e.type === "roundSettled") step = null;
   }
-  check((state.phase.kind === "alibi") === (windowOpen && state.phase.kind !== "ended"), "the alibi phase is exactly an open window", state.phase);
-  if (state.phase.kind === "alibi") check(state.phase.round === state.resolvedRound, "the alibi window is the latest resolved round's", state.phase);
+  if (state.phase.kind === "move" || state.phase.kind === "alibi" || state.phase.kind === "vote") {
+    check(state.phase.kind === step && state.phase.round === round && state.round === round, "the phase is the log's open step", state.phase);
+    const waiting = state.playerOrder.filter((id) => !acted.has(id) && !(step === "vote" && raided.has(id)));
+    check(waiting.length > 0, "an open step waits for somebody", state.phase);
+  }
 }
 
-/**
- * The state with everything hidden from `viewer` changed: other players'
- * private fields and moves, the seed and RNG, and hidden events (dropped, junk added).
- */
-function scrub(state: GameState, viewer: PlayerId): GameState {
-  const over = state.phase.kind === "ended";
-  if (over) return state;
-  const junk: GameEvent[] = [{ type: "rngAdvanced", visibility: REVEAL, words: [9, 9, 9, 9] }];
-  const log = state.log.filter((e) => canSee(e.visibility, viewer, false)).flatMap((e) => [e, ...junk]);
-  const players: Record<PlayerId, PlayerState> = {};
-  for (const [id, p] of Object.entries(state.players)) players[id] = id === viewer ? p : { ...p, stash: p.stash + 101, consecutiveMissedMoves: 5 };
-  // Who has locked in a move is public (owner decision, 2 Nov; design §5.1), what they picked is not.
-  const fakeMoves: Record<PlayerId, Move> = {};
-  for (const id of state.playerOrder) {
-    if (Object.hasOwn(state.moves, id)) fakeMoves[id] = id === viewer ? (state.moves[id] as Move) : { room: "vault", duffel: 0, pocket: 3 };
-  }
-  return { ...state, config: { ...state.config, seed: "scrubbed" }, rng: { words: [1, 2, 3, 4] }, players, moves: fakeMoves, log };
-}
-
-/** design §13, §17.2: what `viewer` gets is exactly what canSee allows. `deep` adds the scrub check. */
+/** core §4: what `viewer` gets is exactly what canSee allows. `deep` adds the scrub check. */
 function checkView(state: GameState, viewer: PlayerId, deep: boolean): void {
   const over = state.phase.kind === "ended";
   const view = viewFor(state, viewer);
@@ -300,7 +252,7 @@ function checkView(state: GameState, viewer: PlayerId, deep: boolean): void {
   const seen = state.log.filter((e) => canSee(e.visibility, viewer, false));
   const merged = [...view.ledger, ...view.caseFile].sort((a, b) => a.seq - b.seq);
   check(merged.length === seen.length && merged.every((e, i) => e.seq === i), "ledger + case file = canSee, numbered without gaps");
-  check(view.players.every((o) => Object.keys(o).sort().join() === "id,isBot,name"), "others show public fields only");
+  check(view.players.every((o) => Object.keys(o).sort().join() === "id,isBot,missStreak,name,total"), "others show public fields only");
   if (!over) check(view.reveal === null, "no reveal before the end");
   else check(view.reveal !== null && view.reveal.log.every(({ event }) => canSee(event.visibility, viewer, true)), "reveal = canSee after the game");
   if (!deep) return;
@@ -309,43 +261,29 @@ function checkView(state: GameState, viewer: PlayerId, deep: boolean): void {
   check(text === JSON.stringify(viewFor(scrub(state, viewer), viewer)), `changing what ${viewer} can't see changes ${viewer}'s view (a leak)`);
 }
 
+/** core §6.2 */
 function checkEnd(state: GameState): void {
   check(state.phase.kind === "ended", "the game ended", state.phase);
   if (state.phase.kind !== "ended") return;
   const { outcome } = state.phase;
   const job = jobFor(state.config);
-  if (outcome.result === "failed" && outcome.reason === "bust") check(state.wanted >= job.alarm.bustStars, "a bust is at the bust line");
+  const round = state.log.filter((e) => "round" in e && e.round === state.round);
+  if (outcome.endedBy === "bust") check(state.wanted >= job.alarm.bustStars, "a bust is at the bust line");
   else {
-    // design §6.2, §8.1, §8.4: otherwise the bank or the cap ended it, and honesty (coins that reached the duffel ÷ the coins taken, seized
-    // ones left out, §7.5) at or above the line is a success, below it sunk by theft.
-    check(state.bank === 0 || state.resolvedRound === job.roundCap, "the bank or the round cap ended the game", [state.bank, state.resolvedRound]);
-    const taken = (state.log.find((e) => e.type === "bankFilled") as { coins: number }).coins - state.bank - state.seized;
-    const honest = taken === 0 || state.reached / taken >= job.honestyLine;
-    check(outcome.result === (honest ? "success" : "failed"), "success at or above the honesty line, sunk by theft below it", { reached: state.reached, taken, outcome: outcome.result });
-    // design §6.3: the kitty and any unsplit duffel pay for the getaway car.
-    check("getaway" in outcome && outcome.getaway === state.kitty, "the getaway car takes the kitty", outcome);
+    check(outcome.result === (honesty(state.honesty) >= job.honestyLine ? "success" : "failed"), "success at or above the honesty line", state.honesty);
+    if (outcome.endedBy === "bankLow") check(state.bank === 0, "the last coins were split", state.bank);
+    else check(round.every((e) => e.type !== "coinsTaken" || e.duffel + e.pocket + e.lost === 0), "nobody took a coin", round);
   }
-  check(outcome.ranking.length === state.playerOrder.length, "everyone is ranked (design §13)");
+  check(outcome.ranking.length === state.playerOrder.length, "everyone is ranked");
   for (const r of outcome.ranking) {
     const p = state.players[r.player] as PlayerState;
-    check(r.stash === p.stash, "ranking matches the final stashes", { r, p });
+    check(r.publicTotal === p.total && r.kept === p.kept && r.total === p.total + p.kept, "the ranking matches the final totals", { r, p });
   }
-  for (let i = 1; i < outcome.ranking.length; i++) {
-    check((outcome.ranking[i - 1]?.stash ?? 0) >= (outcome.ranking[i]?.stash ?? 0), "ranking is by stash", outcome.ranking);
-  }
-  check(outcome.winners.every((w) => state.playerOrder.includes(w)), "winners are players");
-  // design §8.5: the top group (everyone tied for the biggest stash, no tie-break) wins a success;
-  // a heist sunk by theft nobody (§8.4).
-  const first = outcome.ranking[0];
-  const level = (r: (typeof outcome.ranking)[number]) => first !== undefined && r.stash === first.stash;
-  // design §5.5: on a bust, the escapees (the round's Rooftop players) with the biggest stash among them.
-  const escaped = outcome.result === "failed" && outcome.reason === "bust" ? outcome.ranking.filter((r) => outcome.escapees.includes(r.player)) : [];
-  const best = Math.max(...escaped.map((r) => r.stash));
-  const eligible =
-    outcome.result === "failed" && outcome.reason === "bust"
-      ? escaped.filter((r) => r.stash === best)
-      : outcome.ranking.filter((r) => level(r) && outcome.result === "success");
-  check(isDeepStrictEqual([...outcome.winners].sort(), eligible.map((r) => r.player).sort()), "winners = the eligible top group", outcome);
+  check(outcome.ranking.every((r, i, all) => i === 0 || r.total <= (all[i - 1]?.total ?? 0)), "highest total first", outcome.ranking);
+  const onRooftop = round.flatMap((e) => (e.type === "coinsTaken" && e.room === "rooftop" ? [e.player] : []));
+  const eligible = outcome.ranking.filter((r) => (outcome.endedBy === "bust" ? onRooftop.includes(r.player) : outcome.result === "success"));
+  const best = Math.max(...eligible.map((r) => r.total));
+  check(isDeepStrictEqual([...outcome.winners].sort(), eligible.filter((r) => r.total === best).map((r) => r.player).sort()), "winners = everyone tied at the eligible top", outcome);
 }
 
 // ---------------------------------------------------------------- the driver
@@ -362,11 +300,10 @@ function play(config: GameConfig, tapeNumbers: readonly number[], checks = true)
   const t = new Tape(tapeNumbers);
   const style = t.pick<Style>(["mixed", "hot", "careful", "greedy"]);
   let state = deepFreeze(createGame(config));
-  let inflow = 0;
   let accepted = 0;
   let rejected = 0;
   const commands: unknown[] = [];
-  if (checks) checkState(state, inflow);
+  if (checks) checkState(state);
   const apply = (command: unknown, mustAccept: boolean, seated = true): void => {
     commands.push(command);
     const before = state;
@@ -380,7 +317,6 @@ function play(config: GameConfig, tapeNumbers: readonly number[], checks = true)
     if (checks) check(seated, "a command for an unseated player is refused", command);
     accepted++;
     check(r.state.log.length === before.log.length + r.events.length, "events are appended to the log");
-    inflow += lootFlow(r.events);
     state = deepFreeze(r.state);
   };
 
@@ -388,14 +324,11 @@ function play(config: GameConfig, tapeNumbers: readonly number[], checks = true)
   let lastPhase = state.phase.kind;
   while (state.phase.kind !== "ended") {
     if (++steps > 2000) throw new Failure("game did not end in 2000 steps");
-    const deadlines = nextDeadlines(state);
-    if (checks) {
-      // design §4.1, §17.2: never stuck — some deadline the scheduler would send is accepted.
-      check(deadlines.some((d) => handleCommand(state, d).ok), "some deadline is pending", state.phase);
-    }
+    const deadline = nextDeadline(state);
+    if (checks) check(handleCommand(state, deadline).ok, "the open step's deadline is accepted", state.phase); // never stuck
     if (t.done) {
       // Out of tape: only deadlines pass.
-      apply(deadlines[0], true);
+      apply(deadline, true);
     } else {
       const kind = t.int(100);
       if (kind < 86) {
@@ -404,11 +337,11 @@ function play(config: GameConfig, tapeNumbers: readonly number[], checks = true)
       } else if (kind < 93) {
         apply(garbageCommand(state, t), false);
       } else {
-        apply(t.pick(deadlines), true);
+        apply(deadline, true);
       }
     }
     if (!checks) continue;
-    checkState(state, inflow);
+    checkState(state);
     // One viewer gets the full leak check every step; everyone at phase changes.
     checkView(state, t.pick(state.playerOrder), true);
     if (state.phase.kind !== lastPhase) for (const id of state.playerOrder) checkView(state, id, false);
@@ -454,7 +387,6 @@ const threeSeats: GameConfig = {
     { id: "p3", name: "P3", isBot: false },
   ],
   job: "bank",
-  eventsEnabled: false,
 };
 
 const params = { numRuns: RUNS, seed: SEED, endOnFailure: true } as const;
@@ -475,7 +407,7 @@ function assertProperty<T extends [GameConfig, number[]]>(property: fc.IProperty
 
 describe("engine invariants under fuzzing — design §17.2", () => {
   it("random configs and command streams keep every invariant, and every game ends", () => {
-    const stats = { games: 0, accepted: 0, rejected: 0, players: new Set<number>(), outcomes: new Set<string>(), types: new Set<string>(), tape: 0 };
+    const stats = { games: 0, accepted: 0, rejected: 0, players: new Set<number>(), outcomes: new Set<string>(), endedBy: new Set<string>(), types: new Set<string>(), tape: 0 };
     assertProperty(
       fc.property(configArb, tapeArb, (config, tape) => {
         const { state, accepted, rejected } = play(config, tape);
@@ -485,36 +417,24 @@ describe("engine invariants under fuzzing — design §17.2", () => {
         stats.rejected += rejected;
         stats.players.add(config.players.length);
         for (const e of state.log) stats.types.add(e.type);
-        if (state.phase.kind === "ended") stats.outcomes.add(state.phase.outcome.result === "success" ? "success" : state.phase.outcome.reason);
+        if (state.phase.kind !== "ended") return;
+        const { outcome } = state.phase;
+        stats.endedBy.add(outcome.endedBy);
+        stats.outcomes.add(outcome.result === "success" ? "success" : outcome.reason);
       }),
       params,
     );
-    if (process.env.FC_STATS) console.log(JSON.stringify({ ...stats, players: [...stats.players], outcomes: [...stats.outcomes], types: [...stats.types].sort() }));
+    if (process.env.FC_STATS) console.log(JSON.stringify({ ...stats, players: [...stats.players], outcomes: [...stats.outcomes], endedBy: [...stats.endedBy], types: [...stats.types].sort() }));
     // The streams really exercise both paths and several crew sizes and endings.
     expect(stats.accepted).toBeGreaterThan(stats.games * 10);
     expect(stats.rejected).toBeGreaterThan(stats.games * 5);
     expect(stats.players.size).toBeGreaterThanOrEqual(8);
     expect([...stats.outcomes].sort()).toEqual(["bust", "success", "theft"]);
-    for (const t of ["roomRaided", "bellsCooled", "said", "alibiWindowClosed"]) {
+    expect([...stats.endedBy].sort()).toEqual(["bankLow", "bust", "nobodyTook"]);
+    for (const t of ["roomRaided", "handsArrested", "roomWatched", "votesRevealed", "pocketKept", "bankSplit"]) {
       expect(stats.types, t).toContain(t);
     }
   }, TIMEOUT);
-
-  it("a game at Wanted 2 with a hot Vault ends as a bust, with the end invariants holding (design §5.5)", () => {
-    const start = createGame({ ...threeSeats, seed: "bust-end" });
-    const moved = handleCommand({ ...start, wanted: 2, bells: { ...start.bells, vault: 5 } }, { type: "submitMove", player: "p1", move: { room: "vault", duffel: 1, pocket: 0 } });
-    if (!moved.ok) throw new Failure(moved.reason);
-    let state: GameState = moved.state;
-    for (let steps = 0; state.phase.kind !== "ended"; steps++) {
-      if (steps > 200) throw new Failure("game did not end in 200 steps");
-      const next = nextDeadlines(state).map((c) => handleCommand(state, c)).find((r) => r.ok);
-      if (!next || !next.ok) throw new Failure("no deadline accepted");
-      state = next.state;
-    }
-    // The seats that never moved lay low on the Rooftop (design §3.3), so they escape.
-    expect(state.phase).toMatchObject({ kind: "ended", outcome: { result: "failed", reason: "bust", escapees: ["p2", "p3"], winners: ["p2", "p3"] } });
-    checkEnd(state);
-  });
 
   it("same seed + same commands = identical log; replaying the commands rebuilds the game", () => {
     assertProperty(

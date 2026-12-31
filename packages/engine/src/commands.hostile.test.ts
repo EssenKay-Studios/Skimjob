@@ -10,66 +10,34 @@
 // the hostile value is what gets it refused; the coverage check at the end
 // makes sure every field was tried that way at least once.
 import { describe, expect, it } from "vitest";
-import type { GameConfig, GameState } from "./types";
-import { createGame } from "./setup";
+import type { GameState } from "./types";
 import { COMMAND_TYPES, handleCommand } from "./handle";
 import { show } from "./check";
-import { fullGrab } from "./grab.testkit";
-import { PINNED_NUMBERS } from "./numbers.testkit";
+import { game, move, play, reveal, timeout } from "./play.testkit";
 
 // ---------------------------------------------------------------- states
 
-function config(extra: Partial<GameConfig> = {}): GameConfig {
-  return {
-    seed: "hostile-seed",
-    players: Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: false })),
-    job: "bank",
-    eventsEnabled: true,
-    contentOverrides: PINNED_NUMBERS,
-    ...extra,
-  };
-}
-
-function run(state: GameState, ...commands: unknown[]): GameState {
-  return commands.reduce<GameState>((s, c) => {
-    const r = handleCommand(s, c);
-    if (!r.ok) throw new Error(`script command refused: ${JSON.stringify(c)}: ${r.reason}`);
-    return r.state;
-  }, state);
-}
-
-const mv = (player: string, room: string) => ({ type: "submitMove", player, move: fullGrab(room) });
-const round = (s: GameState) => ({ type: "advance", deadline: { kind: "round", round: s.round } });
-
-/** States across the phases where each command can be accepted. */
+/** States across the steps where each command can be accepted: with hired hands, without, and after a raid. */
 function scenarioStates(): GameState[] {
-  const out: GameState[] = [];
-  const keep = (s: GameState): GameState => (out.push(s), s);
-  let s = keep(createGame(config())); // planning round 1
-  s = keep(run(s, ...s.playerOrder.map((id) => mv(id, "lobby"))));
-  s = keep(run(s, round(s))); // round 1's alibi window (design §10)
-  expect(s.phase.kind).toBe("alibi");
-  s = keep(run(s, { type: "postAlibi", player: "p8", round: 1, room: "lobby" }));
-  s = keep(run(s, { type: "advance", deadline: { kind: "alibi", round: 1 } })); // planning round 2
-  expect(s.phase.kind).toBe("planning");
-  const planning = out[0] as GameState; // nobody has locked in yet (a move is final, design §3.2)
-  keep({ ...planning, card: { round: planning.round, id: "lockdown", room: "vault" } });
-  const { office: _off, ...bells } = planning.bells;
-  keep({ ...planning, bells, taped: { office: planning.round + 1 } });
-  return out;
+  const start = game(4, { handsPerPlayer: 2 });
+  const rooftop = ["rooftop", 0, ["lobby", "office"]] as const;
+  const revealed = reveal(start, [["vault", 1, ["vault", "lobby"]], rooftop, rooftop, rooftop]);
+  const raided = reveal(game(4, { alarm: { bulbs: 1 } }), ["office", "office", "lobby", "rooftop"]);
+  expect([start, timeout(start), revealed, raided].map((s) => s.phase.kind)).toEqual(["move", "alibi", "vote", "vote"]);
+  return [start, timeout(start), revealed, raided, play(game(12), Array.from({ length: 12 }, (_, i) => (i % 2 ? "vault" : "lobby")))];
 }
 
 /** A command that is meant to be accepted in `s`, for every command type and every field it reads. */
 function baseCommands(s: GameState): Record<string, unknown>[] {
-  const room = s.rooms.find((r) => r !== "security") as string;
-  const out: Record<string, unknown>[] = [{ type: "abortGame" }]; // no fields to mutate. design §6.2
+  const { round } = s;
+  const out: Record<string, unknown>[] = [{ type: "abortGame" }]; // no fields to mutate
   for (const player of s.playerOrder) {
-    out.push(mv(player, room));
-    if (s.rooms.includes("security")) out.push({ type: "submitMove", player, move: { ...fullGrab("security"), watch: room } });
-    out.push({ type: "postAlibi", player, round: s.resolvedRound, room });
+    const hands = Array.from({ length: s.players[player]?.hands ?? 0 }, () => "lobby");
+    for (const room of ["vault", "security"]) out.push(move(player, [room, 0, hands]) as Record<string, unknown>);
+    out.push({ type: "postAlibi", player, round, room: "vault" });
+    out.push({ type: "castVote", player, round, target: s.playerOrder.find((id) => id !== player && !s.raided.includes(id)) });
   }
-  out.push({ type: "advance", deadline: { kind: "round", round: s.round } });
-  out.push({ type: "advance", deadline: { kind: "alibi", round: s.resolvedRound } });
+  for (const kind of ["move", "alibi", "vote"]) out.push({ type: "advance", deadline: { kind, round } });
   return out;
 }
 
@@ -146,6 +114,8 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
+const isNone = (hostile: unknown): boolean => hostile === ABSENT || hostile === undefined || (Array.isArray(hostile) && hostile.length === 0);
+
 const describeValue = (v: unknown): string => {
   if (v === ABSENT) return "(left out)";
   try {
@@ -174,9 +144,11 @@ describe("hostile command values are refused, never thrown — design §17.2", (
           for (const hostile of hostileFor(path, get(base, path))) {
             attempts++;
             const command = withValue(base, path, hostile);
-            const where = `${key} = ${describeValue(hostile)} in phase ${state.phase.kind}`;
+            const where = `${key} = ${describeValue(hostile)} in the ${state.phase.kind} step`;
             try {
               const r = handleCommand(state, command);
+              // A skip is a real vote (core §3.4), and with no hired hands `hands` may be left out or empty (core §8).
+              if (r.ok && ((key === "castVote.target" && hostile === null) || (key === "submitMove.move.hands" && state.players.p0?.hands === 0 && isNone(hostile)))) continue;
               if (r.ok) failures.push(`accepted: ${where}`);
               else if (typeof r.reason !== "string" || r.reason === "") failures.push(`no reason: ${where}`);
             } catch (err) {

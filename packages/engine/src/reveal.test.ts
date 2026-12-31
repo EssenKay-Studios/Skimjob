@@ -1,71 +1,50 @@
-// The end-of-game reveal summary (design §8, §15.5).
+// The end-of-game reveal summary. core §4, §6.2
 import { describe, expect, it } from "vitest";
-import type { GameConfig, GameEvent, Outcome, RankEntry } from "./types";
-import { PUBLIC, privateTo } from "./types";
-import { revealSummary } from "./reveal";
-import { createGame } from "./setup";
 import { viewFor } from "./view";
+import type { ContentOverrides } from "./types";
+import { game, move, play, reveal, run, timeout, vote } from "./play.testkit";
 
-const started = (round: number): GameEvent => ({ type: "roundStarted", visibility: PUBLIC, round });
-const rank = (player: string, stash: number): RankEntry => ({ player, stash });
+/** 3 players with 1 hired hand each, and a bank of 18 that runs low below 9. */
+const crewGame = (o?: ContentOverrides) => game(3, { handsPerPlayer: 1, bank: { coinsPerPlayer: 6 }, ...o });
 
-/** A three-seat game. */
-const SETUP: GameEvent[] = [
-  {
-    type: "gameCreated",
-    visibility: PUBLIC,
-    players: ["p0", "p1", "p2"].map((id) => ({ id, name: id, isBot: true })),
-    job: "bank",
-    ruleset: "simplified",
-    eventsEnabled: false,
-    contentVersion: "test",
-    contentOverrides: null,
-  },
-];
-const success = (ranking: RankEntry[]): Outcome => ({ result: "success", ranking, winners: [ranking[0]?.player ?? ""], getaway: 0 });
+describe("the reveal summary — core §6.2", () => {
+  let s = crewGame();
+  s = vote(reveal(s, [["vault", 3, ["lobby"]], ["office", 0, ["vault"]], ["lobby", 1, ["rooftop"]]], { p0: "lobby" }), { p1: "p0", p2: "p1" });
+  s = vote(timeout(timeout(run(s, move("p0", ["vault", 1, ["office"]]), move("p1", ["vault", 0, ["office"]])))));
+  const summary = viewFor(s, "p2").reveal?.summary;
 
-describe("reveal summary — design §13", () => {
-
-  // design §3.3, §15.5: a missed move is played like any other and marked as missed.
-  it("marks a default move as missed (design §3.3, §15.5)", () => {
-    const grab = (p: string, room: string): GameEvent => ({ type: "coinsGrabbed", visibility: privateTo(p), player: p, round: 2, room, duffel: 1, pocket: 0, seized: 0 });
-    const log: GameEvent[] = [
-      ...SETUP,
-      started(2),
-      { type: "defaultMoveAssigned", visibility: privateTo("p2"), player: "p2", round: 2, move: { room: "lobby", duffel: 1, pocket: 0 } },
-      grab("p0", "office"),
-      grab("p2", "lobby"),
-    ];
-    const round = revealSummary(log, success([rank("p0", 0)])).rounds.find((r) => r.round === 2);
-    expect(round?.moves.map((m) => [m.player, m.room, m.missed])).toEqual([
-      ["p0", "office", false],
-      ["p2", "lobby", true],
+  it("shows every player's place, total and kept coins; equal totals share a place", () => {
+    expect(s.phase.kind).toBe("ended");
+    expect(summary?.seats.map((x) => [x.player, x.place, x.winner, x.kept])).toEqual([
+      ["p1", 1, true, 0],
+      ["p0", 2, false, 1],
+      ["p2", 3, false, 1],
     ]);
+    const tied = play(crewGame(), [["rooftop", 0, ["rooftop"]], ["rooftop", 0, ["rooftop"]], ["rooftop", 0, ["rooftop"]]]);
+    expect(viewFor(tied, "p0").reveal?.summary.seats.map((x) => x.place)).toEqual([1, 1, 1]);
   });
 
-  it("says who won and why: the top group on a success, nobody on a failure by theft (design §8)", () => {
-    const tied = [rank("p0", 5), rank("p1", 5), rank("p2", 1)];
-    expect(revealSummary(SETUP, { result: "success", ranking: tied, winners: ["p0", "p1"], getaway: 0 }).ending).toMatchObject({ topGroup: ["p0", "p1"], why: "success" });
-    const nobody = revealSummary(SETUP, { result: "failed", reason: "theft", ranking: tied, winners: [], getaway: 0 });
-    expect(nobody.ending).toEqual({ result: "failed", reason: "theft", topGroup: ["p0", "p1"], winners: [], why: "failedNobody" });
-    expect(nobody.seats.map((x) => [x.place, x.topGroup, x.winner])).toEqual([
-      [1, true, false],
-      [2, true, false],
-      [3, false, false],
+  it("shows each round as it was: true rooms, pockets, what was caught, alibis and hired hands", () => {
+    expect(summary?.rounds.map((r) => r.round)).toEqual([1, 2]);
+    expect(summary?.rounds[0]?.moves).toEqual([
+      { player: "p0", room: "vault", duffel: 0, pocket: 3, lost: 0, caught: 3, missed: false, alibi: "lobby", hands: ["lobby"] },
+      { player: "p1", room: "office", duffel: 2, pocket: 0, lost: 0, caught: 0, missed: false, alibi: "office", hands: ["vault"] },
+      { player: "p2", room: "lobby", duffel: 0, pocket: 1, lost: 0, caught: 0, missed: false, alibi: "lobby", hands: ["rooftop"] },
     ]);
+    expect(summary?.rounds[0]?.votes).toHaveLength(2);
+    expect(summary?.rounds[1]?.moves[2]).toMatchObject({ room: "rooftop", missed: true, alibi: "rooftop", hands: ["rooftop"] });
   });
-});
 
-describe("reveal summary leaks nothing — design §13, §17.2", () => {
+  it("the totals after each round end at the final ranking", () => {
+    expect(summary?.rounds[0]?.totals).toEqual({ p0: 0, p1: 3 + 1, p2: 1 - 1 });
+    expect(summary?.rounds.at(-1)?.totals).toEqual(Object.fromEntries(summary?.seats.map((x) => [x.player, x.total]) ?? []));
+  });
 
-  it("is not in any view before the game ends", () => {
-    const cfg: GameConfig = {
-      seed: "reveal-null",
-      players: [0, 1, 2, 3].map((i) => ({ id: `p${i}`, name: `P${i}`, isBot: false })),
-      job: "bank",
-      eventsEnabled: true,
-    };
-    const state = createGame(cfg);
-    for (const p of state.playerOrder) expect(viewFor(state, p).reveal).toBeNull();
+  it("a raid's round shows what was lost and who was in it", () => {
+    const bust = reveal(crewGame({ alarm: { bulbs: 2, bustStars: 1 } }), [["vault", 2, ["vault"]], ["vault", 0, ["lobby"]], ["rooftop", 0, ["rooftop"]]]);
+    const round = viewFor(bust, "p0").reveal?.summary.rounds[0];
+    expect(round?.moves[0]).toMatchObject({ duffel: 0, pocket: 0, lost: 3 });
+    expect(round?.raids.map((r) => r.players)).toEqual([["p0", "p1"]]);
+    expect(round?.settled).toBeNull();
   });
 });
