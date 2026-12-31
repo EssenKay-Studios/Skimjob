@@ -5,10 +5,10 @@ export const CONTENT_VERSION = "0.31.0";
 // Content identifiers. Plain strings so new rooms/jobs are pure data;
 // their definitions are in rooms.ts and jobs.ts.
 
-/** A room in a job, e.g. "vault", "office", "lobby", "security", "rooftop". design §6 */
+/** A room in a job, e.g. "vault", "office", "lobby", "security", "rooftop". core §2 */
 export type RoomId = string;
 
-/** A job (location), e.g. "bank". design §9 */
+/** A job (location), e.g. "bank". */
 export type JobId = string;
 
 export * from "./rooms";
