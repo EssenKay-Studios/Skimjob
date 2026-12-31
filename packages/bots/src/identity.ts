@@ -1,4 +1,4 @@
-// A bot's hidden identity: an action personality and a chat voice, drawn from
+// A bot's hidden identity: a play style and a chat voice, drawn from
 // the game seed, so replays and tests stay stable. design §15.1
 import { VOICES } from "@skimjob/content";
 import { pick, seedRng } from "@skimjob/engine";

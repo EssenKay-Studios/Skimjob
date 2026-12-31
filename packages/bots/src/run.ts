@@ -1,15 +1,13 @@
 // Plays one all-bot game to the end: the engine plus agents, with a minimal
-// stand-in for the server's scheduler (every deadline passes as soon as each
+// stand-in for the server's scheduler (a step's timer runs out as soon as each
 // agent has had its say). For bot tests and the simulator.
 //
 // Only the scheduler here reads the full game state, as the real server does;
-// agents only ever get viewFor() output. design §19.3
+// agents only ever get viewFor() output. core §3, §4
 import {
-  isOver,
   createGame,
   handleCommand,
   viewFor,
-  type Command,
   type GameConfig,
   type GameState,
   type PlayerCommand,
@@ -18,8 +16,6 @@ import {
 } from "@skimjob/engine";
 import { createBot, type Agent } from "./bot";
 import type { Personality } from "./personalities";
-import { planOrder, settlePlans, toldHeard } from "./plan";
-import type { Heard } from "./whisper";
 
 export interface Rejection {
   readonly player: PlayerId;
@@ -32,85 +28,43 @@ export interface BotGameResult {
   readonly state: GameState;
   /** Agent commands the engine refused. A correct bot makes none. */
   readonly rejections: readonly Rejection[];
-  /** Scheduler steps taken. */
-  readonly steps: number;
 }
 
-export interface BotGameOptions {
-  /** Give up (throw) after this many steps; a game takes about 30. */
-  readonly maxSteps?: number;
+/** Give up after this many steps (three a round); a game takes about 25. There is no round cap (core §6.1). */
+const MAX_STEPS = 600;
+
+/** One bot per seat, each with its own seed derived from `seed` and its seat id. */
+export function createBots(seats: readonly PlayerSeat[], personalityFor: (seat: PlayerSeat, index: number) => Personality, seed: string): Agent[] {
+  return seats.map((seat, i) => createBot({ player: seat.id, personality: personalityFor(seat, i), seed: `${seed}/${seat.id}` }));
 }
 
 /**
- * One bot per seat, each with its own seed derived from `seed` and its seat id,
- * and one shared `crewSeed` for the crew's hunch (from `seed`, which the
- * players never see: the sim and tests pass the game's seed).
+ * Run a game to the end. In each step every agent, in seat order, sees its view
+ * and sends its commands. The engine ends the step once everyone has acted; if
+ * someone has not (a seat with no agent), its timer runs out, as for an absent player.
  */
-export function createBots(
-  seats: readonly PlayerSeat[],
-  personalityFor: (seat: PlayerSeat, index: number) => Personality,
-  seed: string,
-): Agent[] {
-  return seats.map((seat, i) => createBot({ player: seat.id, personality: personalityFor(seat, i), seed: `${seed}/${seat.id}`, crewSeed: crewSeedOf(seed) }));
-}
-
-/** The crew's hidden seed in an all-bot game: from the game's secret seed. */
-const crewSeedOf = (seed: string) => `${seed}/crew`;
-
-/**
- * Run a game to the end. A round's planning starts with the plan step (design
- * §19.3): the agents that plan settle their rooms and even shares in the
- * round's order (`settlePlans`) and tell each other (whispers, kept in memory
- * here); with no people to wait for they lock in at once. Each
- * step, every agent (in seat order) sees its view and what was told to it,
- * and sends its commands; then one deadline passes: the round resolves or its
- * alibi window closes. Seats without an agent just get default moves, like an
- * absent player.
- */
-export function runBotGame(config: GameConfig, agents: readonly Agent[], options: BotGameOptions = {}): BotGameResult {
-  const maxSteps = options.maxSteps ?? 200;
+export function runBotGame(config: GameConfig, agents: readonly Agent[]): BotGameResult {
   let state = createGame(config);
   for (const agent of agents) {
     if (!state.playerOrder.includes(agent.player)) throw new Error(`agent for unknown seat ${agent.player}`);
   }
   const rejections: Rejection[] = [];
-  const heard = new Map<PlayerId, Heard[]>(agents.map((a) => [a.player, []]));
-  let planned = 0;
-  const system = (command: Command): void => {
-    const r = handleCommand(state, command);
-    if (!r.ok) throw new Error(`scheduler command refused: ${JSON.stringify(command)}: ${r.reason}`);
-    state = r.state;
-  };
-
-  for (let steps = 0; ; steps++) {
-    if (isOver(state.phase)) return { state, rejections, steps };
-    if (steps >= maxSteps) throw new Error(`game not over after ${maxSteps} steps`);
-    if (state.phase.kind === "planning" && planned < state.phase.round) {
-      const round = (planned = state.phase.round);
-      const order = planOrder(crewSeedOf(config.seed), round, agents.filter((a) => a.plan).map((a) => a.player));
-      const plan = (id: PlayerId) => agents.find((a) => a.player === id)!.plan!;
-      // Older rounds' plans are done with (the last one's alibi is in).
-      for (const [id, h] of heard) heard.set(id, h.filter((x) => x.whisper.kind !== "plan" || x.whisper.round >= round));
-      const told = settlePlans(order, (id, so) => plan(id)(viewFor(state, id), [...heard.get(id)!, ...toldHeard(round, so)]));
-      for (const a of agents) heard.get(a.player)!.push(...toldHeard(round, told));
-    }
+  for (let steps = 0; steps < MAX_STEPS; steps++) {
+    const step = state.phase;
+    if (step.kind !== "move" && step.kind !== "alibi" && step.kind !== "vote") return { state, rejections };
+    const open = () => state.phase.kind === step.kind && state.round === step.round;
     for (const agent of agents) {
-      for (const command of agent.act(viewFor(state, agent.player), heard.get(agent.player)!)) {
-        if (isOver(state.phase)) break;
+      if (!open()) break;
+      for (const command of agent.act(viewFor(state, agent.player))) {
         const r = handleCommand(state, command);
         if (r.ok) state = r.state;
         else rejections.push({ player: agent.player, command, reason: r.reason });
       }
     }
-    for (const command of deadlinesDue(state)) system(command);
+    if (!open()) continue;
+    const r = handleCommand(state, { type: "advance", deadline: { kind: step.kind, round: step.round } });
+    if (!r.ok) throw new Error(`the ${step.kind} step of round ${step.round} did not end: ${r.reason}`);
+    state = r.state;
   }
-}
-
-/** The scheduler's next step: the round resolves, or its alibi window closes. */
-export function deadlinesDue(state: GameState): Command[] {
-  const phase = state.phase;
-  if (phase.kind === "planning") return [{ type: "advance", deadline: { kind: "round", round: phase.round } }];
-  // design §10: the bots posted theirs; the alibi window closes.
-  if (phase.kind === "alibi") return [{ type: "advance", deadline: { kind: "alibi", round: phase.round } }];
-  return [];
+  throw new Error(`game not over after ${MAX_STEPS} steps`);
 }
