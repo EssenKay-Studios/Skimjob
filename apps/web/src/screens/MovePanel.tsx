@@ -2,16 +2,20 @@
 // your pocket (MoveForm), with previews (the bell bulbs they light, what the duffel
 // adds to the share, "the bank may run short"). A move is final once locked in: then
 // the panel shows what you took and the round's countdown. core §3.1; design §5.2, §15.6
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Move, PlayerView, RoomId } from "@skimjob/engine";
+import { CrookAvatar } from "../art/Crook";
+import { HIRED_HAND_LOOK } from "../art/crookLooks";
+import { AlarmBell, type AlarmBellProps } from "../components/Bell";
 import { Button } from "../components/Button";
-import { MoveForm } from "../components/MoveForm";
+import { CoinBags } from "../components/CoinBags";
+import { Play } from "../components/icons";
 import { SketchFrame } from "../components/SketchFrame";
 import { Underline } from "../components/Underline";
 import { CountdownBar } from "../components/Countdown";
 import { useCountdown, useCountdownBar, type ClientCommand, type Reply } from "../game/useGame";
 import { defaultRoom, justMissed, roomOptions, rulesetOfView, type Timer } from "../game/hud";
-import { bagsOf, bellPreview, mayRunShort, shareEach } from "../game/move";
+import { bagsOf, bellPreview, mayRunShort, shareEach, type Bags } from "../game/move";
 import { roomName } from "@skimjob/engine";
 
 export interface MovePanelProps {
@@ -147,4 +151,82 @@ function PlanMove({ view, round, timers, offset, send, pick }: MovePanelProps) {
       )}
     </MoveForm>
   );
+}
+
+interface MoveFormProps {
+  readonly round: number;
+  /** The room tapped on the bank, with its coins per visitor; null until one is. */
+  readonly room: { readonly name: string; readonly coins: number } | null;
+  /** Time left to lock in, "1:24"; null while unknown or untimed. */
+  readonly locksIn: string | null;
+  readonly bags: Bags;
+  readonly onBags: (bags: Bags) => void;
+  /** The room's bell, with the bulbs your move would add. */
+  readonly bell: AlarmBellProps | null;
+  /** Above the coins: what the player must know or choose first. */
+  readonly notes?: ReactNode;
+  /** Under the coins. */
+  readonly children?: ReactNode;
+  /** Under the button: that the move is final, and what a miss does. */
+  readonly final: string;
+  readonly canLock: boolean;
+  readonly onLock: () => void;
+}
+
+/** The move being planned: the room, its fixed coins in the two bags, and Lock it in. core §3.1 */
+export function MoveForm({ round, room, locksIn, bags, onBags, bell, notes, children, final, canLock, onLock }: MoveFormProps) {
+  return (
+    <SketchFrame as="section" seed="game-move" radius={18} shadow={0.5} className="panel move" aria-labelledby="move-h">
+      <div className="panel__head">
+        <h2 id="move-h" className="panel__title">
+          <Underline seed={`move-${round}`}>{`Round ${round} · ${room ? room.name : "Pick your room"}`}</Underline>
+        </h2>
+        {locksIn && <span className="meta">locks in {locksIn}</span>}
+      </div>
+      {notes}
+      {/* design §15.6: rooms are picked on the bank only. */}
+      {!room && <p className="hand move__empty">Tap a room on the bank.</p>}
+      {room && (
+        <div className="move__room">
+          <span className="hand">{room.coins > 0 ? `${room.coins} ${room.coins === 1 ? "coin" : "coins"} here` : "No coins here"}</span>
+          {bell && <AlarmBell {...bell} />}
+        </div>
+      )}
+      {room && room.coins > 0 && <CoinBags key={room.name} bags={bags} onBags={onBags} />}
+      {children}
+      <div className="move__foot">
+        <Button variant="primary" seed="lock" icon={<Play />} disabled={!canLock} onClick={onLock} className="move__lock">
+          {room ? "Lock it in" : "Pick a room"}
+        </Button>
+        <p className="meta move__status" aria-live="polite">
+          {final}
+        </p>
+      </div>
+    </SketchFrame>
+  );
+}
+
+/** Your hired hands (small crews only): pick a room for each. A hired hand is a body that takes no coins. core §8 */
+export function HiredHands({ rooms, hands, onPlace }: { rooms: readonly { readonly id: RoomId; readonly name: string }[]; hands: readonly (RoomId | null)[]; onPlace: (hand: number, room: RoomId) => void }) {
+  return hands.map((at, i) => {
+    const name = hands.length === 1 ? "Your hired hand" : `Hired hand ${i + 1}`;
+    return (
+      <div key={i} className="move__watch">
+        <div className="move__hand">
+          <CrookAvatar name={name} look={HIRED_HAND_LOOK} tag="HH" size={40} />
+          <div>
+            <p className="hand">{name}</p>
+            <p className="meta">One more body in a room. Takes no coins.</p>
+          </div>
+        </div>
+        <div className="move__chips" role="group" aria-label={`Room for ${name.toLowerCase()}`}>
+          {rooms.map((r) => (
+            <Button key={r.id} variant="toggle" seed={`hand-${i}-${r.id}`} pressed={at === r.id} onClick={() => onPlace(i, r.id)}>
+              {r.name}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  });
 }

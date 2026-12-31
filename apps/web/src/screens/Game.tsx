@@ -246,7 +246,7 @@ function Board({ view, timers, offset, send, gameId, channel, dmNotices, host }:
   return (
     <MoreInGame.Provider value={() => setRules(true)}>
       <GameShell
-        status={<Hud view={view} timers={timers} offset={offset} skip={skip} />}
+        status={<GameHud view={view} timers={timers} offset={offset} skip={skip} />}
         sheetAction={skip}
         board={<BankBoard view={view} pick={planning !== null && !view.me.move ? pick : null} />}
         dock={
@@ -290,25 +290,54 @@ function Dock({ step, timers, offset, onAct }: { step: NextStep; timers: readonl
   );
 }
 
-function Hud({ view, timers, offset, skip }: { view: PlayerView; timers: readonly Timer[]; offset: number; skip: ReactNode }) {
+function GameHud({ view, timers, offset, skip }: { view: PlayerView; timers: readonly Timer[]; offset: number; skip: ReactNode }) {
   const phase = phaseInfo(view);
   const countdown = useCountdown(timers, phase.timerKey, offset);
-  const bust = bustOf(view);
   const { roundCap, honestyLine } = jobOf(view); // design §6.2, §7.5
+  return (
+    <Hud
+      kicker={view.round > 0 ? `Round ${view.round} of ${roundCap}` : "Setting up"}
+      title={phase.title}
+      countdown={countdown && { ...countdown, label: phase.timerLabel }}
+      skip={skip}
+      kept={pocketOf(view)}
+      total={view.share}
+      bank={{ left: view.bank, start: bankTotal(view) }}
+      honesty={{ ...view.honesty, line: honestyLine }}
+      wanted={{ stars: view.wanted, bust: bustOf(view) }}
+      event={view.card && view.card.round === view.round ? { id: view.card.id, label: eventLabel(view) } : null}
+    />
+  );
+}
+
+interface HudProps {
+  readonly kicker: string;
+  readonly title: string;
+  readonly countdown: { readonly label: string; readonly text: string; readonly paused?: boolean } | null;
+  readonly skip?: ReactNode;
+  /** Your kept coins (private, so only ever yours) and your public total. core §4 */
+  readonly kept: number;
+  readonly total: number;
+  readonly bank: { readonly left: number; readonly start: number };
+  readonly honesty: { readonly reached: number; readonly taken: number; readonly line: number };
+  readonly wanted: { readonly stars: number; readonly bust: number };
+  readonly event?: { readonly id: string; readonly label: string } | null;
+}
+
+/** The status strip, from plain numbers (the gallery's round demo fills it with sample ones). */
+export function Hud({ kicker, title, countdown, skip, kept, total, bank, honesty, wanted, event }: HudProps) {
   return (
     <section className="hud" aria-label="Heist status">
       <div className="hud__phase">
-        <p className="kicker hud__kicker">
-          {view.round > 0 ? `Round ${view.round} of ${roundCap}` : "Setting up"}
-        </p>
-        <h1 className="hud__title">{phase.title}</h1>
+        <p className="kicker hud__kicker">{kicker}</p>
+        <h1 className="hud__title">{title}</h1>
         {countdown && (
           <p className="hud__timer">
             <span className="hud__clock" aria-hidden="true">
               <Clock />
             </span>
             <span className="hud__countdown">
-              {phase.timerLabel} <b className="num">{countdown.text}</b>
+              {countdown.label} <b className="num">{countdown.text}</b>
               {countdown.paused && " (the host paused the game)"}
             </span>
             {/* design §17.3: every person taps to skip the rest of this window. */}
@@ -318,25 +347,23 @@ function Hud({ view, timers, offset, skip }: { view: PlayerView; timers: readonl
       </div>
       <div className="hud__stats">
         <div className="hud__bags">
-          {/* design §7: your pocket (your stash above the share) is private, so this is only ever yours (owner, 19 Nov). */}
           <MoneyBag
             className="hud__pocket"
             kind="pouch"
-            name="Pocket"
+            name="Kept"
             info={{ kind: "term", id: "pocket" }}
-            value={pocketOf(view)}
-            coins={bagCoins(pocketOf(view))}
-            label={`Your pocket: ${pocketOf(view)} coins`}
+            value={kept}
+            coins={bagCoins(kept)}
+            label={`Your kept coins: ${kept}`}
           />
-          {/* design §7.3: the share is public. */}
           <MoneyBag
             className="hud__share"
             kind="duffel"
-            name="Share"
+            name="Total"
             info={{ kind: "term", id: "share" }}
-            value={view.share}
-            coins={bagCoins(view.share)}
-            label={`Share: ${view.share} coins`}
+            value={total}
+            coins={bagCoins(total)}
+            label={`Your public total: ${total} coins`}
           />
           {/* design §6.1: the bank's coins left, public; the safe empties as a share of the starting bank. */}
           <MoneyBag
@@ -344,17 +371,17 @@ function Hud({ view, timers, offset, skip }: { view: PlayerView; timers: readonl
             kind="safe"
             name="Bank"
             info={{ kind: "tip", id: "bank" }}
-            value={view.bank}
-            coins={safeCoins(view.bank, bankTotal(view))}
-            label={`Bank: ${view.bank} coins left`}
+            value={bank.left}
+            coins={safeCoins(bank.left, bank.start)}
+            label={`Bank: ${bank.left} coins left`}
           />
         </div>
         <div className="hud__risk">
           {/* design §7.5: honesty against the line, public. */}
-          <HonestyMeter reached={view.honesty.reached} taken={view.honesty.taken} line={honestyLine} />
+          <HonestyMeter {...honesty} />
           {/* design §5.4: Wanted stars, public; at the bust line the heist is busted (§5.5). */}
           <div className="hud__stat hud__wanted">
-            <WantedStars stars={view.wanted} max={bust} />
+            <WantedStars stars={wanted.stars} max={wanted.bust} />
             <span className="meta">
               Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
             </span>
@@ -362,14 +389,14 @@ function Hud({ view, timers, offset, skip }: { view: PlayerView; timers: readonl
         </div>
       </div>
       {/* design §13, §15.6: this round's event, public, in a strip along the bottom; a tap opens its line (§20.4). */}
-      {view.card && view.card.round === view.round && (
+      {event && (
         <div className="hud__event">
-          <InfoTip info={{ kind: "event", id: view.card.id }}>
+          <InfoTip info={{ kind: "event", id: event.id }}>
             <span className="hud__event-icon" aria-hidden="true">
               <EventCard />
             </span>
             <span>
-              <b>Event:</b> {eventLabel(view)}
+              <b>Event:</b> {event.label}
             </span>
           </InfoTip>
         </div>
