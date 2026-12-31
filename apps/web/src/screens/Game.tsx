@@ -19,7 +19,7 @@ import type { BankRoomId } from "../art/bankLayout";
 import { CrookAvatar } from "../art/Crook";
 import { AlibiPopup } from "../components/AlibiPopup";
 import { CardKey, SnapshotCard } from "../components/SnapshotCard";
-import { snapshotOf, snapshotRounds } from "../game/snapshot";
+import { ownGrab, snapshotOf, snapshotRounds } from "../game/snapshot";
 import { EndingNote, Reveal } from "../components/Reveal";
 import { RulebookSheet } from "../components/Rulebook";
 import { BustedSpot, JobDoneSpot } from "../art/Spots";
@@ -230,7 +230,13 @@ function Board({ view, timers, offset, send, gameId, channel, dmNotices, host }:
           ) : (
             <Actions view={view} timers={timers} offset={offset} send={send} pick={pick} />
           )}
-          {view.reveal && <Reveal summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs} />}
+          {view.reveal && (
+            <Reveal
+              kept={new Map(view.reveal.summary.seats.map((s) => [s.player, s.stash - view.share]))}
+              honesty={{ ...view.honesty, line: jobOf(view).honestyLine }}
+              summary={view.reveal.summary} ctx={ctx} looks={seatLooks(view)} cards={new Map(snapshotRounds(view).map((r) => [r, snapshotOf(view, r)!]))} bulbs={jobOf(view).alarm.bulbs}
+            />
+          )}
         </div>
       ),
     },
@@ -521,10 +527,12 @@ function Actions({ view, timers, offset, send, pick }: BoardProps & { pick: Pick
 function AlibiAsk({ view, timers, offset, send }: { view: PlayerView; timers: readonly Timer[]; offset: number; send: BoardProps["send"] }) {
   const round = alibiDue(view);
   const left = useCountdownBar(timers, round === null ? null : `alibi:${round}`, offset);
+  const grab = round === null ? null : ownGrab(view, round);
   return (
     <AlibiPopup
       round={round}
       rooms={roomOptions(view)}
+      mine={grab && { room: grab.room, took: grab.took, putIn: grab.duffel }}
       left={left}
       onPost={async (r, room) => void (await send({ type: "postAlibi", round: r, room }, "Alibi posted."))}
     />

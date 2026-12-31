@@ -19,6 +19,8 @@ export interface SnapshotCrook {
 export interface SnapshotRoom {
   readonly id: RoomId;
   readonly name: string;
+  /** Bodies inside this round, players and hired hands together (the old engine doesn't count them). core §3.3 */
+  readonly inside?: number;
   /** Lit bulbs as the round rang them; null while taped off (no bell). */
   readonly bell: number | null;
   /** The room's bell kind: the Rooftop and Security show their icon, not bulbs. design §3.1, §5.6 */
@@ -47,6 +49,12 @@ export interface Snapshot {
 const inRound = <T extends PublicEvent["type"]>(view: PlayerView, type: T, round: number) =>
   view.ledger.flatMap(({ event: e }) => (e.type === type && "round" in e && e.round === round ? [e as Extract<PublicEvent, { type: T }>] : []));
 
+/** Your own grab in `round`, from your case file. */
+export function ownGrab(view: PlayerView, round: number): Snapshot["mine"] {
+  const grab = view.caseFile.find(({ event: e }) => e.type === "coinsGrabbed" && e.player === view.me.id && e.round === round)?.event;
+  return grab?.type === "coinsGrabbed" ? { room: grab.room, took: grab.duffel + grab.pocket + grab.seized, duffel: grab.duffel, pocket: grab.pocket, seized: grab.seized } : null;
+}
+
 /** The rounds that have a card: their alibi window has closed. design §10 */
 export const snapshotRounds = (view: PlayerView): number[] => view.ledger.flatMap(({ event: e }) => (e.type === "alibiWindowClosed" ? [e.round] : []));
 
@@ -71,7 +79,5 @@ export function snapshotOf(view: PlayerView, round: number): Snapshot | null {
   const floors = bankLayout(view.rooms, "wide").storeys.flatMap((s) => (s.rooms.length ? [s.rooms.map(room)] : []));
   const card = inRound(view, "eventFlipped", round)[0]?.card ?? null;
   const resolved = inRound(view, "roundResolved", round)[0];
-  const grab = view.caseFile.find(({ event: e }) => e.type === "coinsGrabbed" && e.player === view.me.id && e.round === round)?.event;
-  const mine = grab?.type === "coinsGrabbed" ? { room: grab.room, took: grab.duffel + grab.pocket + grab.seized, duffel: grab.duffel, pocket: grab.pocket, seized: grab.seized } : null;
-  return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0, mine };
+  return { round, floors, card, taken: resolved?.taken ?? 0, missing: resolved?.missing ?? 0, mine: ownGrab(view, round) };
 }

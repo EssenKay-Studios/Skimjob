@@ -3,7 +3,7 @@ import { createGame, viewFor, type GameConfig, type PlayerView } from "@skimjob/
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MovePanel, type MoveDraft } from "./MovePanel";
+import { HiredHands, MovePanel, type MoveDraft } from "./MovePanel";
 
 const NO_DRAFT: MoveDraft = { pocket: 0, watch: null };
 
@@ -63,6 +63,13 @@ describe("the move panel", () => {
 
   it("says which rooms are closed and why (design §5.3)", () => {
     expect(html({ ...viewOf(), taped: { vault: 3 } })).toContain("Vault: Taped off through round 3");
+  });
+
+  it("gives each hired hand its own row of rooms (core §8)", () => {
+    const rooms = [{ id: "office", name: "Office" }, { id: "rooftop", name: "Rooftop" }];
+    const out = renderToStaticMarkup(createElement(HiredHands, { rooms, hands: ["office", null], onPlace: () => {} }));
+    expect(out.match(/role="group"/g)).toHaveLength(2);
+    expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
   });
 
   it("once locked in, the move is final: what you grabbed and the round's countdown, no lock button (design §3.2, §15.6)", () => {

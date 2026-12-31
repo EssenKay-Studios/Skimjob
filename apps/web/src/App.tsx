@@ -15,6 +15,7 @@ import { navigate, usePath } from "./router";
 // production bundle.
 const Gallery = import.meta.env.DEV ? lazy(() => import("./screens/Gallery").then((m) => ({ default: m.Gallery }))) : null;
 const ShellDemo = import.meta.env.DEV ? lazy(() => import("./screens/GalleryShell").then((m) => ({ default: m.ShellDemo }))) : null;
+const RoundDemo = import.meta.env.DEV ? lazy(() => import("./screens/GalleryRound").then((m) => ({ default: m.RoundDemo }))) : null;
 
 const RevealDemo = import.meta.env.DEV
   ? lazy(() =>
@@ -75,6 +76,10 @@ export function App() {
       ) : route === "/dev/gallery/shell" && ShellDemo ? (
         <Suspense fallback={null}>
           <ShellDemo />
+        </Suspense>
+      ) : route === "/dev/gallery/round" && RoundDemo ? (
+        <Suspense fallback={null}>
+          <RoundDemo />
         </Suspense>
       ) : route === "/dev/gallery/reveal" && RevealDemo ? (
         <Suspense fallback={null}>

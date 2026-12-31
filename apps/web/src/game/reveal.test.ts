@@ -69,13 +69,16 @@ describe("<Reveal>", () => {
     missing: 4,
     mine: null,
   };
-  const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), cards: new Map([[1, card1]]), bulbs: 5 }));
+  const html = renderToStaticMarkup(createElement(Reveal, { summary, ctx, looks: new Map(), cards: new Map([[1, card1]]), bulbs: 5, kept: new Map([["p2", 3]]), honesty: { reached: 7, taken: 11, line: 0.5 } }));
 
   it("opens every seat, marks the winner and voids the rest on a failure", () => {
     for (const name of ["Ben", "You", "Cy"]) expect(html).toContain(`<b>${name}</b>`);
     expect(html).toContain(">Winner<");
     expect(html.match(/reveal__void/g)).toHaveLength(2);
-    expect(html).toContain("stash over time: 4, 9");
+    expect(html).toContain("total over time: 4, 9");
+    // core §6.2: the kept coins come out, beside the public rest of the total.
+    expect(html).toMatch(/Public total<\/dt><dd class="num">6<.*?Kept, hidden until now<\/dt><dd class="num">3</);
+    expect(html).toContain("line 50%");
   });
 
   it("shows the first round with the real room, the lie and the raid", () => {
@@ -94,7 +97,7 @@ describe("<Reveal>", () => {
   });
 
   it("says the last round had no alibi window (design §10.1)", () => {
-    const last = renderToStaticMarkup(createElement(Reveal, { summary: { ...summary, rounds: summary.rounds.slice(1) }, ctx, looks: new Map(), cards: new Map(), bulbs: 5 }));
+    const last = renderToStaticMarkup(createElement(Reveal, { summary: { ...summary, rounds: summary.rounds.slice(1) }, ctx, looks: new Map(), cards: new Map(), bulbs: 5, kept: new Map(), honesty: { reached: 0, taken: 0, line: 0.5 } }));
     expect(last).toContain("No alibi window: the game ended.");
     expect(html).not.toContain("No alibi window");
   });

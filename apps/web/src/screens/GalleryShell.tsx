@@ -72,6 +72,9 @@ export function ShellSection() {
         <Button variant="primary" seed="g-shell-open" onClick={() => navigate("/dev/gallery/shell")}>
           Open the shell demo
         </Button>
+        <Button variant="primary" seed="g-round-open" onClick={() => navigate("/dev/gallery/round")}>
+          Open the new round
+        </Button>
         <Button variant="secondary" seed="g-sheet-open" onClick={() => setOpen(true)}>
           Open a bottom sheet
         </Button>

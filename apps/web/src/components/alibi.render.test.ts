@@ -5,14 +5,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SeatLook } from "../game/board";
 import type { Snapshot } from "../game/snapshot";
-import { AlibiPopup } from "./AlibiPopup";
+import { AlibiPopup, type AlibiPopupProps } from "./AlibiPopup";
 import { CardKey, SnapshotCard } from "./SnapshotCard";
+import { Scoreboard, VotePanel } from "./VotePanel";
 
 const rooms = [
-  { id: "vault", name: "Vault" },
-  { id: "lobby", name: "Lobby" },
+  { id: "vault", name: "Vault", coins: 3 },
+  { id: "lobby", name: "Lobby", coins: 1 },
 ];
-const popup = (round: number | null) => renderToStaticMarkup(createElement(AlibiPopup, { round, rooms, left: { text: "0:14", share: 0.5 }, onPost: async () => {} }));
+const popup = (round: number | null, mine: AlibiPopupProps["mine"] = null) => renderToStaticMarkup(createElement(AlibiPopup, { round, rooms, mine, left: { text: "0:14", share: 0.5 }, onPost: async () => {} }));
 
 describe("the alibi pop-up (design §10)", () => {
   it("asks where you were, with the countdown and a tile per room, and waits for a pick", () => {
@@ -22,8 +23,16 @@ describe("the alibi pop-up (design §10)", () => {
     expect(out).toContain("closes in <b class=\"num\">0:14</b>");
     expect(out).toContain("--left:50%");
     expect(out.match(/class="alibi__tile"/g)).toHaveLength(2);
-    expect(out).toContain("Up to 3 coins"); // the room's note, from content
+    expect(out).toContain("3 coins");
     expect(out).toMatch(/disabled=""[^>]*>.*Pick a room/);
+  });
+
+  it("reminds you, privately, what you did, starts on your real room and marks the rooms that fit your hand-in (core §3.2)", () => {
+    const out = popup(3, { room: "vault", took: 3, putIn: 1 });
+    expect(out.replace(/<[^>]+>/g, "")).toContain("Only youYou were in the Vault: took 3, put in 1.");
+    expect(out).toContain("I was in the Vault");
+    expect(out.match(/fits your/g)).toHaveLength(1);
+    expect(out).toMatch(/Lobby<\/span><span class="alibi__note">1 coin<b class="alibi__fits">/);
   });
 
   it("has no close button: its only buttons are the tiles, the post and the InfoTip's own", () => {
@@ -64,8 +73,8 @@ describe("the snapshot card (design §10)", () => {
 
   it("rings a said crook dashed and a no-alibi crook solid; nobody can be tapped", () => {
     const out = card();
-    expect(out).toMatch(/<span class="snap__crook snap__crook--says">.*?title="Ava says the Vault"/);
-    expect(out).toMatch(/<span class="snap__crook snap__crook--fact">.*?title="Ben gave no alibi: in the Vault"/);
+    expect(out).toMatch(/<span class="snap__crook snap__crook--says">.*?aria-label="Ava says the Vault"/);
+    expect(out).toMatch(/<span class="snap__crook snap__crook--fact">.*?aria-label="Ben gave no alibi: in the Vault"/);
     expect(out).not.toContain("<button class=\"snap__crook");
   });
 
@@ -81,6 +90,13 @@ describe("the snapshot card (design §10)", () => {
     // design §10.2: the coins taken, then how many reached the duffel and how many never did.
     expect(out).toContain("11 coins</b> taken from the bank");
     expect(out).toMatch(/7<\/span> reached the duffel · <b class="num snap__lost">4 coins<\/b> never did/);
+  });
+
+  it("shows each room's head-count and flags only a room more players claim than were inside (core §3.3)", () => {
+    const counted = (inside: number) => renderToStaticMarkup(createElement(SnapshotCard, { snap: { ...snap, floors: [[{ ...snap.floors[1]![1]!, inside }]] }, crew, me: "p1", bulbs: 5 }));
+    expect(counted(1)).toContain("1 inside");
+    expect(counted(1)).not.toContain("add up");
+    expect(counted(0)).toContain("doesn&#x27;t add up");
   });
 
   it("shows your own grab, private to you (§10.2, #378)", () => {
@@ -125,6 +141,22 @@ describe("the card's key (design §10)", () => {
     for (const t of ["says", "no alibi"]) expect(out).toContain(t);
     expect(out.match(/<li>/g)).toHaveLength(2);
     expect(out).toContain("A room that rang with nobody saying they were there doesn&#x27;t add up.");
+  });
+});
+
+describe("the scoreboard and the vote (core §3.3, §3.4)", () => {
+  it("lists what each player put in, their total and its change", () => {
+    const out = renderToStaticMarkup(createElement(Scoreboard, { crew, me: "p1", scores: [{ player: "p1", putIn: 2, total: 5 }, { player: "p2", putIn: 0, total: -1, change: -2 }] }));
+    expect(out.replace(/<title>.*?<\/title>|<[^>]+>/g, " ")).toMatch(/You\s+2\s+5\s.*Ava\s+0\s+-1\s+−2/);
+  });
+
+  it("offers every other player and Skip, never you, says what a miss costs and ticks who has voted", () => {
+    const out = renderToStaticMarkup(createElement(VotePanel, { crew, me: "p1", notes: new Map(), done: ["p2"], cost: 2, left: { text: "0:38", share: 0.5 }, onVote: () => {} }));
+    expect(out.match(/class="alibi__tile"/g)).toHaveLength(crew.size);
+    expect(out).toContain("Skip");
+    expect(out).toContain("2 coins</b>");
+    expect(out).toContain("1 of 4 voted");
+    expect(out.match(/crook-avatar--ready/g)).toHaveLength(1);
   });
 });
 

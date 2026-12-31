@@ -184,6 +184,59 @@
   font-weight: 600;
 }
 
+/* Who has acted in the step, in the panel that waits on them. */
+.seat-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.seat-ticks__row {
+  display: flex;
+  gap: 8px;
+}
+/* The scoreboard. */
+.scores {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink);
+}
+.scores th {
+  font-weight: inherit;
+  text-align: left;
+}
+.scores :is(th, td):not(:first-child) {
+  padding-left: 10px;
+  text-align: right;
+}
+.scores tbody tr {
+  border-top: 1.3px dashed var(--ink-faint);
+}
+.scores tbody th {
+  padding: 6px 0;
+}
+.scores__who,
+.scores__coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.scores__coins {
+  gap: 3px;
+}
+.scores__coins svg {
+  width: 18px;
+  height: 18px;
+}
+.scores__change {
+  display: block;
+  color: var(--good);
+}
+.scores__change.is-down {
+  color: var(--bad);
+}
+
 /* ---------- Panels ---------- */
 .panel {
   display: grid;

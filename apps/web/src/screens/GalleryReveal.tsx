@@ -187,6 +187,12 @@ const logFor = (ending: Ending): GameEvent[] =>
                 : e,
         );
 
+/** The kept part of each total; the rest was public. */
+const KEPT = new Map([
+  ["p2", 3],
+  ["p3", 2],
+]);
+
 /** The reveal demo's own page. */
 export function RevealDemo() {
   const [ending, setEnding] = useState<Ending>("success");
@@ -223,7 +229,7 @@ export function RevealDemo() {
             { value: true, label: "24 characters" },
           ]}
         />
-        <Reveal key={ending} summary={summary} ctx={ctx} looks={looks} cards={CARDS} bulbs={BANK_JOB.alarm.bulbs} />
+        <Reveal key={ending} summary={summary} ctx={ctx} looks={looks} cards={CARDS} bulbs={BANK_JOB.alarm.bulbs} kept={KEPT} honesty={{ reached: ending === "theft" ? 13 : 31, taken: 41, line: BANK_JOB.honestyLine }} />
       </Section>
     </div>
   );

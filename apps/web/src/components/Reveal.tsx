@@ -1,5 +1,5 @@
 // The end-of-game reveal (design §13, ui-style "End-of-game reveal"): every
-// player's card opened like a manila envelope (place, score, stash over time),
+// player's card opened like a manila envelope (place, total, kept coins, total over time),
 // who won and why, and a round-by-round timeline: each round's card told true
 // (every alibi stamped TRUE or LIE, each liar drawn where they really were,
 // design §18 board 5), the real moves and every hidden action, now in the open.
@@ -30,6 +30,7 @@ import {
 } from "../game/reveal";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
+import { HonestyMeter } from "./HonestyMeter";
 import { Lock } from "./icons";
 import { SketchFrame } from "./SketchFrame";
 import { SnapshotCard } from "./SnapshotCard";
@@ -50,9 +51,12 @@ export interface RevealProps {
   readonly cards: ReadonlyMap<number, Snapshot>;
   /** Bulbs on a bell, from content. */
   readonly bulbs: number;
+  /** Each player's kept coins, shown for the first time; the rest of their total was public. core §6.2 */
+  readonly kept: ReadonlyMap<PlayerId, number>;
+  readonly honesty: { readonly reached: number; readonly taken: number; readonly line: number };
 }
 
-export function Reveal({ summary, ctx, looks, cards, bulbs }: RevealProps) {
+export function Reveal({ summary, ctx, looks, cards, bulbs, kept, honesty }: RevealProps) {
   const failed = summary.ending.result === "failed";
   return (
     <SketchFrame
@@ -69,6 +73,7 @@ export function Reveal({ summary, ctx, looks, cards, bulbs }: RevealProps) {
       <header className="reveal__head">
         <h2 id="reveal-h">The reveal</h2>
         <p className="reveal__why">{whyText(summary.ending, ctx)}</p>
+        <HonestyMeter {...honesty} />
       </header>
       <ol className="reveal__crew" aria-label="Every player, best first">
         {summary.seats.map((s, i) => (
@@ -79,6 +84,7 @@ export function Reveal({ summary, ctx, looks, cards, bulbs }: RevealProps) {
             failed={failed}
             ctx={ctx}
             look={looks.get(s.player)}
+            kept={kept.get(s.player) ?? 0}
             trend={stashTrend(summary, s.player)}
           />
         ))}
@@ -94,6 +100,7 @@ function SeatEnvelope({
   failed,
   ctx,
   look,
+  kept,
   trend,
 }: {
   seat: RevealSeat;
@@ -101,6 +108,7 @@ function SeatEnvelope({
   failed: boolean;
   ctx: DescribeContext;
   look: RevealLook | undefined;
+  kept: number;
   trend: number[];
 }) {
   const you = s.player === ctx.me;
@@ -138,18 +146,22 @@ function SeatEnvelope({
           </span>
           <span className="reveal__score">
             <b className="num">{s.stash}</b>
-            <span className="meta">stash</span>
+            <span className="meta">total</span>
           </span>
         </div>
         <dl className="reveal__facts">
           <div>
-            <dt>Stash</dt>
-            <dd className="num">{s.stash}</dd>
+            <dt>Public total</dt>
+            <dd className="num">{s.stash - kept}</dd>
+          </div>
+          <div className="reveal__kept">
+            <dt>Kept, hidden until now</dt>
+            <dd className="num">{kept}</dd>
           </div>
         </dl>
         <StashLine
           values={trend}
-          label={`${you ? "Your" : `${name}'s`} stash over time: ${trend.join(", ")}`}
+          label={`${you ? "Your" : `${name}'s`} total over time: ${trend.join(", ")}`}
         />
         <div className="reveal__badges">
           {s.winner && <Chip on>Winner</Chip>}
@@ -323,17 +335,17 @@ function RoundSheet({ round, last, ctx, looks, cards, bulbs }: SheetProps & { ro
                   )}
                 </span>
                 <span className="num">
-                  {m.duffel + m.pocket} grabbed · {m.pocket} pocketed
+                  {m.duffel + m.pocket} taken · {m.pocket} pocketed
                 </span>
                 <span className="meta num">
-                  stash {round.stashes[m.player] ?? 0}
+                  total {round.stashes[m.player] ?? 0}
                 </span>
               </span>
             </li>
           ))}
         </ul>
       )}
-      {round.items.length > 0 ? (
+      {round.items.length > 0 && (
         <ul className="reveal__items" aria-label="What happened">
           {round.items.map((it, k) => {
             const hidden = isHidden(it);
@@ -352,8 +364,6 @@ function RoundSheet({ round, last, ctx, looks, cards, bulbs }: SheetProps & { ro
             );
           })}
         </ul>
-      ) : (
-        <p className="meta">Nothing hidden happened.</p>
       )}
     </article>
   );

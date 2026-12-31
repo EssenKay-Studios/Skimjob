@@ -8,6 +8,7 @@
 import type { RoomId } from "@skimjob/content";
 import type { PlayerId } from "@skimjob/engine";
 import { useId, useState, type CSSProperties } from "react";
+import { CrookAvatar } from "../art/Crook";
 import { RoomIcon } from "../art/RoomIcon";
 import { ROOM_WALL } from "../art/rooms";
 import type { BankRoomId } from "../art/bankLayout";
@@ -15,7 +16,6 @@ import type { SeatLook } from "../game/board";
 import { cardName, roomName as roomNameOf } from "@skimjob/engine";
 import type { Snapshot, SnapshotCrook, SnapshotRoom } from "../game/snapshot";
 import { useMedia } from "../game/useMedia";
-import { Avatar } from "./Avatar";
 import { AlarmBell, QuietBell } from "./Bell";
 import { SHELL_WIDE_QUERY } from "./GameShell";
 import { InfoTip } from "./InfoTip";
@@ -37,8 +37,11 @@ export interface SnapshotCardProps {
   readonly truth?: ReadonlyMap<PlayerId, RoomId>;
 }
 
+/** More players say they were in the room than bodies were inside. core §3.3 */
+const overclaimed = (r: SnapshotRoom) => r.inside !== undefined && r.crooks.length > r.inside;
+
 export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.round}, as told`, truth }: SnapshotCardProps) {
-  const size = useMedia(SHELL_WIDE_QUERY) ? 24 : 22;
+  const size = useMedia(SHELL_WIDE_QUERY) ? 30 : 28;
   const headId = useId(); // "This round" and the reveal can show the same round at once
   const name = (p: PlayerId) => crew.get(p)?.name ?? p;
   const said = new Map(snap.floors.flat().flatMap((r) => r.crooks.flatMap((c) => (c.kind === "says" ? [[c.player, r.id] as const] : []))));
@@ -52,7 +55,7 @@ export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.roun
     return (
       <li key={c.player}>
         <span className={`snap__crook snap__crook--${c.kind}`}>
-          <Avatar name={name(c.player)} initials={look?.tag} seat={look?.look} size={size} title={what} />
+          <CrookAvatar name={what} look={look?.look ?? 0} tag={look?.tag} size={size} />
           {stamp && <span className={`snap__stamp snap__stamp--${stamp.toLowerCase()}`}>{stamp}</span>}
         </span>
       </li>
@@ -67,7 +70,7 @@ export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.roun
           <span className="snap__really-h">really:</span>
           {liars.map((p) => (
             <span key={p} className="snap__liar">
-              <Avatar name={name(p)} initials={crew.get(p)?.tag} seat={crew.get(p)?.look} size={size} title={`${p === me ? "You were" : `${name(p)} was`} really in the ${room.name}`} />
+              <CrookAvatar name={`${p === me ? "You were" : `${name(p)} was`} really in the ${room.name}`} look={crew.get(p)?.look ?? 0} tag={crew.get(p)?.tag} size={size} />
             </span>
           ))}
         </li>
@@ -89,14 +92,16 @@ export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.roun
       {snap.floors.map((floor, i) => (
         <div key={i} className="snap__floor">
           {floor.map((r) => (
-            <div key={r.id} className={["snap__room", r.quiet && "is-quiet", r.raided !== null && "is-raided"].filter(Boolean).join(" ")} data-room={r.id} style={{ "--wall": ROOM_WALL[r.id as BankRoomId] ?? "var(--art-wall-roof)" } as CSSProperties}>
+            <div key={r.id} className={["snap__room", (r.quiet || overclaimed(r)) && "is-quiet", r.raided !== null && "is-raided"].filter(Boolean).join(" ")} data-room={r.id} style={{ "--wall": ROOM_WALL[r.id as BankRoomId] ?? "var(--art-wall-roof)" } as CSSProperties}>
               <div className="snap__room-head">
                 <span className="snap__room-title">
                   <RoomIcon room={r.id as BankRoomId} size={16} />
                   <span className="snap__room-name hand">{r.name}</span>
                 </span>
+                {r.inside !== undefined && <span className="snap__inside num">{r.inside} inside</span>}
                 {r.raided !== null ? <span className="snap__raid">raided −{r.raided}</span> : r.bell !== null && (r.kind === "rings" ? <AlarmBell bulbs={bulbs} lit={r.bell} size="xs" /> : <QuietBell kind={r.kind} size="xs" />)}
               </div>
+              {overclaimed(r) && !truth && <p className="snap__quiet">doesn't add up</p>}
               {r.quiet && !truth && <p className="snap__quiet">rang, nobody says they were here</p>}
               <ul className="snap__crooks" aria-label={`Crew in the ${r.name}`}>
                 {r.crooks.map((c) => crook(c, r.name))}

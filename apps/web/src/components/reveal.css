@@ -101,6 +101,14 @@
 .reveal__facts dd {
   margin: 0;
 }
+.reveal__kept {
+  padding: 2px 8px;
+  border-radius: var(--radius-chip);
+  background: var(--clay-l);
+}
+.reveal__facts .reveal__kept dt {
+  color: var(--ink2);
+}
 .reveal__trend {
   color: var(--clay-d);
   max-width: 100%;

@@ -7,7 +7,7 @@ import { roomName, the, type CaseFileEvent, type PlayerId, type PlayerView, type
 import { jobOf, namesOf } from "./hud";
 
 /** The little scene a line carries (art/RecapArt.tsx): a room's own interior. */
-export type RecapArt = "raid" | "wanted" | "cool" | "camera";
+export type RecapArt = "raid" | "wanted" | "cool" | "camera" | "vote";
 
 export interface RecapLine {
   /** Stable within the round (a React key). */
@@ -22,8 +22,11 @@ export interface RecapLine {
   readonly to?: number;
   /** art "camera": the coins taken in the watched room. */
   readonly taken?: number;
-  /** Players the line names, drawn as small avatars in the camera's frame. */
+  /** Players the line names: in the camera's frame, or the voter and their target (art "vote"; without `right`, players who skipped). */
   readonly players?: readonly PlayerId[];
+  /** art "vote": whether it was right, and the coins that moved. core §3.4 */
+  readonly right?: boolean;
+  readonly coins?: number;
   /** Why it happened: the rule behind it, for the line's InfoTip (design §15.6 "Info on everything"). Never who. */
   readonly info: InfoRef;
   /** Private to you (the "Only you" band, your cameras); absent on a public line. */
