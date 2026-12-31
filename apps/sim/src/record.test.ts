@@ -1,144 +1,80 @@
-// Flattening a finished game for the metrics. design §17.4
+// Flattening a finished game for the measures. core §3.4, §6
 import { describe, expect, it } from "vitest";
-import { handleCommand, replay, setupEvents, type Command, type ContentOverrides, type GameConfig, type GameEvent, type GameState } from "@skimjob/engine";
+import { createGame, handleCommand, type ContentOverrides, type GameState } from "@skimjob/engine";
 import { recordGame } from "./record";
 import { runOne } from "./run";
-import { setupGame } from "./crew";
-import { PERSONALITIES, createBots, runBotGame } from "@skimjob/bots";
+import { parseSimArgs } from "./args";
 
-function runBotGameFor(o: SimOptions, n: number, i: number) {
-  const { config, crew } = setupGame(o, n, i);
-  return runBotGame(config, createBots(config.players, (_s, k) => PERSONALITIES[crew[k] as keyof typeof PERSONALITIES], config.seed));
-}
-import { parseSimArgs, type SimOptions } from "./args";
+const IDS = ["p0", "p1", "p2", "p3", "p4", "p5"];
+type Turn = { room: string; pocket?: number; alibi?: string; vote?: string };
 
-const options = (argv: string[] = []): SimOptions => {
-  const r = parseSimArgs(argv);
-  if (r.kind !== "run") throw new Error("bad args");
-  return r.options;
-};
-
-const R6: ContentOverrides = {
-  rooms: { vault: { coins: 6 }, lobby: { coins: 2 } },
-  bank: { coinsPerPlayer: 100 },
-  alarm: { bulbs: 1000 },
-  roundCap: 9,
-};
-
-function config(players: number): GameConfig {
-  return {
-    seed: "record-seed",
-    players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}`, isBot: true })),
-    job: "bank",
-    eventsEnabled: false,
-    // Big grabs, a bank too big to run short and bells too big to raid;
-    // a 9-round cap keeps the script short (design §6.2)
-    contentOverrides: R6,
+/** A 6-player game (no hired hands), one entry a round; whoever is left out hands in the Lobby's coin. */
+function play(rounds: readonly Readonly<Record<string, Turn>>[], contentOverrides: ContentOverrides): GameState {
+  let s = createGame({ seed: "record", players: IDS.map((id) => ({ id, name: id, isBot: true })), job: "bank", contentOverrides });
+  const send = (command: unknown) => {
+    const r = handleCommand(s, command);
+    if (!r.ok) throw new Error(r.reason);
+    s = r.state;
   };
+  for (const turns of rounds) {
+    const { round } = s;
+    const turn = (id: string): Turn => turns[id] ?? { room: "lobby" };
+    for (const player of IDS) send({ type: "submitMove", player, move: { room: turn(player).room, pocket: turn(player).pocket ?? 0 } });
+    for (const player of IDS) send({ type: "postAlibi", player, round, room: turn(player).alibi ?? turn(player).room });
+    if (s.phase.kind === "vote") for (const player of IDS.filter((id) => !s.raided.includes(id))) send({ type: "castVote", player, round, target: turn(player).vote ?? null });
+  }
+  return s;
 }
-
-/** A new game. */
-const fresh = (cfg: GameConfig): GameState => replay(cfg, setupEvents(cfg));
-
-function apply(state: GameState, c: Command): GameState {
-  const r = handleCommand(state, c);
-  if (!r.ok) throw new Error(`rejected ${JSON.stringify(c)}: ${r.reason}`);
-  return r.state;
-}
-/** A full grab of the room's (pinned) coins, `pocket` of them pocketed. design §3.2 */
-const move = (player: string, room: string, pocket = 0): Command => ({ type: "submitMove", player, move: { room, duffel: (R6.rooms?.[room]?.coins ?? 0) - pocket, pocket } });
-/** The round's deadline. */
-const roundDeadline = (s: GameState): Command => ({ type: "advance", deadline: { kind: "round", round: s.round } });
-function run(state: GameState, ...commands: Command[]): GameState {
-  return commands.reduce<GameState>((s, c) => {
-    const r = handleCommand(s, c);
-    if (!r.ok) throw new Error(`rejected ${JSON.stringify(c)}: ${r.reason}`);
-    return r.state;
-  }, state);
-}
-/** Back to planning: the alibi window passes (design §10). */
-function pass(s: GameState): GameState {
-  const p = s.phase;
-  return p.kind === "alibi" ? apply(s, { type: "advance", deadline: { kind: "alibi", round: p.round } }) : s;
-}
+const crew = ["greedy", "light", "careful", "careful", "careful", "careful"] as const;
 
 describe("recordGame — a scripted game", () => {
-  // Rounds 1–3: p0 skims 6 in the Vault every round, p1 skims 1 in the Lobby, p2 hands the Lobby's 2 in (a cut
-  // of 1 each). Then everyone hands in the Lobby's 2 (6 a round, 2 each) to the 9-round cap: share 15. 45 of the
-  // 66 coins taken reached the duffel (design §7.5), so the heist succeeds and p0's 18 pocketed make the biggest stash.
-  const lobby = (st: GameState) => run(pass(st), move("p0", "lobby"), move("p1", "lobby"), move("p2", "lobby"), roundDeadline(pass(st)));
-  let s = fresh(config(3));
-  for (let r = 0; r < 3; r++) s = run(pass(s), move("p0", "vault", 6), move("p1", "lobby", 1), move("p2", "lobby"), roundDeadline(pass(s)));
-  for (let r = 0; r < 6; r++) s = lobby(s);
-  const rec = recordGame(s, ["greedy", "opportunist", "honest"]);
+  // Round 1: p0 skims 2 in the Vault and gets away; p1 votes wrongly. Round 2: p0 skims 2 and p1 catches it. Round 3: nobody takes a coin.
+  const skim: Turn = { room: "vault", pocket: 2, alibi: "lobby" };
+  const idle = Object.fromEntries(IDS.map((id) => [id, { room: "rooftop" }]));
+  const state = play([{ p0: skim, p1: { room: "lobby", vote: "p2" } }, { p0: skim, p1: { room: "lobby", vote: "p0" } }, idle], { alarm: { bulbs: 20 } });
+  const rec = recordGame(state, crew);
 
-  it("records the ending (design §6.2, §8.1, §21 G4)", () => {
-    expect(rec).toMatchObject({ seed: "record-seed", players: 3, result: "success", reason: null, endedRound: 9 });
-    // design §7.5: 45 of the 66 taken were handed in.
-    expect(rec.honesty).toBe(45 / 66);
-    expect(rec.bankLeft).toBe(300 - 66);
-    expect(rec.capWithBankLeft).toBe(true); // at the cap, with over a quarter of the bank left
-    expect(rec.winners).toEqual(["p0"]);
+  it("records the ending, the votes and honesty", () => {
+    expect(rec).toMatchObject({ seed: "record", players: 6, endedBy: "nobodyTook", rounds: 3, raids: 0, votes: 2, wrongVotes: 1, belowLine: false, winners: ["p0"] });
+    expect(rec.honesty).toBe(12 / 16);
   });
 
-  it("records a heist sunk by theft (design §8.4)", () => {
-    const cfg = { ...config(3), contentOverrides: { ...R6, roundCap: 1 } };
-    let t = fresh(cfg);
-    t = run(t, move("p0", "lobby", 2), move("p1", "lobby", 2), move("p2", "lobby"), roundDeadline(t));
-    expect(recordGame(t, ["greedy", "greedy", "honest"])).toMatchObject({ result: "failed", reason: "theft", endedRound: 1, capWithBankLeft: true, winners: [] });
-  });
-
-  it("records each seat's looting and pocketing", () => {
-    const [p0, p1, p2] = rec.playerRecords;
-    expect(p0).toMatchObject({ id: "p0", personality: "greedy", grabbed: 18 + 12, pocketed: 18, stash: 18 + 15, winner: true, winCredit: 1 });
-    expect(p1).toMatchObject({ personality: "opportunist", grabbed: 6 + 12, pocketed: 3, stash: 3 + 15 });
-    expect(p2).toMatchObject({ personality: "honest", grabbed: 6 + 12, pocketed: 0, stash: 15 });
-  });
-
-  it("counts the event cards flipped (design §13)", () => {
-    expect(rec.cards).toBe(0); // events off
-    const flipped: GameEvent = { type: "eventFlipped", visibility: { kind: "public" }, round: 2, card: "audit", room: null };
-    expect(recordGame({ ...s, log: [...s.log, flipped, { ...flipped, round: 5 }] }, ["greedy", "opportunist", "honest"]).cards).toBe(2);
+  it("records what each seat pocketed and what it kept", () => {
+    expect(rec.playerRecords[0]).toMatchObject({ id: "p0", style: "greedy", pocketed: 4, kept: 2, total: 4, winner: true });
+    expect(rec.playerRecords[1]).toMatchObject({ style: "light", pocketed: 0, kept: 0, total: 3, winner: false });
   });
 
   it("refuses a game that isn't over", () => {
-    expect(() => recordGame(fresh(config(3)), ["honest", "honest", "honest"])).toThrow(/isn't over/);
+    expect(() => recordGame(play([{}], { alarm: { bulbs: 20 } }), crew)).toThrow(/isn't over/);
   });
 });
 
-describe("recordGame — bot games agree with the engine's ranking", () => {
-  it("stashes, winners and win credit match gameEnded", () => {
-    const o = options(["-p", "3-12"]);
-    for (const n of [3, 5, 9, 12]) {
-      for (let i = 0; i < 3; i++) {
-        const rec = runOne(o, n, i);
-        const { state } = runBotGameFor(o, n, i);
-        if (state.phase.kind !== "ended") throw new Error("not over");
-        expect(rec.rejections).toBe(0);
-        const engine = new Map(state.phase.outcome.ranking.map((e) => [e.player, e]));
-        for (const p of rec.playerRecords) {
-          expect(p.stash).toBe(engine.get(p.id)?.stash);
-        }
-        expect(rec.playerRecords).toHaveLength(n);
-        const credit = rec.playerRecords.reduce((t, p) => t + p.winCredit, 0);
-        expect(credit).toBeCloseTo(rec.winners.length > 0 ? 1 : 0);
-        for (const p of rec.playerRecords) {
-          expect(p.pocketed).toBeLessThanOrEqual(p.grabbed);
-        }
-      }
+describe("recordGame — other endings", () => {
+  it("a bust with nobody on the Rooftop: no winner, and its coins count as neither taken nor pocketed — core §5.3", () => {
+    const rec = recordGame(play([{ p0: { room: "vault", pocket: 3, alibi: "security" } }], { alarm: { bulbs: 2, bustStars: 1 } }), crew);
+    expect(rec).toMatchObject({ endedBy: "bust", raids: 1, honesty: 1, winners: [] });
+    expect(rec.playerRecords[0]).toMatchObject({ pocketed: 0, kept: 0 });
+  });
+
+  it("honesty below the game's own line — core §6.2", () => {
+    const skims = Object.fromEntries(IDS.map((id) => [id, { room: "lobby", pocket: 1, alibi: "rooftop" }]));
+    const idle = Object.fromEntries(IDS.map((id) => [id, { room: "rooftop" }]));
+    expect(recordGame(play([skims, idle], { alarm: { bulbs: 20 } }), crew)).toMatchObject({ honesty: 0, belowLine: true, winners: [] });
+    expect(recordGame(play([skims, idle], { alarm: { bulbs: 20 }, honestyLine: 0 }), crew).belowLine).toBe(false);
+  });
+});
+
+describe("recordGame — bot games", () => {
+  it("the seats' pocketed coins are the coins honesty is short of", () => {
+    const o = parseSimArgs([]);
+    if (o.kind !== "run") throw new Error("bad args");
+    for (const n of [3, 5, 9, 14]) {
+      const rec = runOne(o.options, n, 0);
+      expect(rec.rejections).toBe(0);
+      expect(rec.playerRecords).toHaveLength(n);
+      const pocketed = rec.playerRecords.reduce((sum, p) => sum + p.pocketed, 0);
+      expect(pocketed > 0).toBe(rec.honesty < 1);
+      for (const p of rec.playerRecords) expect(p.kept).toBeLessThanOrEqual(p.pocketed);
     }
-  });
-});
-
-describe("recordGame — raids, Wanted, Rooftop stalls and the bust (design §5, §21 G2–G4)", () => {
-  it("counts the raids, the final Wanted and the rounds with more than half the crew on the Rooftop", () => {
-    // 2-bulb bells, a bust at 2 stars: round 1 raids the Vault (2 of 3 on the Rooftop: a stall), round 2 the Office (a bust).
-    const cfg = { ...config(3), contentOverrides: { ...R6, alarm: { bulbs: 2, bustStars: 2 } } };
-    let s = fresh(cfg);
-    s = run(s, move("p0", "vault"), move("p1", "rooftop"), move("p2", "rooftop"), roundDeadline(s));
-    const office = (player: string): Command => ({ type: "submitMove", player, move: { room: "office", duffel: 2, pocket: 0 } });
-    s = run(pass(s), office("p0"), move("p1", "rooftop"), office("p2"), roundDeadline(pass(s)));
-    const g = recordGame(s, ["honest", "honest", "honest"]);
-    expect([g.result, g.reason, g.raids, g.wanted, g.stalls, g.endedRound]).toEqual(["failed", "bust", 2, 2, 1, 2]);
   });
 });

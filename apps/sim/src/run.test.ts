@@ -1,9 +1,9 @@
 // Running batches: determinism, settings checks, and content overrides reaching
-// the engine and the bots. design §17.2 (deterministic), §17.4
+// the engine and the bots.
 import { describe, expect, it } from "vitest";
 import { checkOptions, runBatch, runOne } from "./run";
 import { parseSimArgs, type SimOptions } from "./args";
-import { summarize } from "./metrics";
+import { summarize } from "./report";
 
 const options = (argv: string[]): SimOptions => {
   const r = parseSimArgs(argv);
@@ -20,14 +20,14 @@ describe("runBatch", () => {
     expect(records.every((r) => r.rejections === 0)).toBe(true);
   });
 
-  it("same options and seed, same results; another seed, other games (design §17.2)", () => {
+  it("same options and seed, same results; another seed, other games", () => {
     const o = options(["-n", "4", "-p", "5", "-s", "repeat"]);
     expect(runBatch(o)).toEqual(runBatch(o));
     expect(runBatch(options(["-n", "4", "-p", "5", "-s", "other"]))).not.toEqual(runBatch(o));
   });
 
-  it("plays every setting: crew sizes, events, Random bots", () => {
-    for (const argv of [["-p", "9"], ["-p", "11"], ["--events"], ["-b", "random"]]) {
+  it("plays the smallest and biggest crews, and one play style alone", () => {
+    for (const argv of [["-p", "3"], ["-p", "14"], ["-b", "greedy"]]) {
       const o = options(["-n", "2", ...argv]);
       expect(checkOptions(o)).toEqual([]);
       expect(runBatch(o).every((r) => r.rejections === 0)).toBe(true);
@@ -39,26 +39,28 @@ describe("checkOptions — the engine's validateConfig on the sim's settings", (
   it("passes the defaults", () => {
     expect(checkOptions(options([]))).toEqual([]);
   });
-  it("reports bad jobs and overrides (untrusted JSON, design §19.3)", () => {
+  it("reports bad jobs and overrides (untrusted JSON)", () => {
     expect(checkOptions(options(["--job", "casino"]))).toEqual(["unknown job casino"]);
     expect(checkOptions(options(["--overrides", '{"alarm":{"bulbs":"lots"}}']))).toEqual(["contentOverrides.alarm.bulbs must be a whole number, 1 or more"]);
   });
 });
 
-describe("content overrides change the games (design §17.4)", () => {
-  it("bots use the overridden numbers: with 1-coin rooms no bot grabs more than 1 a round, and none is refused", () => {
-    const o = options(["-n", "6", "-p", "6", "--overrides", '{"rooms":{"vault":{"coins":1},"office":{"coins":1},"depositBoxes":{"coins":1},"serverRoom":{"coins":1}}}']);
-    expect(checkOptions(o)).toEqual([]);
-    const records = runBatch(o);
-    expect(records.every((r) => r.rejections === 0)).toBe(true);
-    for (const r of records) for (const p of r.playerRecords) expect(p.grabbed).toBeLessThanOrEqual(r.endedRound); // 12 rounds at most (design §6.2)
+describe("content overrides change the games", () => {
+  it("bots play the overridden numbers: with a bigger bank the games are longer, and none of their commands is refused", () => {
+    const rounds = (argv: string[]) => {
+      const records = runBatch(options(["-n", "6", "-p", "6", ...argv]));
+      expect(records.every((r) => r.rejections === 0)).toBe(true);
+      return records.reduce((sum, r) => sum + r.rounds, 0);
+    };
+    expect(rounds(["--overrides", '{"bank":{"coinsPerPlayer":30}}'])).toBeGreaterThan(rounds([]));
   });
 
-  it("smaller bells mean more raids and busts (design §5)", () => {
-    const base = summarize(runBatch(options(["-n", "20", "-p", "6"]))).overall;
-    const loud = summarize(runBatch(options(["-n", "20", "-p", "6", "--overrides", '{"alarm":{"bulbs":2}}']))).overall;
-    expect(loud.raids.perGame ?? 0).toBeGreaterThan(base.raids.perGame ?? 0);
-    expect(loud.busts).toBeGreaterThan(base.busts);
+  it("smaller bells mean more raids and busts — core §5", () => {
+    const of = (argv: string[]) => summarize(runBatch(options(["-n", "20", "-p", "6", ...argv])))[6]!.measures;
+    const base = of([]);
+    const loud = of(["--overrides", '{"alarm":{"bulbs":2}}']);
+    expect(loud.raids!.rate!).toBeGreaterThan(base.raids!.rate!);
+    expect(loud.bust!.rate!).toBeGreaterThan(base.bust!.rate!);
   });
 
   it("a game's record names its seed", () => {

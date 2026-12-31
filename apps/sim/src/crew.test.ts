@@ -1,4 +1,4 @@
-// Building simulated crews. design §17.4 (bot mix, seed)
+// Building simulated crews.
 import { describe, expect, it } from "vitest";
 import { validateConfig } from "@skimjob/engine";
 import { crewFor, gameSeed, setupGame } from "./crew";
@@ -15,22 +15,22 @@ const options = (argv: string[] = []): SimOptions => {
 
 describe("crewFor — the bot mix by weight", () => {
   it("gives each personality its share of seats", () => {
-    expect(count(crewFor(mix(["honest", 1], ["greedy", 1]), 6, "s"))).toEqual({ honest: 3, greedy: 3 });
-    expect(count(crewFor(mix(["honest", 3], ["greedy", 1]), 8, "s"))).toEqual({ honest: 6, greedy: 2 });
-    expect(crewFor(mix(["random", 1]), 12, "s")).toEqual(Array(12).fill("random"));
+    expect(count(crewFor(mix(["careful", 1], ["greedy", 1]), 6, "s"))).toEqual({ careful: 3, greedy: 3 });
+    expect(count(crewFor(mix(["careful", 3], ["greedy", 1]), 8, "s"))).toEqual({ careful: 6, greedy: 2 });
+    expect(crewFor(mix(["light", 1]), 12, "s")).toEqual(Array(12).fill("light"));
   });
 
   it("is deterministic per seed and always fills the crew", () => {
-    const m = mix(["honest", 1], ["opportunist", 1], ["greedy", 1], ["cautious", 1]);
+    const m = mix(["careful", 1], ["light", 1], ["greedy", 1]);
     expect(crewFor(m, 6, "a")).toEqual(crewFor(m, 6, "a"));
-    for (let n = 3; n <= 12; n++) expect(crewFor(m, n, `n${n}`)).toHaveLength(n);
+    for (let n = 3; n <= 14; n++) expect(crewFor(m, n, `n${n}`)).toHaveLength(n);
   });
 
   it("over many games, leftover seats are shared fairly (no list-order bias)", () => {
-    const m = mix(["honest", 1], ["opportunist", 1], ["greedy", 1], ["cautious", 1]);
+    const m = mix(["careful", 1], ["light", 1], ["greedy", 1]);
     const totals: Record<string, number> = {};
     for (let i = 0; i < 400; i++) for (const p of crewFor(m, 2, `g${i}`)) totals[p] = (totals[p] ?? 0) + 1;
-    for (const k of ["honest", "opportunist", "greedy", "cautious"]) expect(totals[k]).toBeGreaterThan(150);
+    for (const k of ["careful", "light", "greedy"]) expect(totals[k]).toBeGreaterThan(150);
   });
 });
 

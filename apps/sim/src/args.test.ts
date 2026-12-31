@@ -1,4 +1,4 @@
-// Simulator options. design §17.4 "Inputs"
+// Simulator options.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MIX, parseMix, parsePlayerCounts, parseSimArgs, type SimOptions } from "./args";
 
@@ -13,36 +13,36 @@ const error = (argv: string[]): string => {
   return r.message;
 };
 
-describe("player counts — design §17.4 (3–12)", () => {
+describe("player counts — core §2 (3–14)", () => {
   it("takes one count, a range or a list, sorted and deduplicated", () => {
     expect(parsePlayerCounts("6")).toEqual([6]);
-    expect(parsePlayerCounts("3-12")).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(parsePlayerCounts("3-14")).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     expect(parsePlayerCounts("8,4,6,4")).toEqual([4, 6, 8]);
     expect(parsePlayerCounts("3-5,10")).toEqual([3, 4, 5, 10]);
   });
-  it("refuses counts outside 3–12 and junk", () => {
-    expect(parsePlayerCounts("2")).toMatch(/3–12/);
-    expect(parsePlayerCounts("3-13")).toMatch(/3–12/);
+  it("refuses counts outside 3–14 and junk", () => {
+    expect(parsePlayerCounts("2")).toMatch(/3–14/);
+    expect(parsePlayerCounts("3-15")).toMatch(/3–14/);
     expect(parsePlayerCounts("6-4")).toMatch(/range/);
     expect(parsePlayerCounts("six")).toMatch(/bad player count/);
     expect(parsePlayerCounts("")).toMatch(/bad player count/);
   });
 });
 
-describe("bot mix — design §17.3, §17.4", () => {
+describe("bot mix", () => {
   it("takes names with optional weights, case-insensitive", () => {
-    expect(parseMix("honest:2,Greedy")).toEqual([
-      { personality: "honest", weight: 2 },
+    expect(parseMix("careful:2,Greedy")).toEqual([
+      { personality: "careful", weight: 2 },
       { personality: "greedy", weight: 1 },
     ]);
   });
   it("refuses unknown bots, bad weights and repeats", () => {
     expect(parseMix("mole")).toMatch(/unknown bot/);
     expect(parseMix("toString")).toMatch(/unknown bot/);
-    expect(parseMix("honest:0")).toMatch(/bad weight/);
-    expect(parseMix("honest:x")).toMatch(/bad weight/);
-    expect(parseMix("honest:1:2")).toMatch(/unknown bot/);
-    expect(parseMix("honest,honest")).toMatch(/twice/);
+    expect(parseMix("careful:0")).toMatch(/bad weight/);
+    expect(parseMix("careful:x")).toMatch(/bad weight/);
+    expect(parseMix("careful:1:2")).toMatch(/unknown bot/);
+    expect(parseMix("careful,careful")).toMatch(/twice/);
   });
 });
 
@@ -54,7 +54,6 @@ describe("parseSimArgs", () => {
       mix: DEFAULT_MIX,
       seed: "sim",
       job: "bank",
-      eventsEnabled: false,
       contentOverrides: null,
       outDir: "sim-output",
       json: false,
@@ -68,16 +67,14 @@ describe("parseSimArgs", () => {
 
   it("reads every option", () => {
     const o = run([
-      "-n", "7", "-p", "3-4", "-b", "random", "-s", "x", "--job", "bank",
+      "-n", "7", "-p", "3-4", "-b", "light", "-s", "x", "--job", "bank",
       "--out", "here", "--json",
     ]);
     expect(o).toMatchObject({
-      games: 7, playerCounts: [3, 4], mix: [{ personality: "random", weight: 1 }], seed: "x",
+      games: 7, playerCounts: [3, 4], mix: [{ personality: "light", weight: 1 }], seed: "x",
       outDir: "here", json: true,
     });
     expect(run(["--no-files"]).outDir).toBeNull();
-    // design §13: the events deck.
-    expect(run(["--events"]).eventsEnabled).toBe(true);
   });
 
   it("reads overrides inline or from a file, and reports bad JSON", () => {
@@ -89,8 +86,6 @@ describe("parseSimArgs", () => {
   it("refuses bad values and unknown options", () => {
     expect(error(["-n", "0"])).toMatch(/--games/);
     expect(error(["-n", "2.5"])).toMatch(/--games/);
-    // No roles or votes (owner, 30 Dec): their options are gone.
-    for (const gone of ["--role-list", "--votes"]) expect(error([gone, "x"])).toMatch(gone.slice(2));
     expect(error(["--frob"])).toMatch(/frob/);
     expect(error(["stray"])).toMatch(/stray|positional/i);
     // An empty --out would resolve to the directory pnpm was run from (PR #10 QA).

@@ -1,7 +1,7 @@
 // The suite's results don't depend on how the work is split: one thread, two
 // worker threads, or shards merged afterwards all give byte-identical reports,
-// adaptive stopping included. design §17.2 (same seed + same commands = same
-// game); real games and real worker threads, kept small for a shared machine.
+// adaptive stopping included. Same seed + same commands = same
+// game: real games and real worker threads, kept small for a shared machine.
 import { describe, expect, it } from "vitest";
 import { createPool } from "../pool";
 import { runBatch, runBatchOn } from "../run";
@@ -16,9 +16,8 @@ const versions = { engine: "e", content: "c" };
 const options: SuiteOptions = {
   seed: "determinism",
   playerCounts: [3, 4],
-  events: [true],
   mix: [
-    { personality: "honest", weight: 1 },
+    { personality: "careful", weight: 1 },
     { personality: "greedy", weight: 1 },
   ],
   contentOverrides: null,

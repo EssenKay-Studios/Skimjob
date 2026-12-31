@@ -1,16 +1,16 @@
-// Per-game CSV/JSON output and the printed report. design §17.4 "Outputs"
+// Per-game CSV/JSON output and the printed report.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GAME_COLUMNS, PLAYER_COLUMNS, csvCell, gameRows, playerRows, prepareOutDir, toCsv, writeOutputs } from "./output";
-import { summarize } from "./metrics";
-import { formatReport } from "./report";
+import { formatReport, summarize } from "./report";
+import { MEASURES } from "./suite/targets";
 import { gameRec, seat } from "./testkit";
 
 const games = [
   gameRec({ seed: "a,b", players: 2, playerRecords: [seat({ id: "p1" }), seat({ id: "p2" })], winners: ["p1"] }),
-  gameRec({ seed: "c", players: 2, result: "failed", reason: "bust", playerRecords: [seat({ id: "p1" }), seat({ id: "p2" })] }),
+  gameRec({ seed: "c", players: 2, endedBy: "bust", playerRecords: [seat({ id: "p1" }), seat({ id: "p2" })] }),
 ];
 
 describe("CSV", () => {
@@ -38,7 +38,7 @@ describe("writeOutputs", () => {
       expect(files.map((f) => f.slice(f.lastIndexOf("/") + 1))).toEqual(["games.csv", "players.csv", "games.json", "summary.json"]);
       expect(JSON.parse(readFileSync(files[2] as string, "utf8"))).toEqual(games);
       expect(JSON.parse(readFileSync(files[3] as string, "utf8")).options).toEqual({ seed: "x" });
-      expect(readFileSync(files[0] as string, "utf8").split("\n")[1]).toMatch(/^"a,b",2,success/);
+      expect(readFileSync(files[0] as string, "utf8").split("\n")[1]).toMatch(/^"a,b",2,bankLow/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -70,19 +70,13 @@ describe("prepareOutDir — checked before any game runs (PR #10 QA)", () => {
 });
 
 describe("formatReport", () => {
-  it("shows every design §21 metric with its target, one column per player count", () => {
-    const text = formatReport(summarize([...games, { ...games[0]!, players: 3 }]), "title");
-    for (const label of ["Heist success rate", "Bust rate", "Raids per game", "Games with a raid", "Rooftop stalls", "Win rate, honest", "Win rate, moderate", "Win rate, heavy", "Ended at the cap", "Sunk by theft"]) {
-      expect(text).toContain(label);
-    }
-    expect(text).toMatch(/2p\s+3p\s+all/);
-    expect(text).toContain("55–70%");
-    // design §17.4: heavy pocketing "should lose more often than it wins".
-    expect(text).toMatch(/Win rate, heavy[^\n]*< 50%/);
-    expect(text).toContain("Personality win share in successful heists");
+  it("shows every measure with its target, one column per crew size — core §10", () => {
+    const text = formatReport(summarize([...games, gameRec({ players: 3 })]), "title");
+    for (const m of MEASURES) expect(text).toContain(m.label);
+    expect(text).toMatch(/2p\s+3p/);
+    expect(text).toMatch(/bust \(aim\) %\s+8–20%\s+50\.0\s+0\.0/);
   });
   it("warns about refused commands", () => {
-    const text = formatReport(summarize([gameRec({ playerRecords: [seat()], rejections: 2 })]), "t");
-    expect(text).toContain("WARNING: bots sent 2 refused commands");
+    expect(formatReport(summarize([gameRec({ rejections: 2 })]), "t")).toContain("WARNING: bots sent 2 refused commands");
   });
 });

@@ -1,17 +1,18 @@
-// The simulation suite: intervals, the matrix, tallies, adaptive stopping,
-// merge and compare. design §17.2 (deterministic), §17.4 (metrics and
-// targets), §21 (the gates).
+// The simulation suite: intervals, the cells, tallies, adaptive stopping,
+// merge and compare. core §10
 import { describe, expect, it } from "vitest";
-import { checkBand, wilson } from "../stats";
+import { checkBand, ratio, wilson } from "../stats";
 import { gameRec, seat } from "../testkit";
-import { gameSeed, setupGame } from "../crew";
+import { gameSeed } from "../crew";
+import { checkOptions } from "../run";
 import { parseSuiteArgs } from "./args";
 import { buildMatrix, cellSimOptions, shardCells, type SuiteOptions } from "./matrix";
 import { mergeShards } from "./merge";
 import { buildReport, compareReports, formatSuiteReport, REPORT_FORMAT, SHARD_KIND, stringifyJson, verdictText } from "./report";
 import { checkReport } from "./validate";
 import { cellStatus, type CellResult } from "./run";
-import { addTallies, emptyTally, tallyGames } from "./tally";
+import { addTallies, emptyTally, estimate, tallyGames, type Tally } from "./tally";
+import { MEASURES } from "./targets";
 
 const opts = (over: Partial<SuiteOptions> = {}): SuiteOptions => {
   const r = parseSuiteArgs([]);
@@ -32,6 +33,16 @@ describe("Wilson 95% intervals", () => {
     expect(wilson(3, 0)).toMatchObject({ rate: null, halfWidth: null });
   });
 
+  it("a ratio's interval comes from how its games differ", () => {
+    // A mean of 1, 2, 3: ± 1.96 · 1/√3. Games all alike leave no doubt; one game says nothing about its spread.
+    const mean = ratio({ y: 6, x: 3, yy: 14, xy: 6, xx: 3 }, 3);
+    expect(mean.rate).toBe(2);
+    expect(mean.halfWidth).toBeCloseTo(1.96 / Math.sqrt(3), 3);
+    expect(ratio({ y: 6, x: 12, yy: 12, xy: 24, xx: 48 }, 3)).toEqual({ rate: 0.5, lo: 0.5, hi: 0.5, halfWidth: 0 });
+    expect(ratio({ y: 2, x: 1, yy: 4, xy: 2, xx: 1 }, 1)).toMatchObject({ rate: 2, halfWidth: null });
+    expect(ratio({ y: 0, x: 0, yy: 0, xy: 0, xx: 0 }, 5).rate).toBeNull();
+  });
+
   it("narrows with more games: ±2 pp at 50% needs about 2,400 games", () => {
     expect(wilson(1200, 2400).halfWidth as number).toBeLessThanOrEqual(0.02);
     expect(wilson(1000, 2000).halfWidth as number).toBeGreaterThan(0.02);
@@ -47,125 +58,128 @@ describe("Wilson 95% intervals", () => {
   });
 });
 
-describe("the matrix — design §17.4 (3–12 players), §21 (gates), §13 (events)", () => {
-  it("has every player count × events on and off; only 4–12 is gated", () => {
+describe("the cells — core §10 (3 to 14 players)", () => {
+  it("one per crew size, each a valid game", () => {
     const cells = buildMatrix(opts());
-    expect(cells).toHaveLength(10 * 2);
-    expect(cells.filter((c) => c.players === 6).map((c) => c.key)).toEqual(["6p/events-on", "6p/events-off"]);
-    expect(cells.filter((c) => c.gated).map((c) => c.key)).toEqual(cells.filter((c) => c.players >= 4).map((c) => c.key));
-    expect(cells.find((c) => c.key === "3p/events-on")?.gated).toBe(false);
-    expect(cells.find((c) => c.key === "4p/events-on")?.gated).toBe(true);
-  });
-
-  it("every cell's games are valid configs with its events setting (design §13)", () => {
-    for (const c of buildMatrix(opts())) {
-      const { config } = setupGame(cellSimOptions(opts(), c), c.players, 0);
-      expect(config.eventsEnabled).toBe(c.events);
-    }
+    expect(cells.map((c) => c.key)).toEqual(["3p", "4p", "5p", "6p", "7p", "8p", "9p", "10p", "11p", "12p", "13p", "14p"]);
+    for (const c of cells) expect(checkOptions(cellSimOptions(opts(), c))).toEqual([]);
   });
 
   it("a game's seed comes from the suite seed, the cell and the game index only", () => {
     const o = opts({ seed: "S", batch: 7 });
-    const cell = buildMatrix(o).find((c) => c.key === "6p/events-off");
+    const cell = buildMatrix(o).find((c) => c.key === "6p");
     if (!cell) throw new Error("cell missing");
     const so = cellSimOptions(o, cell);
-    expect(gameSeed(so.seed, cell.players, 12)).toBe("S/6p/events-off/6p/12");
+    expect(gameSeed(so.seed, cell.players, 12)).toBe("S/6p/6p/12");
     // Batch size, sampling targets and overrides don't change the seeds (overrides: paired games for --compare).
     expect(cellSimOptions({ ...o, batch: 50, ciHalfWidth: 0.05, contentOverrides: { alarm: { bulbs: 1 } } }, cell).seed).toBe(so.seed);
   });
 
   it("shards split the cells: each cell in exactly one shard, the same split every time", () => {
     const cells = buildMatrix(opts());
-    for (const n of [1, 2, 3, 7, 50, 64]) {
+    for (const n of [1, 2, 3, 7, 50]) {
       const shards = Array.from({ length: n }, (_, i) => shardCells(cells, i + 1, n));
       const keys = shards.flat().map((c) => c.key);
       expect(keys.sort()).toEqual(cells.map((c) => c.key).sort());
       expect(shardCells(cells, 1, n)).toEqual(shards[0]);
     }
-    // Balanced by crew size: with 4 shards the loads are within one 12p cell of each other.
+    // Balanced by crew size: with 4 shards the loads are within one 14p cell of each other.
     const loads = [1, 2, 3, 4].map((i) => shardCells(cells, i, 4).reduce((s, c) => s + c.players, 0));
-    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(12);
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(14);
   });
 });
 
-describe("tallies", () => {
+describe("the measures — core §10", () => {
+  const crew = [seat({ id: "a", style: "greedy", pocketed: 6, kept: 2 }), seat({ id: "b", style: "light", pocketed: 2, kept: 2 }), seat({ id: "c" }), seat({ id: "d" })];
   const games = [
-    gameRec({ players: 4, winners: ["a", "m"], playerRecords: [seat({ id: "a" }), seat({ id: "b" }), seat({ id: "m" })] }),
-    gameRec({ players: 4, result: "failed", reason: "bust", winners: [], playerRecords: [seat({ id: "a" }), seat({ id: "m" })] }),
-    gameRec({ players: 4, result: "failed", reason: "theft", capWithBankLeft: true, winners: [], playerRecords: [seat({ id: "a" }), seat({ id: "b" })] }),
+    gameRec({ playerRecords: crew, winners: ["a"], rounds: 6, votes: 3, honesty: 0.75 }),
+    gameRec({ playerRecords: crew, winners: ["b", "c"], rounds: 10, votes: 13, honesty: 0.875, wrongVotes: 4 }),
+    gameRec({ playerRecords: crew, endedBy: "bust", rounds: 8, votes: 8, honesty: 0.25, belowLine: true, wrongVotes: 0, raids: 3 }),
   ];
+  const t = tallyGames(games);
+  const value = (id: string) => estimate(t, MEASURES.find((m) => m.id === id)!).rate;
 
-  it("count what the rates need: endings, no-winner and shared wins", () => {
-    const t = tallyGames(games);
-    expect(t).toEqual({ games: 3, successes: 1, failures: 2, busts: 1, theftFailures: 1, wholeCrewWins: 0, capStalls: 1, noWinner: 2, sharedWin: 1, rejections: 0 });
-    // design §8.2, §21 G6: a success every seat won is a whole-crew win.
-    expect(tallyGames([gameRec({ players: 2, winners: ["a", "b"] })]).wholeCrewWins).toBe(1);
+  it("rounds, endings, raids, honesty and votes", () => {
+    expect(value("rounds")).toBe(8);
+    expect([value("bust"), value("bust-aim"), value("bank"), value("nobody-wins"), value("below-line")]).toEqual([1 / 3, 1 / 3, 2 / 3, 1 / 3, 1 / 3]);
+    expect(value("raids")).toBeCloseTo(5 / 3);
+    expect(value("honesty")).toBe(0.625);
+    expect(value("votes")).toBe(1); // 24 votes in 24 rounds
+    expect(value("wrong-votes")).toBe(2);
+  });
+
+  it("the thief's share is of all coins pocketed", () => {
+    expect(value("pocketed")).toBe(8);
+    expect(value("kept")).toBe(0.5);
+  });
+
+  it("wins are against a fair share, over the games somebody won; joint winners split the win", () => {
+    // Two games won; each seat's fair share is a quarter of each: greedy 1 win of 0.5 due, light 0.5 of 0.5, careful (2 seats) 0.5 of 1.
+    expect([value("win-greedy"), value("win-light"), value("win-careful")]).toEqual([2, 1, 0.5]);
   });
 
   it("adding tallies is folding the games together", () => {
-    expect(addTallies(tallyGames(games.slice(0, 1)), tallyGames(games.slice(1)))).toEqual(tallyGames(games));
-    expect(addTallies(emptyTally(), tallyGames(games))).toEqual(tallyGames(games));
+    expect(addTallies(tallyGames(games.slice(0, 1)), tallyGames(games.slice(1)))).toEqual(t);
+    expect(addTallies(emptyTally(), t)).toEqual(t);
   });
 });
+
+/** A tally of `games` games, `busts` of them busts and the rest alike. */
+const bustTally = (games: number, busts: number): Tally => {
+  const once = (endedBy: "bust" | "bankLow") => tallyGames([gameRec({ endedBy, playerRecords: [seat()], winners: ["p1"] })]);
+  const times = (t: Tally, n: number): Tally => ({
+    games: n,
+    rejections: 0,
+    sums: Object.fromEntries(Object.entries(t.sums).map(([id, s]) => [id, { y: s.y * n, x: s.x * n, yy: s.yy * n, xy: s.xy * n, xx: s.xx * n }])),
+  });
+  return addTallies(times(once("bust"), busts), times(once("bankLow"), games - busts));
+};
 
 describe("adaptive stopping", () => {
-  const cell = buildMatrix(opts()).find((c) => c.key === "6p/events-on");
-  if (!cell) throw new Error("cell missing");
-  const t = (over: Partial<ReturnType<typeof emptyTally>>) => ({ ...emptyTally(), ...over });
-
   it("never stops before minGames; stops at maxGames even if not narrow enough", () => {
     const o = opts({ minGames: 400, maxGames: 1000, ciHalfWidth: 0.02 });
-    expect(cellStatus(o, cell, t({ games: 200, successes: 200 }))).toEqual({ done: false, converged: false });
-    expect(cellStatus(o, cell, t({ games: 1000, successes: 600 }))).toEqual({ done: true, converged: false });
+    expect(cellStatus(o, bustTally(200, 0))).toEqual({ done: false, converged: false });
+    expect(cellStatus(o, bustTally(1000, 500))).toEqual({ done: true, converged: false });
   });
 
-  it("stops once every checked rate is within the target half-width", () => {
+  it("stops once every checked share of games is within the target half-width", () => {
     const o = opts({ minGames: 400, maxGames: 100000, ciHalfWidth: 0.02 });
-    const narrow = { games: 10000, successes: 6500, failures: 3500, busts: 1000, capStalls: 500 };
-    expect(cellStatus(o, cell, t(narrow))).toEqual({ done: true, converged: true });
+    expect(cellStatus(o, bustTally(10000, 1000))).toEqual({ done: true, converged: true });
     // The bust rate over only 400 games is ±3 pp: keep going.
-    expect(cellStatus(o, cell, t({ ...narrow, games: 400, busts: 40 })).done).toBe(false);
-  });
-
-  it("an ungated cell (under 4 players) has no bands, so it stops at minGames", () => {
-    const o = opts({ minGames: 400, maxGames: 100000, ciHalfWidth: 0.02 });
-    const small = buildMatrix(o).find((c) => c.key === "3p/events-on");
-    if (!small) throw new Error("cell missing");
-    expect(cellStatus(o, small, t({ games: 400, successes: 100 }))).toEqual({ done: true, converged: true });
-    expect(cellStatus(o, cell, t({ games: 400, successes: 100 })).done).toBe(false);
+    expect(cellStatus(o, bustTally(400, 40)).done).toBe(false);
   });
 });
 
-/** A finished cell with a made-up tally, for report/merge tests. */
-function fakeCell(o: SuiteOptions, key: string, successes: number, games = 1000): CellResult {
+/** A finished cell with a made-up number of busts, for report/merge tests. */
+function fakeCell(o: SuiteOptions, key: string, busts: number, games = 1000): CellResult {
   const cell = buildMatrix(o).find((c) => c.key === key);
   if (!cell) throw new Error(`no cell ${key}`);
-  return { ...cell, batches: 5, converged: true, tally: { ...emptyTally(), games, successes, failures: games - successes } };
+  return { ...cell, batches: 5, converged: true, tally: bustTally(games, busts) };
 }
 
 describe("report, merge and compare", () => {
-  const o = opts({ playerCounts: [4, 6], events: [true] });
+  const o = opts({ playerCounts: [4, 6] });
   const keys = buildMatrix(o).map((c) => c.key);
-  const cells = [fakeCell(o, keys[0] as string, 620), fakeCell(o, keys[1] as string, 800)];
+  const cells = [fakeCell(o, keys[0] as string, 140), fakeCell(o, keys[1] as string, 400)];
 
-  it("checks each rate against its target — design §17.4", () => {
+  it("checks each measure against its target", () => {
     const r = buildReport(o, versions, cells);
-    expect(r.cells[0]?.rates.success?.check).toEqual({ verdict: "pass", sure: true });
-    expect(r.cells[1]?.rates.success?.check).toEqual({ verdict: "fail", sure: true });
-    expect(formatSuiteReport(r)).toContain("4p/events-on");
+    expect(r.cells[0]?.rates["bust-aim"]?.check).toEqual({ verdict: "pass", sure: true });
+    expect(r.cells[1]?.rates["bust-aim"]?.check).toEqual({ verdict: "fail", sure: true });
+    expect(formatSuiteReport(r)).toMatch(/bust \(aim\) %\s+8–20%\s+14\.0±2\.1 PASS\s+40\.0±3\.0 FAIL/);
     // Refused bot commands are a failure of their own.
     const bad = buildReport(o, versions, [cells[0] as CellResult, { ...(cells[1] as CellResult), tally: { ...(cells[1] as CellResult).tally, rejections: 2 } }]);
     expect(bad.checks.fail).toBe(r.checks.fail + 1);
   });
 
   it("counts only interval-confirmed PASS/FAIL; a FAIL within noise of the bound is inconclusive (PR #34 review)", () => {
-    // 680/1000 is inside 55–70% but its interval crosses 70%; 720/1000 is outside but also crosses it.
-    const r = buildReport(o, versions, [fakeCell(o, keys[0] as string, 680), fakeCell(o, keys[1] as string, 720)]);
-    expect(r.cells.map((c) => verdictText(c.rates.success?.check ?? null))).toEqual(["inconcl.", "inconcl."]);
+    // 190/1000 is inside 8–20% but its interval crosses 20%; 210/1000 is outside but also crosses it.
+    const r = buildReport(o, versions, [fakeCell(o, keys[0] as string, 190), fakeCell(o, keys[1] as string, 210)]);
+    expect(r.cells.map((c) => verdictText(c.rates["bust-aim"]?.check ?? null))).toEqual(["inconcl.", "inconcl."]);
     const sure = buildReport(o, versions, cells);
     expect(sure.checks.fail).toBeGreaterThan(0);
-    // Neither success check is a confirmed FAIL here, so --strict (checks.fail > 0) can only come from other checks.
-    expect(r.checks.fail).toBe(sure.checks.fail - 1);
+    // In "sure", 6p fails both bust targets; here the aim is within noise for both cells, and the limit passes.
+    expect(r.checks.fail).toBe(sure.checks.fail - 2);
     expect(r.checks.inconclusive).toBe(sure.checks.inconclusive + 2);
   });
 
@@ -180,9 +194,9 @@ describe("report, merge and compare", () => {
   it("checks a baseline's shape before use (PR #34 QA)", () => {
     const good = JSON.parse(stringifyJson(buildReport(o, versions, cells)));
     expect(typeof checkReport(good)).toBe("object");
-    expect(checkReport({ kind: "skimjob-sim-suite", format: 2 })).toMatch(/versions/);
+    expect(checkReport({ kind: "skimjob-sim-suite", format: REPORT_FORMAT })).toMatch(/versions/);
     expect(checkReport({ ...good, cells: null })).toBe("cells isn't a list");
-    expect(checkReport({ ...good, cells: [{ key: "x", rates: { success: { rate: "high" } } }] })).toMatch(/rate success/);
+    expect(checkReport({ ...good, cells: [{ key: "x", rates: { bust: { rate: "high" } } }] })).toMatch(/rate bust/);
     expect(checkReport("nope")).toMatch(/isn't a suite report/);
   });
 
@@ -220,30 +234,30 @@ describe("report, merge and compare", () => {
 
   it("compare shows what moved, marks real moves and flipped checks", () => {
     const base = buildReport(o, versions, cells);
-    const cur = buildReport(o, versions, [fakeCell(o, keys[0] as string, 500), cells[1] as CellResult]);
+    const cur = buildReport(o, versions, [fakeCell(o, keys[0] as string, 260), cells[1] as CellResult]);
     const text = compareReports(base, cur);
-    expect(text).toContain("-12.0*");
-    expect(text).toContain("4p/events-on success: PASS → FAIL");
+    expect(text).toContain("+12.0*");
+    expect(text).toContain("4p bust (aim): PASS → FAIL");
     expect(compareReports(base, base)).toContain("No check changed verdict.");
   });
 });
 
 describe("suite arguments", () => {
-  it("defaults: the whole matrix, ±2 pp, 400–6000 games in batches of 200", () => {
+  it("defaults: every crew size, ±2 pp, 400–6000 games in batches of 200", () => {
     const r = parseSuiteArgs([]);
     if (r.kind !== "run") throw new Error("should parse");
-    expect(r.options).toMatchObject({ seed: "suite", events: [true, false], ciHalfWidth: 0.02, minGames: 400, maxGames: 6000, batch: 200 });
-    expect(r.options.playerCounts).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(r.options).toMatchObject({ seed: "suite", ciHalfWidth: 0.02, minGames: 400, maxGames: 6000, batch: 200 });
+    expect(r.options.playerCounts).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     expect(r.settings).toMatchObject({ shard: null, out: "sim-output/suite.json", strict: false });
   });
 
   it("-n fixes the games per cell; shards, merge and bad values", () => {
-    const r = parseSuiteArgs(["--", "-n", "30", "--events", "off", "--shard", "2/3"]);
+    const r = parseSuiteArgs(["--", "-n", "30", "--shard", "2/3"]);
     if (r.kind !== "run") throw new Error("should parse");
-    expect(r.options).toMatchObject({ minGames: 30, maxGames: 30, batch: 30, events: [false] });
+    expect(r.options).toMatchObject({ minGames: 30, maxGames: 30, batch: 30 });
     expect(r.settings).toMatchObject({ shard: { index: 2, count: 3 }, out: "sim-output/suite-shard-2-of-3.json" });
     expect(parseSuiteArgs(["merge", "a.json", "b.json", "--strict"])).toMatchObject({ kind: "merge", files: ["a.json", "b.json"], settings: { strict: true } });
-    for (const bad of [["--shard", "3/2"], ["--shard", "1/2", "--strict"], ["--events", "sometimes"], ["--ci", "0"], ["-n", "5", "--max-games", "9"], ["--min-games", "500", "--max-games", "100"], ["merge"], ["merge", "a", "-p", "4"], ["-w", "0"], ["-n", "3", "--batch", "5"], ["--min-games", "100", "--batch", "200"]]) {
+    for (const bad of [["--shard", "3/2"], ["--shard", "1/2", "--strict"], ["--ci", "0"], ["-n", "5", "--max-games", "9"], ["--min-games", "500", "--max-games", "100"], ["merge"], ["merge", "a", "-p", "4"], ["-w", "0"], ["-n", "3", "--batch", "5"], ["--min-games", "100", "--batch", "200"]]) {
       expect(parseSuiteArgs(bad).kind, bad.join(" ")).toBe("error");
     }
   });
