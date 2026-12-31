@@ -1,7 +1,7 @@
-// One plain line for every engine event: the ledger, the case file, the case
-// board (web and bots alike) and the reveal timeline read through this. Pure; the switch is
+// One plain line for every engine event: the ledger, the case file and the
+// reveal timeline read through this. Pure; the switch is
 // exhaustive, so a new event fails typecheck until it has a line here. design §13
-import { BANK_JOB, EVENTS, JOBS, lineWords } from "@skimjob/content";
+import { JOBS } from "@skimjob/content";
 import type { RoomId } from "@skimjob/content";
 import type { GameEvent, PlayerId } from "./types";
 
@@ -14,20 +14,20 @@ export interface DescribeContext {
 
 const ALL_ROOMS = Object.fromEntries(Object.values(JOBS).flatMap((j) => Object.values(j.rooms).map((r) => [r.id, r.name])));
 
-/** A room's display name, e.g. "Deposit boxes". */
+/** A room's display name, e.g. "Server room". */
 export const roomName = (room: RoomId): string => ALL_ROOMS[room] ?? room;
 /** "the Vault", but "Security". */
 export const the = (room: RoomId): string => (roomName(room) === "Security" ? "Security" : `the ${roomName(room)}`);
-/** An event card's display name, e.g. "Shift change". */
-export const cardName = (card: string): string => EVENTS[card]?.name ?? card;
 
 const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** "Vault 3 bulbs and Office 1 bulb": the lit bells, or "all dark". design §5.1 */
+const coins = (n: number) => `${n} coin${n === 1 ? "" : "s"}`;
+/** "Vault 3 bulbs and Office 1 bulb": the lit bells, or "all dark". core §5.1 */
 const bells = (lit: Readonly<Record<RoomId, number>>) => {
   const on = Object.entries(lit).filter(([, n]) => n > 0);
   return on.length === 0 ? "all dark" : list(on.map(([room, n]) => `${roomName(room)} ${n} bulb${n === 1 ? "" : "s"}`));
 };
+
 export function describeEvent(event: GameEvent, ctx: DescribeContext): string {
   return cap(line(event, ctx));
 }
@@ -55,50 +55,51 @@ function line(e: GameEvent, ctx: DescribeContext): string {
       return `Round ${e.round} begins.`;
     case "moveLocked":
       return `${verb(e.player, "locked", "locked")} in a move for round ${e.round}.`;
-    case "moveSubmitted":
-      return `${verb(e.player, "picked", "picked")} the ${roomName(e.move.room)} for round ${e.round}${e.move.pocket > 0 ? `, pocketing ${e.move.pocket} of ${e.move.duffel + e.move.pocket}` : ", handing everything in"}${e.move.watch ? `, watching the ${roomName(e.move.watch)}` : ""}.`;
+    case "moveSubmitted": {
+      const { room, pocket, watch, hands } = e.move;
+      return `${verb(e.player, "picked", "picked")} ${the(room)} for round ${e.round}${pocket > 0 ? `, pocketing ${pocket}` : ""}${watch ? `, watching ${the(watch)}` : ""}${hands.length > 0 ? `, hired ${hands.length === 1 ? "hand" : "hands"} in ${list(hands.map(the))}` : ""}.`;
+    }
     case "defaultMoveAssigned":
-      // design §3.3 (owner, 19 Nov): a missed move lies low on the Rooftop.
-      return `${verb(e.player, "missed", "missed")} round ${e.round}'s deadline: ${you(e.player) ? "you lay" : "they lay"} low on the ${roomName(e.move.room)}, grabbing nothing.`;
-    case "coinsGrabbed":
-      // design §5.3: in a raided room the police seized the whole grab.
-      return e.seized > 0
-        ? `Round ${e.round}, ${roomName(e.room)}: ${verb(e.player, "grabbed", "grabbed")} ${e.seized} coins, and the police seized them all.`
-        : `Round ${e.round}, ${roomName(e.room)}: ${verb(e.player, "grabbed", "grabbed")} ${e.duffel + e.pocket} coins, ${e.duffel} to the duffel and ${e.pocket} pocketed.`;
-    case "roomSighting":
-      return e.others.length === 0
-        ? `Round ${e.round}: ${verb(e.player, "were", "was")} alone in the ${roomName(e.room)}.`
-        : `Round ${e.round}: in the ${roomName(e.room)}, ${verb(e.player, "saw", "saw")} ${names(e.others)}.`;
-    case "roomWatched":
-      // design §3.1 (owner, 19 Nov): Security's cameras also count the coins taken there.
-      return `Round ${e.round}, on the cameras: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in the ${roomName(e.room)}, ${e.taken} ${e.taken === 1 ? "coin" : "coins"} taken${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
-    case "roundResolved":
-      return `Round ${e.round}: ${e.taken} taken, ${e.missing} ${e.missing === 1 ? "coin" : "coins"} went missing, ${e.bank} coins left in the bank.`;
-    case "duffelSplit":
-      return `Round ${e.round}: the duffel split ${e.cut} each (share now ${e.share}, kitty ${e.kitty}).`;
-    case "bellsRung":
-      return `Round ${e.round} bells: ${bells(e.bells)}.`;
+      return `${verb(e.player, "missed", "missed")} round ${e.round}'s move and sat on ${the(e.move.room)}.`;
+    case "movesClosed":
+      return `Every move for round ${e.round} is in. Where was everyone?`;
+    case "alibiLocked":
+      return `${verb(e.player, "have", "has")} an alibi for round ${e.round}.`;
+    case "alibiPosted":
+      return `${verb(e.player, "say", "says")} ${you(e.player) ? "you were" : "they were"} in ${the(e.room)} in round ${e.round}.`;
+    case "roundRevealed": {
+      const handIns = Object.entries(e.handIns).map(([p, n]) => `${who(p)} ${n}`);
+      const heads = Object.entries(e.headCounts).map(([room, n]) => `${roomName(room)} ${n}`);
+      return `Round ${e.round}: handed in: ${list(handIns)}. Bodies: ${list(heads)}.`;
+    }
+    case "coinsTaken":
+      return e.lost > 0
+        ? `Round ${e.round}, ${roomName(e.room)}: ${verb(e.player, "lost", "lost")} ${coins(e.lost)} to the raid.`
+        : `Round ${e.round}, ${roomName(e.room)}: ${verb(e.player, "took", "took")} ${coins(e.duffel + e.pocket)}, ${e.duffel} to the duffel and ${e.pocket} pocketed.`;
     case "roomRaided":
-      return `Raid! The police hit the ${roomName(e.room)} in round ${e.round} and seized ${e.seized} coin${e.seized === 1 ? "" : "s"}. It is taped off through round ${e.closedThrough}. Wanted ${e.wanted}.`;
+      return `Raid! The police hit ${the(e.room)} in round ${e.round}, caught ${e.players.length === 0 ? "no player" : names(e.players)} and took ${coins(e.lost)}. It is closed through round ${e.closedThrough}. Wanted ${e.wanted}.`;
+    case "handsArrested":
+      return `${you(e.player) ? "Your" : `${ctx.name(e.player)}'s`} hired ${e.count === 1 ? "hand was" : `hands (${e.count}) were`} arrested in round ${e.round} and will sit out the next one.`;
+    case "roomWatched":
+      return `Round ${e.round}, on the cameras: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in ${the(e.room)}${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
+    case "voteLocked":
+      return `${verb(e.player, "have", "has")} voted in round ${e.round}.`;
+    case "voteCast":
+      return e.target === null ? `${verb(e.player, "skipped", "skipped")} round ${e.round}'s vote.` : `${verb(e.player, "voted", "voted")} for ${who(e.target)} in round ${e.round}.`;
+    case "votesRevealed":
+      return e.votes.length === 0
+        ? `Round ${e.round}: nobody named anyone.`
+        : `Round ${e.round} votes: ${list(e.votes.map((v) => `${verb(v.voter, "named", "named")} ${who(v.target)} (${v.right ? `right, won ${v.coins}` : `wrong, paid ${v.coins}`})`))}.`;
+    case "roundSettled":
+      return `Round ${e.round}: ${e.handedIn} handed in, ${e.cut} each. Kitty ${e.kitty}, ${coins(e.bank)} left in the bank.`;
+    case "pocketKept":
+      return e.coins === 0
+        ? `Round ${e.round}: the coins ${verb(e.player, "pocketed", "pocketed")} were caught.`
+        : `Round ${e.round}: ${verb(e.player, "kept", "kept")} ${coins(e.coins)}, ${e.kept} in all.`;
     case "bellsCooled":
       return `After round ${e.round} the bells cooled: ${bells(e.bells)}.`;
-    case "eventFlipped":
-      return `Round ${e.round} event: ${cardName(e.card)}${e.room ? ` (the ${roomName(e.room)} is closed)` : ""}.`;
-    case "auditReport": {
-      // design §13: how many coins reached the duffel from each room.
-      const handedIn = Object.entries(e.duffel).filter(([, n]) => n > 0);
-      return handedIn.length === 0
-        ? `Audit of round ${e.round}: no coins reached the duffel.`
-        : `Audit of round ${e.round}: ${list(handedIn.map(([room, n]) => `${roomName(room)} ${n}`))} reached the duffel.`;
-    }
-    case "said": {
-      // design §10: what people said.
-      const s = e.statement;
-      return `${verb(s.player, "say", "says")} ${you(s.player) ? "you were" : "they were"} in the ${roomName(s.room)} in round ${s.round}.`;
-    }
-    case "alibiWindowClosed":
-      // design §10: the round's card is out; who posted no alibi is a fact.
-      return `Round ${e.round}'s alibis are in.`;
+    case "bankSplit":
+      return `The bank ran low: its last ${coins(e.coins)} went to the duffel, ${e.cut} each.`;
     case "gameAborted":
       return "The host ended the game.";
     case "gameEnded": {
@@ -108,7 +109,7 @@ function line(e: GameEvent, ctx: DescribeContext): string {
         ? `Job done! The crew got away with it: ${winners}.`
         : o.reason === "bust"
           ? `Busted: Wanted hit the bust line and the heist failed; ${o.escapees.length === 0 ? "nobody was on the Rooftop" : `${names(o.escapees)} got away over the Rooftop`}; ${winners}.`
-          : `The heist was sunk by theft: under ${lineWords(BANK_JOB.honestyLine)} of the coins taken reached the crew; ${winners}.`;
+          : `The heist was sunk by theft: the crew handed in too little of what it took; ${winners}.`;
     }
     default: {
       const never: never = e;

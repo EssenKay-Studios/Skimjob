@@ -46,8 +46,10 @@ export interface PlayerState {
   readonly kept: number;
   /** Public: wrong votes in a row, which set the next one's cost. core §3.4 */
   readonly missStreak: number;
-  /** Private: hired hands arrested in `round`, out of the next one. core §8 */
-  readonly arrested: { readonly round: number; readonly count: number } | null;
+  /** Private: hired hands they can place this round. core §8 */
+  readonly hands: number;
+  /** Private: hired hands arrested this round, who sit out the next one. core §8 */
+  readonly arrested: number;
   /** For the host's "replace with a bot" prompt after 2 missed rounds. design §15 */
   readonly consecutiveMissedMoves: number;
 }

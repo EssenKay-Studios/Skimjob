@@ -2,8 +2,8 @@
 //
 // Clients and bots receive only this. It reads the viewer's own player state,
 // the public parts of the game state, and the log filtered by `canSee`. Other
-// players' stashes and moves never reach it except through
-// events the viewer may see.
+// players' rooms, pockets, kept coins and hired hands never reach it except
+// through events the viewer may see. core §4
 import type {
   CaseFileEvent,
   GameEvent,
@@ -11,12 +11,14 @@ import type {
   LoggedEvent,
   Outcome,
   PlayerId,
+  PlayerState,
   PlayerView,
   PublicEvent,
 } from "./types";
 import { canSee } from "./types";
 import { revealSummary } from "./reveal";
-import { honestyOf } from "./shares";
+import { crewFor } from "./overrides";
+import { lockedIn } from "./handle";
 
 const isPublic = (event: GameEvent): event is PublicEvent => event.visibility.kind === "public";
 const isCaseFile = (event: GameEvent): event is CaseFileEvent => event.visibility.kind !== "public";
@@ -69,31 +71,42 @@ function buildView(state: GameState, playerId: PlayerId): PlayerView {
   const seen = visibleLog(state.log, playerId, false);
   const ledger = seen.filter((e): e is LoggedEvent<PublicEvent> => isPublic(e.event));
   const caseFile = seen.filter((e): e is LoggedEvent<CaseFileEvent> => isCaseFile(e.event));
-  const ownMove = Object.hasOwn(state.moves, playerId) ? state.moves[playerId] : undefined;
+  const own = <T>(chosen: Readonly<Record<PlayerId, T>>): T | null => (Object.hasOwn(chosen, playerId) ? (chosen[playerId] as T) : null);
+  const { bulbs, handsPerPlayer } = crewFor(state.config);
 
   return {
-    me: { id: me.id, stash: me.stash, move: ownMove ?? null },
-    players: state.config.players.filter((seat) => seat.id !== playerId).map((seat) => ({ id: seat.id, name: seat.name, isBot: seat.isBot })),
+    me: {
+      id: me.id,
+      total: me.total,
+      missStreak: me.missStreak,
+      kept: me.kept,
+      hands: me.hands,
+      move: own(state.moves),
+      alibi: own(state.alibis),
+      vote: Object.hasOwn(state.votes, playerId) ? { target: own(state.votes) } : null,
+    },
+    players: state.config.players
+      .filter((seat) => seat.id !== playerId)
+      .map(({ id, name, isBot }) => {
+        const { total, missStreak } = state.players[id] as PlayerState;
+        return { id, name, isBot, total, missStreak };
+      }),
     phase: state.phase,
     round: state.round,
     rooms: state.rooms,
-    // design §6.1: the bank count is public.
     bank: state.bank,
-    // design §7.2, §7.3, §7.5: the share, the kitty and honesty are public.
-    share: state.share,
     kitty: state.kitty,
-    honesty: honestyOf(state),
-    // design §5.1, §5.3, §5.4: bells (a taped-off room's is off), the tape and Wanted are public.
+    honesty: state.honesty,
+    bulbs,
     bells: state.bells,
-    taped: state.taped,
+    closed: state.closed,
     wanted: state.wanted,
-    // design §13: the card is public.
-    card: state.card,
+    handsPerPlayer,
+    raided: state.raided,
     lockedIn: lockedIn(state),
-    alibisIn: alibisIn(state),
     ledger,
     caseFile,
-    // design §13: everything opens up at the end.
+    // core §4: everything opens up at the end.
     reveal: state.phase.kind === "ended" ? revealOf(state, state.phase.outcome, visibleLog(state.log, playerId, true)) : null,
   };
 }
@@ -106,21 +119,3 @@ function revealOf(state: GameState, outcome: Outcome, log: readonly LoggedEvent[
   );
   return { outcome, log, summary };
 }
-
-/**
- * Who has locked in a move this round (design §5.1, public by owner decision):
- * the seats with a submitted move while the round is unresolved. Default moves
- * are only assigned as the round resolves, so they never show here.
- */
-export function lockedIn(state: GameState): PlayerId[] {
-  return state.phase.kind === "planning" ? state.playerOrder.filter((id) => Object.hasOwn(state.moves, id)) : [];
-}
-
-/** Who has posted an alibi in the open alibi window (design §10.1: alibis are public `said` entries). */
-export function alibisIn(state: GameState): PlayerId[] {
-  const p = state.phase;
-  if (p.kind !== "alibi") return [];
-  const posted = new Set(state.log.flatMap((e) => (e.type === "said" && e.statement.round === p.round ? [e.statement.player] : [])));
-  return state.playerOrder.filter((id) => posted.has(id));
-}
-

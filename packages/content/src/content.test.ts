@@ -1,11 +1,10 @@
 // The content data is self-consistent and matches the design numbers.
-// design §3, §5, §6, §7, §13
+// core §2, §3.4, §5, §6, §8
 import { describe, expect, it } from "vitest";
 import {
   BANK_JOB,
-  EVENTS,
-  EVENT_DECK,
   JOBS,
+  MAX_PLAYERS,
   MIN_PLAYERS,
   RULESETS,
   LEARN_SEATS,
@@ -31,104 +30,71 @@ describe("job data is consistent", () => {
     it(`${job.id}: room numbers are sane`, () => {
       for (const def of Object.values(job.rooms)) {
         expect(Number.isInteger(def.coins) && def.coins >= 0).toBe(true);
-        expect(Number.isInteger(def.quietCoins) && def.quietCoins >= 0).toBe(true);
       }
-      // design §3.3: a missed move lies low in the default room, a core room that is always in play.
+      // core §3.1: a missed move sits in the default room, a core room that is always in play.
       expect(job.roomTiers[0]!.rooms).toContain(job.defaultRoom);
       expect(Number.isInteger(job.bank.coinsPerPlayer) && job.bank.coinsPerPlayer >= 1).toBe(true);
     });
 
-    it(`${job.id}: a whole round cap of 1 or more and an honesty line between 0 and 1 (design §6.2, §7.5)`, () => {
-      expect(Number.isInteger(job.roundCap) && job.roundCap >= 1).toBe(true);
-      expect(job.honestyLine > 0 && job.honestyLine < 1).toBe(true);
+    it(`${job.id}: every crew size has its numbers, and its bells have 1 bulb or more (core §5.1, §8)`, () => {
+      expect(Object.keys(job.crews).map(Number)).toEqual(Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i));
+      for (const [size, crew] of Object.entries(job.crews)) expect(Number(size) * (1 + crew.handsPerPlayer) + crew.bulbsOverBodies).toBeGreaterThanOrEqual(1);
+    });
+
+    it(`${job.id}: a low bank still covers a round of the biggest take (core §6.1)`, () => {
+      const most = Math.max(...Object.values(job.rooms).map((r) => r.coins));
+      expect(job.bank.lowCoinsPerPlayer).toBeGreaterThanOrEqual(most);
+      expect(job.bank.coinsPerPlayer).toBeGreaterThanOrEqual(job.bank.lowCoinsPerPlayer);
     });
   }
 });
 
-describe("First National Bank rooms — design §3.1", () => {
-  const r = BANK_JOB.rooms;
-
-  it("coins per visitor: Lobby 1, Office, Deposit boxes, Manager's office and Server room 2, Vault 3, Security and Rooftop 0", () => {
-    const coins = Object.fromEntries(Object.values(r).map((d) => [d.id, d.coins]));
-    expect(coins).toEqual({ lobby: 1, office: 2, depositBoxes: 2, managersOffice: 2, serverRoom: 2, vault: 3, security: 0, rooftop: 0 });
+describe("First National Bank — core §2 to §8", () => {
+  it("coins per visitor, and no Deposit boxes (core §2)", () => {
+    const coins = Object.fromEntries(Object.values(BANK_JOB.rooms).map((d) => [d.id, d.coins]));
+    expect(coins).toEqual({ lobby: 1, office: 2, managersOffice: 2, serverRoom: 2, vault: 3, security: 0, rooftop: 0 });
   });
 
-  it("3–4 players 5 rooms, 5–8 players 7 rooms (Deposit boxes, Server room), 9–12 players 8 rooms (Manager's office)", () => {
+  it("the Server room joins at 5 players and the Manager's office at 9 (core §2)", () => {
     expect(BANK_JOB.roomTiers).toEqual([
       { minPlayers: 3, rooms: ["vault", "office", "lobby", "security", "rooftop"] },
-      { minPlayers: 5, rooms: ["depositBoxes", "serverRoom"] },
+      { minPlayers: 5, rooms: ["serverRoom"] },
       { minPlayers: 9, rooms: ["managersOffice"] },
     ]);
-    expect(Object.keys(r)).not.toContain("tellerLine");
   });
 
-  it("Security watches one room; it is the only room that tells you more", () => {
-    expect(r.security?.info).toBe("watchRoom");
-    for (const d of Object.values(r)) if (d.id !== "security") expect(d.info).toBe("none");
-  });
-
-  it("the missed move's room is the Rooftop, to lie low (owner, 19 Nov; design §3.3)", () => {
+  it("only Security watches a room, and only the Rooftop lies low; a missed move sits there (core §3.1, §4)", () => {
+    const rooms = Object.values(BANK_JOB.rooms);
+    expect(rooms.filter((d) => d.info === "watchRoom").map((d) => d.id)).toEqual(["security"]);
+    expect(rooms.filter((d) => d.lieLow).map((d) => d.id)).toEqual(["rooftop"]);
     expect(BANK_JOB.defaultRoom).toBe("rooftop");
-    expect(BANK_JOB.rooms.rooftop?.lieLow).toBe(true);
   });
 
-  it("every coin rings: no room has quiet coins (owner, 19 Nov; design §3.1, §5.2)", () => {
-    for (const d of Object.values(BANK_JOB.rooms)) expect(d.quietCoins, d.id).toBe(0);
-  });
-});
-
-describe("First National Bank bank — design §6.1", () => {
-  it("16 coins per player", () => {
-    expect(BANK_JOB.bank).toEqual({ coinsPerPlayer: 16 });
-  });
-});
-
-describe("First National Bank alarm — design §3.1, §5", () => {
-  it("5-bulb bells, taped off for 2 rounds, a bust at 3 Wanted stars", () => {
-    expect(BANK_JOB.alarm).toEqual({ bulbs: 5, tapedRounds: 2, bustStars: 3 });
+  it("3 to 14 players; 2 hired hands each at 3, 1 at 4 and 5, none from 6; bodies minus 1 bulbs (core §2, §5.1, §8)", () => {
+    expect([MIN_PLAYERS, MAX_PLAYERS]).toEqual([3, 14]);
+    expect(Object.values(BANK_JOB.crews).map((c) => c.handsPerPlayer)).toEqual([2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    for (const c of Object.values(BANK_JOB.crews)) expect(c.bulbsOverBodies).toBe(-1);
   });
 
-  it("noise: every coin rings once, the Lobby's too (owner, 19 Nov); the Rooftop lies low", () => {
-    const quiet = Object.fromEntries(Object.values(BANK_JOB.rooms).map((d) => [d.id, d.quietCoins]));
-    expect(quiet).toEqual({ vault: 0, office: 0, lobby: 0, security: 0, rooftop: 0, depositBoxes: 0, serverRoom: 0, managersOffice: 0 });
-    expect(Object.values(BANK_JOB.rooms).filter((d) => d.lieLow).map((d) => d.id)).toEqual(["rooftop"]);
-  });
-});
-
-describe("First National Bank endings — design §6.2, §7.5", () => {
-  it("12 rounds at most, and the two-thirds honesty line", () => {
-    expect(BANK_JOB.roundCap).toBe(12);
-    expect(BANK_JOB.honestyLine).toBe(2 / 3);
-  });
-});
-
-describe("events deck content — design §13", () => {
-  it("has three cards with matching ids, and room cards name rooms of the bank", () => {
-    expect(EVENT_DECK).toHaveLength(3);
-    expect(EVENT_DECK).not.toContain("policePatrol");
-    for (const id of EVENT_DECK) {
-      const def = EVENTS[id];
-      expect(def?.id).toBe(id);
-      if (def?.effect.kind === "roomSurge") expect(Object.keys(BANK_JOB.rooms)).toContain(def.effect.room);
-    }
-    expect(EVENTS.shiftChange?.effect).toEqual({ kind: "roomSurge", room: "vault", extraCoins: 1 }); // design §13: Vault +1 coin
+  it("the bank, the alarm, the vote's costs and the honesty line (core §2, §3.4, §5, §6)", () => {
+    expect(BANK_JOB.bank).toEqual({ coinsPerPlayer: 16, lowCoinsPerPlayer: 3 });
+    expect(BANK_JOB.alarm).toEqual({ closedRounds: 2, bustStars: 3, coolPerRound: 1, coolPerRooftopBody: 1 });
+    expect(BANK_JOB.wrongVoteCosts).toEqual([1, 2, 3]);
+    expect(BANK_JOB.honestyLine).toBe(0.5);
   });
 });
 
 describe("rulesets select content — design §14, §19.2 seam 3", () => {
   for (const r of Object.values(RULESETS)) {
-    it(`${r.id}: names only cards that exist, and unique guide steps`, () => {
-      for (const card of r.events) expect(EVENTS).toHaveProperty(card);
+    it(`${r.id}: unique guide steps`, () => {
       expect(new Set(r.guide.map((s) => s.id)).size).toBe(r.guide.length);
     });
   }
 
-  it("Learn the game: you plus 3 bots, a small bank, about 6 rounds, no events, a guide", () => {
+  it("Learn the game: you plus 3 bots, a small bank, a guide", () => {
     const learn = RULESETS.learn!;
     expect(LEARN_SEATS).toBe(4);
     expect(learn.bank!.coinsPerPlayer).toBeLessThan(BANK_JOB.bank.coinsPerPlayer);
-    expect(learn.roundCap).toBe(6);
-    expect(learn.events).toEqual([]);
     expect(learn.guide.length).toBeGreaterThan(0);
   });
 });

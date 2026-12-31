@@ -4,6 +4,8 @@
 // events happen (drawing from `state.rng` where needed); folding those events
 // rebuilds the same state, including the RNG, on replay.
 import type { GameConfig, GameEvent, GameState, PlayerId, PlayerState } from "./types";
+import { crewFor, jobFor } from "./overrides";
+import { roomDef } from "./job";
 import { seedRng } from "./rng";
 
 /** Replace one player's state. Throws for players that weren't dealt in. */
@@ -18,14 +20,6 @@ function mapPlayers(state: GameState, change: (p: PlayerState) => Partial<Player
   return { ...state, players };
 }
 
-/** The taped-off rooms for which `open` holds reopen, each with its bell back at 0. design §5.3 */
-function reopen(state: GameState, open: (room: string) => boolean): GameState {
-  const rooms = Object.keys(state.taped).filter(open);
-  if (rooms.length === 0) return state;
-  const taped = Object.fromEntries(Object.entries(state.taped).filter(([room]) => !rooms.includes(room)));
-  return { ...state, taped, bells: { ...state.bells, ...Object.fromEntries(rooms.map((r) => [r, 0])) } };
-}
-
 /** State before any event: only the host's config is known. */
 export function initialState(config: GameConfig): GameState {
   return {
@@ -33,21 +27,20 @@ export function initialState(config: GameConfig): GameState {
     rng: { words: [] },
     phase: { kind: "setup" },
     round: 0,
-    resolvedRound: 0,
     rooms: [],
     bank: 0,
-    bankStart: 0,
     playerOrder: [],
     players: {},
-    share: 0,
     kitty: 0,
-    reached: 0,
+    lost: 0,
+    honesty: { handedIn: 0, taken: 0 },
     bells: {},
-    taped: {},
+    closed: {},
     wanted: 0,
-    seized: 0,
-    card: null,
     moves: {},
+    alibis: {},
+    votes: {},
+    raided: [],
     log: [],
   };
 }
@@ -55,8 +48,9 @@ export function initialState(config: GameConfig): GameState {
 function applyChange(state: GameState, event: GameEvent): GameState {
   switch (event.type) {
     case "gameCreated": {
+      const { handsPerPlayer: hands } = crewFor(state.config);
       const players = Object.fromEntries(
-        event.players.map((seat): [PlayerId, PlayerState] => [seat.id, { id: seat.id, name: seat.name, isBot: seat.isBot, stash: 0, consecutiveMissedMoves: 0 }]),
+        event.players.map((seat): [PlayerId, PlayerState] => [seat.id, { id: seat.id, name: seat.name, isBot: seat.isBot, total: 0, kept: 0, missStreak: 0, hands, arrested: 0, consecutiveMissedMoves: 0 }]),
       );
       return { ...state, playerOrder: event.players.map((p) => p.id), players };
     }
@@ -64,87 +58,83 @@ function applyChange(state: GameState, event: GameEvent): GameState {
       return { ...state, rng: seedRng(event.seed) };
     case "rngAdvanced":
       return { ...state, rng: { words: event.words } };
-    case "roomsSet":
-      // design §5.1: every bell starts dark.
-      return { ...state, rooms: event.rooms, bells: Object.fromEntries(event.rooms.map((r) => [r, 0])) };
+    case "roomsSet": {
+      // core §5.1: every room but the Rooftop has a bell, dark at the start.
+      const job = jobFor(state.config);
+      return { ...state, rooms: event.rooms, bells: Object.fromEntries(event.rooms.filter((r) => !roomDef(job, r).lieLow).map((r) => [r, 0])) };
+    }
     case "bankFilled":
-      return { ...state, bank: event.coins, bankStart: event.coins };
-    // ------------------------------------------------ round loop. design §5
-    case "roundStarted":
-      // design §5.3: a room whose tape has run out reopens with its bell at 0.
+      return { ...state, bank: event.coins };
+    // ------------------------------------------------ a round's steps. core §3
+    case "roundStarted": {
+      const { handsPerPlayer } = crewFor(state.config);
       return {
-        ...reopen(state, (room) => (state.taped[room] as number) < event.round),
-        phase: { kind: "planning", round: event.round },
+        // core §8: hands arrested last round sit this one out.
+        ...mapPlayers(state, (p) => ({ hands: handsPerPlayer - p.arrested, arrested: 0 })),
+        phase: { kind: "move", round: event.round },
         round: event.round,
+        closed: Object.fromEntries(Object.entries(state.closed).filter(([, through]) => through >= event.round)),
         moves: {},
-        card: null,
+        alibis: {},
+        votes: {},
+        raided: [],
       };
-    case "moveLocked":
-      // Public mark only: the move itself is folded by the `moveSubmitted` that follows. design §5.1
-      return state;
+    }
     case "moveSubmitted":
-      return updatePlayer({ ...state, moves: { ...state.moves, [event.player]: event.move } }, event.player, () => ({
-        consecutiveMissedMoves: 0,
-      }));
+      return updatePlayer({ ...state, moves: { ...state.moves, [event.player]: event.move } }, event.player, () => ({ consecutiveMissedMoves: 0 }));
     case "defaultMoveAssigned":
       return updatePlayer({ ...state, moves: { ...state.moves, [event.player]: event.move } }, event.player, (p) => ({
         consecutiveMissedMoves: p.consecutiveMissedMoves + 1,
       }));
-    case "coinsGrabbed":
-      return updatePlayer(state, event.player, (p) => ({ stash: p.stash + event.pocket }));
-    case "roomSighting":
+    case "movesClosed":
+      return { ...state, phase: { kind: "alibi", round: event.round } };
+    case "alibiPosted":
+      return { ...state, alibis: { ...state.alibis, [event.player]: event.room } };
+    case "voteCast":
+      return { ...state, votes: { ...state.votes, [event.player]: event.target } };
+    // Public ticks: the private event that follows folds the choice. core §4
+    case "moveLocked":
+    case "alibiLocked":
+    case "voteLocked":
+    // Information only.
+    case "coinsTaken":
     case "roomWatched":
-      // Information only; no state changes.
       return state;
-    // ------------------------------------------------ bells, raids and Wanted. design §5
-    case "bellsRung":
+    // ------------------------------------------------ the reveal, raids and the settle. core §3.3 to §3.5, §5
+    case "roundRevealed":
+      return { ...state, phase: { kind: "vote", round: event.round }, bells: event.bells };
+    case "roomRaided":
+      return {
+        ...state,
+        bank: state.bank - event.lost,
+        lost: state.lost + event.lost,
+        bells: { ...state.bells, [event.room]: 0 },
+        closed: { ...state.closed, [event.room]: event.closedThrough },
+        wanted: event.wanted,
+        raided: state.playerOrder.filter((id) => state.raided.includes(id) || event.players.includes(id)),
+      };
+    case "handsArrested":
+      return updatePlayer(state, event.player, () => ({ arrested: event.count }));
+    case "votesRevealed":
+      // core §3.4: a right vote resets the voter's misses; a skip leaves them. The coins move in `roundSettled`.
+      return event.votes.reduce((s, v) => updatePlayer(s, v.voter, (p) => ({ missStreak: v.right ? 0 : p.missStreak + 1 })), state);
+    case "roundSettled":
+      return {
+        ...mapPlayers(state, (p) => ({ total: p.total + event.cut + (event.payments[p.id] ?? 0) })),
+        kitty: event.kitty,
+        bank: event.bank,
+        honesty: event.honesty,
+      };
+    case "pocketKept":
+      return updatePlayer(state, event.player, () => ({ kept: event.kept }));
     case "bellsCooled":
       return { ...state, bells: event.bells };
-    case "roomRaided": {
-      // design §5.3: the grabs are seized, the room is taped off and its bell goes off; Wanted +1 (§5.4).
-      const bells = Object.fromEntries(Object.entries(state.bells).filter(([room]) => room !== event.room));
-      return {
-        ...state,
-        bells,
-        taped: { ...state.taped, [event.room]: event.closedThrough },
-        wanted: event.wanted,
-        seized: state.seized + event.seized,
-      };
-    }
-    case "duffelSplit":
-      // design §7.1–§7.3, §7.6: every stash gets this round's cut; the change is the kitty. Hand-ins reach the
-      // duffel here and count toward honesty once (§7.5); kitty coins never count again.
-      return {
-        ...mapPlayers(state, (p) => ({ stash: p.stash + event.cut })),
-        share: event.share,
-        kitty: event.kitty,
-        reached: state.reached + event.handedIn,
-      };
-    case "roundResolved":
-      // The bank is a public total. The alibi window opens (§4.1, §10).
-      return {
-        ...state,
-        bank: event.bank,
-        moves: {},
-        card: null,
-        resolvedRound: event.round,
-        phase: { kind: "alibi", round: event.round },
-      };
-    case "alibiWindowClosed":
-      // design §10: the next round's `roundStarted` follows.
-      return state;
+    case "bankSplit":
+      return { ...mapPlayers(state, (p) => ({ total: p.total + event.cut })), bank: 0, kitty: event.kitty };
     case "gameAborted":
       return { ...state, phase: { kind: "aborted" } };
     case "gameEnded":
       return { ...state, phase: { kind: "ended", outcome: event.outcome } };
-    // ------------------------------------------------ events deck. design §13
-    case "eventFlipped":
-      return { ...state, card: { round: event.round, id: event.card, room: event.room } };
-    case "auditReport":
-      return state;
-    // design §19.2 seam 5: talk only; handlers read earlier statements from the log.
-    case "said":
-      return state;
     default: {
       const unknown: never = event;
       throw new Error(`applyEvent: unknown event ${JSON.stringify(unknown)}`);
