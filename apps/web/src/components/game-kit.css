@@ -11,21 +11,12 @@
   background: var(--hatch), var(--gold);
   box-shadow: var(--shadow-card);
 }
-/* An empty coin place: a coin taken from the Grab row, or where a picked-up coin can drop. */
+/* Where a picked-up coin can drop. */
 .coin.is-slot {
   border-style: dashed;
-  border-color: var(--ink-faint);
+  border-color: var(--clay-d);
   background: none;
   box-shadow: none;
-}
-.coin-btn .coin.is-slot {
-  border-color: var(--clay-d);
-}
-.coin-place {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
 }
 /* A coin you can press: a 44 px target. */
 .coin-btn {
@@ -77,19 +68,6 @@
 .coin-bags {
   display: grid;
   gap: 8px;
-}
-.coin-bags__grab {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-.coin-bags__label {
-  width: 44px;
-  font-size: 15px;
-}
-.coin-bags__fill {
-  flex: 1;
 }
 .coin-bags__hint {
   font-size: 12px;

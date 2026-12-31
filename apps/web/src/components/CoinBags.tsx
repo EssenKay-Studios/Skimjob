@@ -1,10 +1,9 @@
-// The move's coins (docs/ui-style.md "Round-move panel", approved mockup 1b):
-// the room's coins in the Grab row and the coins you grab, each in the crew
-// duffel or your own pocket. Tap a coin to pick it up (it lifts), then tap where
-// it goes: the Duffel, the Pocket, or the Grab row to leave it in the room. Or
-// drag it there. Mouse, touch and keyboard work the same. design §3.2, §15.6
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { moveCoin, type Bags, type Pile } from "../game/move";
+// The move's coins (docs/ui-style.md "Round-move panel"): the room's fixed coins,
+// each in the crew duffel or your own pocket. Tap a coin to pick it up (it lifts),
+// then tap the other bag to drop it there, or drag it. Mouse, touch and keyboard
+// work the same. core §3.1
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { moveCoin, type Bags } from "../game/move";
 import { InfoTip } from "./InfoTip";
 import { SketchFrame } from "./SketchFrame";
 
@@ -13,15 +12,15 @@ type Bag = keyof Bags;
 /** A pointer must travel this far (px) before a press on a coin is a drag, not a tap. */
 const DRAG_FROM = 6;
 
-const PILE_NAME: Record<Pile, string> = { room: "the room", duffel: "the duffel", pocket: "your pocket" };
+const BAG_NAME: Record<Bag, string> = { duffel: "the duffel", pocket: "your pocket" };
 
-/** The coin picked up: which pile it came from, and which of its coins it is. */
+/** The coin picked up: which bag it is in, and which of its coins it is. */
 interface Held {
-  readonly from: Pile;
+  readonly from: Bag;
   readonly index: number;
 }
 
-function CoinButton({ pile, index, picked, onTap, onDrop }: { pile: Pile; index: number; picked: boolean; onTap: () => void; onDrop: (to: Pile) => void }) {
+function CoinButton({ bag, index, picked, onTap, onDrop }: { bag: Bag; index: number; picked: boolean; onTap: () => void; onDrop: () => void }) {
   const press = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const [offset, setOffset] = useState<{ x: number; y: number } | null>(null);
@@ -32,7 +31,7 @@ function CoinButton({ pile, index, picked, onTap, onDrop }: { pile: Pile; index:
     if (!drag) return;
     dragged.current = true;
     const target = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.hasAttribute("data-pile"))?.getAttribute("data-pile");
-    if ((target === "room" || target === "duffel" || target === "pocket") && target !== pile) onDrop(target);
+    if (target && target !== bag) onDrop();
   };
   return (
     <button
@@ -40,7 +39,7 @@ function CoinButton({ pile, index, picked, onTap, onDrop }: { pile: Pile; index:
       className={`coin-btn${offset ? " is-dragging" : ""}${picked ? " is-picked" : ""}`}
       style={offset ? { translate: `${offset.x}px ${offset.y}px` } : undefined}
       aria-pressed={picked}
-      aria-label={`Coin ${index + 1} in ${PILE_NAME[pile]}`}
+      aria-label={`Coin ${index + 1} in ${BAG_NAME[bag]}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         dragged.current = false;
@@ -69,20 +68,6 @@ function CoinButton({ pile, index, picked, onTap, onDrop }: { pile: Pile; index:
   );
 }
 
-/** Where the picked-up coin can be dropped: an empty, dashed coin place. */
-function DropSlot({ pile, onDrop }: { pile: Pile; onDrop: (to: Pile) => void }) {
-  return (
-    <button type="button" className="coin-btn" aria-label={`Drop the coin in ${PILE_NAME[pile]}`} onClick={() => onDrop(pile)}>
-      <i className="coin is-slot" />
-    </button>
-  );
-}
-
-/** A tap on an open pile's free space (not on one of its buttons) drops the held coin there. */
-const onPileTap = (pile: Pile, open: boolean, onDrop: (to: Pile) => void) => (e: MouseEvent) => {
-  if (open && !(e.target as Element).closest("button")) onDrop(pile);
-};
-
 /** The duffel or pocket, drawn small (the bags here, the snapshot card's duffel line). */
 export function BagArt({ bag }: { bag: Bag }) {
   return bag === "duffel" ? (
@@ -101,17 +86,20 @@ export function BagArt({ bag }: { bag: Bag }) {
   );
 }
 
-interface PileProps {
+interface BagBoxProps {
+  readonly bag: Bag;
+  readonly coins: number;
   readonly held: Held | null;
-  /** Whether the held coin may be dropped here. */
-  readonly open: boolean;
-  readonly onTap: (pile: Pile, index: number) => void;
-  readonly onDrop: (from: Pile, to: Pile) => void;
+  readonly onTap: (index: number) => void;
+  /** A coin dragged out of this bag onto the other one. */
+  readonly onDragOut: () => void;
+  /** The held coin, dropped in this bag. */
+  readonly onDrop: () => void;
 }
 
-function BagBox({ bag, coins, held, open, onTap, onDrop }: PileProps & { bag: Bag; coins: number }) {
-  const title = bag === "duffel" ? "Duffel" : "Pocket";
-  const drop = (to: Pile) => held && onDrop(held.from, to);
+function BagBox({ bag, coins, held, onTap, onDragOut, onDrop }: BagBoxProps) {
+  // The held coin may be dropped in the other bag.
+  const open = held !== null && held.from !== bag;
   return (
     <SketchFrame
       seed={`bag-${bag}`}
@@ -120,55 +108,62 @@ function BagBox({ bag, coins, held, open, onTap, onDrop }: PileProps & { bag: Ba
       fill={bag === "duffel" ? "var(--good-l)" : "var(--clay-l)"}
       className={`bag bag--${bag}`}
       data-pile={bag}
-      onClick={onPileTap(bag, open, drop)}
+      onClick={(e: MouseEvent) => {
+        if (open && !(e.target as Element).closest("button")) onDrop();
+      }}
     >
       <div className="bag__head">
         <BagArt bag={bag} />
-        <span className="hand bag__name">{title}</span>
-        <b className="num bag__count" aria-label={`${coins} in ${PILE_NAME[bag]}`}>
+        <span className="hand bag__name">{bag === "duffel" ? "Duffel" : "Pocket"}</span>
+        <b className="num bag__count" aria-label={`${coins} in ${BAG_NAME[bag]}`}>
           {coins}
         </b>
         <InfoTip info={{ kind: "tip", id: bag === "duffel" ? "moveDuffel" : "movePocket" }} />
       </div>
       <div className="bag__coins">
         {Array.from({ length: coins }, (_, i) => (
-          <CoinButton key={i} pile={bag} index={i} picked={held?.from === bag && held.index === i} onTap={() => onTap(bag, i)} onDrop={(to) => onDrop(bag, to)} />
+          <CoinButton key={i} bag={bag} index={i} picked={held?.from === bag && held.index === i} onTap={() => onTap(i)} onDrop={onDragOut} />
         ))}
-        {open ? <DropSlot pile={bag} onDrop={drop} /> : coins === 0 && <span className="meta">Tap or drag a coin here</span>}
+        {open ? (
+          <button type="button" className="coin-btn" aria-label={`Drop the coin in ${BAG_NAME[bag]}`} onClick={onDrop}>
+            <i className="coin is-slot" />
+          </button>
+        ) : (
+          coins === 0 && <span className="meta">Tap or drag a coin here</span>
+        )}
       </div>
     </SketchFrame>
   );
 }
 
 export interface CoinBagsProps {
-  /** The most coins this room lets you grab (design §3.1). */
-  readonly limit: number;
-  /** The coins grabbed, split into the two bags (none up to the limit in all). */
+  /** The room's coins, split into the two bags. */
   readonly bags: Bags;
   /** A coin moved: the bags after it. */
   readonly onBags: (bags: Bags) => void;
-  /** The room's bell with what your grab adds (an `AlarmBell`), beside the coins you grab. */
-  readonly bell?: ReactNode;
 }
 
-/** The Grab row (the room's coins, with the bell preview) and the two bags the grabbed coins go into. */
-export function CoinBags({ limit, bags, onBags, bell }: CoinBagsProps) {
+/** The two bags the room's coins go into. */
+export function CoinBags({ bags, onBags }: CoinBagsProps) {
   const [held, setHeld] = useState<Held | null>(null);
-  const grab = bags.duffel + bags.pocket;
-  const left = limit - grab;
-  const move = (from: Pile, to: Pile) => {
+  const move = (from: Bag) => {
     setHeld(null);
-    onBags(moveCoin(bags, from, to, limit));
+    onBags(moveCoin(bags, from));
   };
-  // The held coin may go to any other pile. design §3.2 step 2
-  const open = (pile: Pile) => held !== null && held.from !== pile;
-  // A tap on a coin drops the held one in that coin's pile when it may go there; otherwise it picks this coin up (or puts it down).
-  const tap = (pile: Pile, index: number) => {
-    if (held && open(pile)) move(held.from, pile);
-    else setHeld(held?.from === pile && held.index === index ? null : { from: pile, index });
-  };
-  const drop = (to: Pile) => held && move(held.from, to);
-  const pile = { held, onTap: tap, onDrop: move };
+  const box = (bag: Bag) => (
+    <BagBox
+      bag={bag}
+      coins={bags[bag]}
+      held={held}
+      // A tap on a coin drops the held one in that coin's bag when it came from the other; otherwise it picks this coin up (or puts it down).
+      onTap={(index) => {
+        if (held && held.from !== bag) move(held.from);
+        else setHeld(held?.index === index ? null : { from: bag, index });
+      }}
+      onDragOut={() => move(bag)}
+      onDrop={() => held && move(held.from)}
+    />
+  );
   return (
     <div
       className="coin-bags"
@@ -180,30 +175,12 @@ export function CoinBags({ limit, bags, onBags, bell }: CoinBagsProps) {
         setHeld(null);
       }}
     >
-      <div className="coin-bags__grab" role="group" aria-label="Coins to grab" data-pile="room" onClick={onPileTap("room", open("room"), drop)}>
-        <span className="hand coin-bags__label">Grab</span>
-        {Array.from({ length: left }, (_, i) => (
-          <CoinButton key={i} pile="room" index={i} picked={held?.from === "room" && held.index === i} onTap={() => tap("room", i)} onDrop={(to) => move("room", to)} />
-        ))}
-        {open("room") && <DropSlot pile="room" onDrop={drop} />}
-        {Array.from({ length: open("room") ? grab - 1 : grab }, (_, i) => (
-          <span key={i} className="coin-place" aria-hidden="true">
-            <i className="coin is-slot" />
-          </span>
-        ))}
-        <span className="coin-bags__fill" />
-        {bell}
-      </div>
       <p className="meta coin-bags__hint" aria-live="polite">
-        {!held
-          ? "Tap a coin to pick it up, or drag it."
-          : held.from === "room"
-            ? "Tap the Duffel or the Pocket to drop it."
-            : `Tap the ${held.from === "duffel" ? "Pocket" : "Duffel"} to drop it, or the Grab row to leave it.`}
+        {held ? `Tap the ${held.from === "duffel" ? "Pocket" : "Duffel"} to drop it.` : "Tap a coin to pick it up, or drag it."}
       </p>
       <div className="coin-bags__bags">
-        <BagBox bag="duffel" coins={bags.duffel} open={open("duffel")} {...pile} />
-        <BagBox bag="pocket" coins={bags.pocket} open={open("pocket")} {...pile} />
+        {box("duffel")}
+        {box("pocket")}
       </div>
     </div>
   );

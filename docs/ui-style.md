@@ -333,19 +333,18 @@ sketchbook paper. Below, `[frame]` means the sketch frame from §4.
   rooms, with the same ink outline as the building. Keep them toy-like; avoid detailed faces.
 - Status marks: a clay dot for "move submitted" and a grey wash when the player is away.
 
-### Round-move panel (pick a room, grab coins, split them)
+### Round-move panel (pick a room, split its coins)
 - A **bottom drawer sub-panel** (§8). Header: "Round 3 · Pick your room" in Pangolin 17px with a
-  clay squiggle. The hint on the right reads "locks in 4h 12m".
-- Pick the room on the bank cutaway (or from the room buttons in the panel, which come back with
-  "Change"). The panel then names the room and shows the **Grab** row: the room's coins not yet
-  grabbed (44 px each), a dashed empty place for each one taken, and the bell's bulbs beside it:
-  filled for the lit ones, dashed clay for those the grab would light.
-- Each grabbed coin sits in the **crew duffel** (olive-green paper) or **your pocket** (clay
-  paper). **Tap to pick:** a tap (or Enter) on any coin lifts it with a dashed clay ring, and a
-  dashed clay place shows where it can go; a tap on the Duffel, the Pocket or the Grab row drops it
-  there (Esc puts it down). A drag does the same; dragging is never the only way. A fresh move starts with every coin in the Grab row; the Grab row takes any coin back, and Lock it in waits until at least 1 coin is in a bag (design §3.2). A
-  line under the bags says what the duffel adds to each share, and a note warns when the bank may
-  run short. End with a **Primary** "Lock it in" button.
+  clay squiggle. The hint on the right reads "locks in 1:24".
+- Pick the room on the bank cutaway. The panel then names the room, says how many coins it holds and
+  shows its bell, with the bulbs your move would add in dashed clay.
+- The room decides the coins (core §3.1). A fresh move has every coin in the **crew duffel**
+  (olive-green paper); the player moves some to **your pocket** (clay paper). **Tap to pick:** a tap
+  (or Enter) on any coin lifts it with a dashed clay ring, and a dashed clay place shows where it can
+  go; a tap on the other bag drops it there (Esc puts it down). A drag does the same; dragging is
+  never the only way.
+- Small crews place each **hired hand** (a plain grey crook) with a row of room buttons.
+- End with a **Primary** "Lock it in" button.
 
 ### Alarm bells and Wanted stars
 - Each room has a **5-bulb alarm bell** over its door. Bulbs fill from `--olive` through `--gold`

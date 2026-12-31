@@ -1,6 +1,6 @@
 import { LESSONS, RULESETS } from "@skimjob/content";
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
-import { grabAll, pickRoom } from "./move";
+import { pickRoom } from "./move";
 import { openPanel, settle } from "./setupGame";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -79,7 +79,6 @@ test("Learn the game: you and 3 bots, 6 rounds, a guide pop-up at each step @lea
   await expect(page.getByText("Round 1 of 6")).toBeVisible();
   await openPanel(page, "This round");
   await pickRoom(page, "Lobby");
-  await grabAll(page);
   await page.locator(".move__lock").click();
 
   // Locked in: the guide explains the alibi pop-up before it comes.

@@ -224,6 +224,20 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* The room's coins and its bell; a big crew's bell drops under the coins. */
+.move__room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 16px;
+}
+.move__hand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .move__watch {
   display: grid;
   gap: 8px;

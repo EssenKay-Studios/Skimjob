@@ -3,20 +3,15 @@
 // short `timeout`, so a room closed by a raid or a Lockdown fails the pick at once instead of waiting.
 import { expect, type Locator, type Page } from "@playwright/test";
 
-type Pile = "room" | "duffel" | "pocket";
+type Bag = "duffel" | "pocket";
 
-/** The coins of one pile: those still in the room (the Grab row), the duffel's or the pocket's. */
-export const pileCoins = (page: Page, pile: Pile) => page.locator(`[data-pile=${pile}] .coin-btn[aria-pressed]`);
+/** The coins in one bag. */
+export const bagCoins = (page: Page, bag: Bag) => page.locator(`[data-pile=${bag}] .coin-btn[aria-pressed]`);
 
 /** Tap to pick: tap the first coin of `from` (it lifts), then tap `to`'s name, off its coins, to drop it there. */
-export async function tapMove(page: Page, from: Pile, to: Pile, timeout = 30_000): Promise<void> {
-  await pileCoins(page, from).first().click({ timeout });
-  await page.locator(`[data-pile=${to}]`).locator(to === "room" ? ".coin-bags__label" : ".bag__name").click({ timeout });
-}
-
-/** A fresh move holds nothing: tap every coin left in the Grab row into the duffel (Lock it in needs one in a bag). */
-export async function grabAll(page: Page, timeout = 30_000): Promise<void> {
-  while ((await pileCoins(page, "room").count()) > 0) await tapMove(page, "room", "duffel", timeout);
+export async function tapMove(page: Page, from: Bag, to: Bag): Promise<void> {
+  await bagCoins(page, from).first().click();
+  await page.locator(`[data-pile=${to}] .bag__name`).click();
 }
 
 /** The bank's room buttons while a room can be picked (planning, not yet locked in). */

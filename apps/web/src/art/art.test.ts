@@ -127,7 +127,7 @@ describe("M2-9 art", () => {
       );
       expect(out.match(/data-bell="/g)).toHaveLength(4);
       expect(out).toContain('aria-label="Bell: 3 of 5 lit"');
-      expect(out).toContain("your grab adds 2");
+      expect(out).toContain("your move adds 2");
       expect(out).toContain('aria-label="Bell: 0 of 5 lit"');
       expect(html(createElement(BankCutaway, wide))).not.toContain("data-bell");
     });

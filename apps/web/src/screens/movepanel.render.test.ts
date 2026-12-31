@@ -1,11 +1,11 @@
-// The move panel on real views. design §3.2
+// The move panel on real views. core §3.1; design §3.2
 import { createGame, viewFor, type GameConfig, type PlayerView } from "@skimjob/engine";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MovePanel, type MoveDraft } from "./MovePanel";
 
-const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null };
+const NO_DRAFT: MoveDraft = { pocket: 0, watch: null };
 
 const config = (n = 5): GameConfig => ({
   seed: "move-panel",
@@ -27,29 +27,31 @@ describe("the move panel", () => {
     expect(out).toContain("Pick a room");
   });
 
-  it("names the room tapped on the bank, with no room row or Change, the bags and the previews (design §3.2, §5.2)", () => {
+  it("names the room tapped on the bank, with no room row or Change, every coin of the room in the duffel and the previews (core §3.1; design §5.2)", () => {
     const out = html(viewOf(), "office");
     expect(out).toContain("Round 1 · Office");
-    expect(out).toContain("Grab from Office");
+    expect(out).toContain("Lock it in");
+    expect(out).toContain("2 coins here");
     expect(out).not.toContain(">Change<");
     expect(out).toContain('data-pile="duffel"');
-    // A fresh move holds nothing yet: the bags and the bell show with 0 coins grabbed.
-    expect(out).toContain("Bell: 0 of 5 lit");
-    expect(out).toContain("Nothing from you goes to the share.");
-    expect(out).toContain('move__lock" disabled=""'); // design §3.2: Lock it in waits for 1 coin in a bag
+    expect(out).toContain('aria-label="2 in the duffel"');
+    expect(out).toContain('aria-label="0 in your pocket"');
+    expect(out).toContain("Bell: 0 of 5 lit, your move adds 2");
+    expect(out).toContain("Your 2 duffel coins add about 0.4 to each share.");
+    expect(out).not.toContain('move__lock" disabled=""');
   });
 
   it("says what a missed deadline does; in Learn the game there is no deadline to miss (design §3.3, §14; owner, 19 Nov)", () => {
-    expect(html(viewOf(), "office")).toContain("Miss the deadline and you lie low on the Rooftop, grabbing nothing.");
+    expect(html(viewOf(), "office")).toContain("Miss the deadline and you lie low on the Rooftop, taking nothing.");
     const learn = viewFor(createGame({ ...config(4), ruleset: "learn" }), "p1");
     const out = html(learn, "office");
     expect(out).toContain("No clock: take your time.");
     expect(out).not.toContain("Miss the deadline");
   });
 
-  it("has no coins to grab in Security or on the Rooftop (design §3.1)", () => {
+  it("has no coins in Security or on the Rooftop (core §2)", () => {
     const out = html(viewOf(), "rooftop");
-    expect(out).toContain("No coins to grab here.");
+    expect(out).toContain("No coins here");
     expect(out).not.toContain("data-pile");
   });
 

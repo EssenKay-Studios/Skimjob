@@ -367,15 +367,10 @@ function MoneySamples() {
 /** The game screen's building blocks (M2-6, S4.2), live. */
 function GameKitSamples() {
   const { bulbs, bustStars } = BANK_JOB.alarm;
-  const [bags, setBags] = useState({ duffel: 1, pocket: 1 });
+  const [bags, setBags] = useState({ duffel: 2, pocket: 1 });
   return (
     <>
-      <CoinBags
-        limit={3}
-        bags={bags}
-        onBags={setBags}
-        bell={<AlarmBell bulbs={bulbs} lit={2} preview={1} />}
-      />
+      <CoinBags bags={bags} onBags={setBags} />
       <div className="g-row g-row--center">
         <AlarmBell bulbs={bulbs} lit={0} />
         <AlarmBell bulbs={bulbs} lit={2} />

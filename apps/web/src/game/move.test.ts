@@ -2,7 +2,7 @@
 import { createGame, viewFor, type GameConfig, type PlayerView } from "@skimjob/engine";
 import { describe, expect, it } from "vitest";
 import { roomOptions } from "./hud";
-import { bagsOf, bellPreview, grabOf, mayRunShort, moveCoin, shareEach } from "./move";
+import { bagsOf, bellPreview, mayRunShort, moveCoin, shareEach } from "./move";
 
 const config = (n = 5): GameConfig => ({
   seed: "move-test",
@@ -13,41 +13,19 @@ const config = (n = 5): GameConfig => ({
 const viewOf = (n = 5): PlayerView => viewFor(createGame(config(n)), "p1");
 const option = (view: PlayerView, id: string) => roomOptions(view).find((o) => o.id === id)!;
 
-describe("the grab and the two bags (design §3.2)", () => {
-  it("a fresh move grabs nothing, up to the room's limit, and nothing where there are no coins", () => {
-    expect(grabOf(3, 0)).toBe(0); // everything starts in the Grab row
-    expect(grabOf(3, 2)).toBe(2);
-    expect(grabOf(2, 9)).toBe(2); // never above the limit
-    expect(grabOf(0, 2)).toBe(0); // Security, Rooftop
-  });
-
-  it("splits the grab into the bags, the pocket never above the grab", () => {
+describe("the two bags (core §3.1)", () => {
+  it("a fresh move has every coin of the room in the duffel; the pocket is never above the room's coins", () => {
+    expect(bagsOf(3, 0)).toEqual({ duffel: 3, pocket: 0 });
     expect(bagsOf(3, 1)).toEqual({ duffel: 2, pocket: 1 });
     expect(bagsOf(2, 5)).toEqual({ duffel: 0, pocket: 2 });
     expect(bagsOf(0, 2)).toEqual({ duffel: 0, pocket: 0 });
   });
 
-  // design §3.2 steps 2-3: a coin goes between the bags, or from the room into a bag and back.
-  it("moves one coin between the bags, and nothing when the giving bag has none", () => {
-    expect(moveCoin({ duffel: 2, pocket: 0 }, "duffel", "pocket", 3)).toEqual({ duffel: 1, pocket: 1 });
-    expect(moveCoin({ duffel: 1, pocket: 1 }, "pocket", "duffel", 3)).toEqual({ duffel: 2, pocket: 0 });
-    expect(moveCoin({ duffel: 0, pocket: 2 }, "duffel", "pocket", 3)).toEqual({ duffel: 0, pocket: 2 });
-    expect(moveCoin({ duffel: 2, pocket: 0 }, "duffel", "duffel", 3)).toEqual({ duffel: 2, pocket: 0 });
+  it("moves one coin to the other bag, and nothing when the giving bag has none", () => {
+    expect(moveCoin({ duffel: 2, pocket: 0 }, "duffel")).toEqual({ duffel: 1, pocket: 1 });
+    expect(moveCoin({ duffel: 1, pocket: 1 }, "pocket")).toEqual({ duffel: 2, pocket: 0 });
+    expect(moveCoin({ duffel: 0, pocket: 2 }, "duffel")).toEqual({ duffel: 0, pocket: 2 });
   });
-
-  it("grabs a coin from the room into either bag, up to the room's limit: the room's last coin can be taken", () => {
-    expect(moveCoin({ duffel: 1, pocket: 0 }, "room", "pocket", 3)).toEqual({ duffel: 1, pocket: 1 });
-    expect(moveCoin({ duffel: 1, pocket: 1 }, "room", "duffel", 3)).toEqual({ duffel: 2, pocket: 1 });
-    expect(moveCoin({ duffel: 2, pocket: 1 }, "room", "pocket", 3)).toEqual({ duffel: 2, pocket: 1 }); // the room is empty
-  });
-
-  it("puts a coin back in the room, the last one too (Lock it in needs 1 in a bag, not the bags)", () => {
-    expect(moveCoin({ duffel: 1, pocket: 2 }, "pocket", "room", 3)).toEqual({ duffel: 1, pocket: 1 });
-    expect(moveCoin({ duffel: 1, pocket: 1 }, "duffel", "room", 3)).toEqual({ duffel: 0, pocket: 1 });
-    expect(moveCoin({ duffel: 0, pocket: 1 }, "pocket", "room", 3)).toEqual({ duffel: 0, pocket: 0 });
-    expect(moveCoin({ duffel: 0, pocket: 1 }, "duffel", "room", 3)).toEqual({ duffel: 0, pocket: 1 }); // the duffel has none
-  });
-
 });
 
 describe("the bell preview (design §5.2, §5.3)", () => {

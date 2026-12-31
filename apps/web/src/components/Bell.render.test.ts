@@ -22,7 +22,7 @@ describe("alarm bell", () => {
   it("previews the bulbs your grab would add after the lit ones, never past the last bulb", () => {
     expect(bellBulbs(4, 1, 2)).toEqual(["l1", "pv", "pv", "off"]);
     expect(bellBulbs(4, 3, 3)).toEqual(["l1", "l2", "l3", "pv"]);
-    expect(bellLabel({ bulbs: 4, lit: 3, preview: 3 })).toBe("Bell: 3 of 4 lit, your grab adds 1");
+    expect(bellLabel({ bulbs: 4, lit: 3, preview: 3 })).toBe("Bell: 3 of 4 lit, your move adds 1");
   });
 
   it("renders lit, preview, empty and narrow states with a spoken name", () => {
@@ -32,7 +32,7 @@ describe("alarm bell", () => {
     expect(lit.match(/<i /g)).toHaveLength(bulbs);
     const preview = html(createElement(AlarmBell, { bulbs, lit: 1, preview: 2 }));
     expect(preview.match(/bulb--pv/g)).toHaveLength(2);
-    expect(preview).toContain("your grab adds 2");
+    expect(preview).toContain("your move adds 2");
     expect(html(createElement(AlarmBell, { bulbs, lit: 0 }))).not.toMatch(/bulb--(l\d|pv|q)/);
     expect(html(createElement(AlarmBell, { bulbs, lit: 0, size: "xs" }))).toContain("bell bell--xs");
   });

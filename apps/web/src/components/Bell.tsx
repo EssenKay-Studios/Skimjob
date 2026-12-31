@@ -7,7 +7,7 @@ import "./bell.css";
 /** One bulb's look: off, lit at a step of the olive → gold → clay → bad ramp (1–4), or previewed. */
 export type Bulb = "off" | "l1" | "l2" | "l3" | "l4" | "pv";
 
-/** The bulbs of a bell: the lit ones (a ramp from olive to red over `bulbs`), then the ones your own grab would add. */
+/** The bulbs of a bell: the lit ones (a ramp from olive to red over `bulbs`), then the ones your own move would add. */
 export function bellBulbs(bulbs: number, lit: number, preview = 0): Bulb[] {
   return Array.from({ length: bulbs }, (_, i): Bulb => {
     if (i < lit) return `l${Math.ceil(((i + 1) / bulbs) * 4)}` as Bulb;
@@ -20,7 +20,7 @@ export interface AlarmBellProps {
   readonly bulbs: number;
   /** Lit bulbs. design §5.2 */
   readonly lit: number;
-  /** Bulbs your own grab would add while planning. design §5.2 */
+  /** Bulbs your own move would add while planning. design §5.2 */
   readonly preview?: number;
   /** xs on narrow rooms. */
   readonly size?: "md" | "xs";
@@ -28,7 +28,7 @@ export interface AlarmBellProps {
 
 /** The bell's name for screen readers. */
 export function bellLabel({ bulbs, lit, preview = 0 }: AlarmBellProps): string {
-  return `Bell: ${lit} of ${bulbs} lit${preview > 0 ? `, your grab adds ${Math.min(preview, bulbs - lit)}` : ""}`;
+  return `Bell: ${lit} of ${bulbs} lit${preview > 0 ? `, your move adds ${Math.min(preview, bulbs - lit)}` : ""}`;
 }
 
 /** The bell's width in px for `bulbs` bulbs, as bell.css lays it out (the board decides from it whether the bell fits beside a room's name). */

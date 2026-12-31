@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closePanel, expectRankingReadable, gameOver, isWide, keepRoundOpen, openPanel, showResult, startGame, settle } from "./setupGame";
-import { dragTo, grabAll, pickRoom, pileCoins, tapMove } from "./move";
+import { bagCoins, dragTo, pickRoom, tapMove } from "./move";
 
 // M2-6 acceptance (docs/m2-plan.md): a host and a guest play a game against
 // bots to the end in the browser and see the ranking. The whole game runs on the
@@ -58,7 +58,6 @@ test("a host and a guest play a game against bots to the end @fast-clock", async
       await keepRoundOpen(page);
       if (!(await page.locator(".move__lock").isVisible().catch(() => false))) return;
       await pickRoom(page, "Office", 5000).catch(() => {});
-      await grabAll(page, 5000).catch(() => {});
       await click(page.locator(".move__lock"));
       if (await landed(page.getByText(/^Grabbed from Office:/))) moves++;
     };
@@ -117,7 +116,7 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
   await expect(page.getByRole("heading", { name: "Round 1 · Pick your room", level: 2 })).toBeVisible();
-  await expect(page.getByText("Miss the deadline and you lie low on the Rooftop, grabbing nothing.")).toBeVisible();
+  await expect(page.getByText("Miss the deadline and you lie low on the Rooftop, taking nothing.")).toBeVisible();
   await expect(page.locator(".move__lock")).toBeDisabled();
   // design §15.6: no room buttons and no room row; rooms are picked on the bank.
   await expect(page.getByText("Tap a room on the bank.")).toBeVisible();
@@ -125,38 +124,32 @@ test("the move panel: pick a room, coins into the bags, lock it in, change it; r
 
   // Security needs a room to watch before it can lock in. design §6.1
   await pickRoom(page, "Security");
-  await expect(page.locator(".move__lock")).toHaveText("Grab from Security");
+  await expect(page.locator(".move__lock")).toHaveText("Lock it in");
   await expect(page.locator(".move__lock")).toBeDisabled();
   await page.getByRole("group", { name: "Room to watch" }).getByRole("button", { name: "Vault" }).click();
   await expect(page.locator(".move__lock")).toBeEnabled();
 
-  // The Vault's 3 coins start in the Grab row: tap one to pick it up, tap the Pocket to drop it; a drag sends another (design §3.2).
+  // The Vault's 3 coins all start in the duffel: tap one to pick it up, tap the Pocket to drop it; a drag sends another (core §3.1).
   await pickRoom(page, "Vault");
-  // A fresh move holds nothing: the 3 coins are in the Grab row and Lock it in waits for one in a bag.
-  await expect(pileCoins(page, "room")).toHaveCount(3);
-  await expect(pileCoins(page, "duffel")).toHaveCount(0);
-  await expect(pileCoins(page, "pocket")).toHaveCount(0);
-  await expect(page.locator(".move__lock")).toBeDisabled();
-  await tapMove(page, "room", "duffel");
+  await expect(bagCoins(page, "duffel")).toHaveCount(3);
+  await expect(bagCoins(page, "pocket")).toHaveCount(0);
   await expect(page.locator(".move__lock")).toBeEnabled();
-  await grabAll(page);
-  await expect(pileCoins(page, "duffel")).toHaveCount(3);
   await tapMove(page, "duffel", "pocket");
-  await expect(pileCoins(page, "pocket")).toHaveCount(1);
-  await dragTo(page, pileCoins(page, "duffel").first(), page.locator("[data-pile=pocket]"));
-  await expect(pileCoins(page, "pocket")).toHaveCount(2);
-  await expect(pileCoins(page, "duffel")).toHaveCount(1);
-  // The previews follow the grab: the Vault's bell and what the duffel adds to the share (5 in the crew).
-  await expect(page.locator(".coin-bags").getByRole("img", { name: "Bell: 0 of 5 lit, your grab adds 3" })).toBeVisible();
+  await expect(bagCoins(page, "pocket")).toHaveCount(1);
+  await dragTo(page, bagCoins(page, "duffel").first(), page.locator("[data-pile=pocket]"));
+  await expect(bagCoins(page, "pocket")).toHaveCount(2);
+  await expect(bagCoins(page, "duffel")).toHaveCount(1);
+  // The previews: the Vault's bell and what the duffel adds to the share (5 in the crew).
+  await expect(page.locator(".move__room").getByRole("img", { name: "Bell: 0 of 5 lit, your move adds 3" })).toBeVisible();
   await expect(page.getByText("Your 1 duffel coin adds about 0.2 to each share.")).toBeVisible();
   // By keyboard: Enter picks a pocket coin up, Enter on the duffel's drop place puts it there.
-  await pileCoins(page, "pocket").first().focus();
+  await bagCoins(page, "pocket").first().focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Drop the coin in the duffel" }).press("Enter");
-  await expect(pileCoins(page, "duffel")).toHaveCount(2);
+  await expect(bagCoins(page, "duffel")).toHaveCount(2);
   await tapMove(page, "duffel", "pocket");
-  await expect(pileCoins(page, "pocket")).toHaveCount(2);
-  await expect(page.locator(".move__lock")).toHaveText("Grab from Vault");
+  await expect(bagCoins(page, "pocket")).toHaveCount(2);
+  await expect(page.locator(".move__lock")).toHaveText("Lock it in");
   await page.locator(".move__lock").click();
   // design §3.2: final once locked in: what you grabbed and the round's countdown, no button and no room to pick.
   await expect(page.getByText("Grabbed from Vault: 1 to the duffel, 2 in your pocket.")).toBeVisible();
@@ -213,7 +206,6 @@ test("the bank board: tap a room to pick it, see who you saw and the alibi claim
   await expect(board.locator(".bank-room[data-room=vault]")).toHaveAttribute("aria-pressed", "false");
   // Only you stand in the bank while planning: nobody else's pick is drawn.
   await expect(board.locator(".bank-room .crook-fig")).toHaveCount(1);
-  await grabAll(page);
   await page.locator(".move__lock").click();
   await expect(page.getByText(/^Grabbed from Office:/)).toBeVisible();
   await closePanel(page);
@@ -249,7 +241,7 @@ test("shows the default move after a missed round (design §5.1) @move", async (
   await page.goto(`/game/${game.id}`);
   await openPanel(page, "This round");
   await expect(page.getByRole("heading", { name: "Round 2 · Pick your room", level: 2 })).toBeVisible({ timeout: 50_000 });
-  await expect(page.getByRole("status").filter({ hasText: "You missed round 1: you lay low on the Rooftop, grabbing nothing." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "You missed round 1: you lay low on the Rooftop, taking nothing." })).toBeVisible();
 });
 
 test("a game you're not in says so @move", async ({ page }) => {

@@ -192,7 +192,7 @@ interface Pick {
   readonly setDraft: (patch: Partial<MoveDraft>) => void;
 }
 
-const NO_DRAFT: MoveDraft = { wanted: 0, pocket: 0, watch: null };
+const NO_DRAFT: MoveDraft = { pocket: 0, watch: null };
 
 function Board({ view, timers, offset, send, gameId, channel, dmNotices, host }: BoardProps & { gameId: string; channel: GameChannel; dmNotices: boolean; host: LobbyView | null }) {
   const outcome = outcomeOf(view);
