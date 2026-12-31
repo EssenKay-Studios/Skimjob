@@ -8,7 +8,7 @@
 import { BOT_LINE_MAX_CHARS, BOT_LINE_MAX_WORDS, PHRASES, type RoomId, type VoiceId } from "@skimjob/content";
 import { roomDef, type PlayerId, type PlayerView } from "@skimjob/engine";
 import { weighted, type Random } from "./random";
-import { jobOf, lastReveal, ofType } from "./read";
+import { jobOf, lastReveal, missingIn, ofType } from "./read";
 import { topSuspects } from "./suspicion";
 import { suspicionWith, type Heard } from "./whisper";
 
@@ -30,14 +30,6 @@ export interface Line {
 const SPEAK_CHANCE = 0.5;
 /** A bell is hot once this many more bodies or fewer would fill it (bot setting). core §5.1 */
 const HOT_BULBS_LEFT = 2;
-
-/** Coins pocketed in the latest settled round: the honesty meter's move. core §6.2 */
-function missingLastRound(view: PlayerView): number {
-  const [last, before] = ofType(view.ledger, "roundSettled").reverse();
-  if (!last) return 0;
-  const gap = (e: typeof before) => (e ? e.honesty.taken - e.honesty.handedIn : 0);
-  return gap(last) - gap(before);
-}
 
 /**
  * What the bot says now, or null to stay silent. At a moment it speaks half the
@@ -74,7 +66,7 @@ export function lineFor(view: PlayerView, random: Random, trigger: TalkTrigger, 
     if (accuse) options.push([accuse, 3]);
     return weighted(options, random) ?? null;
   }
-  const missing = missingLastRound(view);
+  const missing = reveal ? missingIn(view, reveal.round) : 0;
   if (missing > 0) options.push([{ kind: "missing", n: missing }, 3]);
   const [hottest, lit] = Object.entries(view.bells).sort((a, b) => b[1] - a[1])[0] ?? [];
   if (hottest !== undefined && lit !== undefined && lit > 0 && view.bulbs - lit <= HOT_BULBS_LEFT) options.push([{ kind: "bell", room: hottest, n: lit }, 2]);

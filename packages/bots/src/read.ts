@@ -29,3 +29,12 @@ export const lastReveal = (view: PlayerView): EventOfType<"roundRevealed"> | und
 /** The bot's own real move in `round`: the one it sent, or the default it was given. */
 export const ownMove = (view: PlayerView, round: number): Move | undefined =>
   [...ofType(view.caseFile, "moveSubmitted"), ...ofType(view.caseFile, "defaultMoveAssigned")].find((e) => e.round === round)?.move;
+
+/** Coins the whole crew pocketed in settled `round`: the honesty meter's move. core §6.2 */
+export function missingIn(view: PlayerView, round: number): number {
+  const gapAfter = (r: number) => {
+    const honesty = ofType(view.ledger, "roundSettled").find((e) => e.round === r)?.honesty;
+    return honesty ? honesty.taken - honesty.handedIn : 0;
+  };
+  return gapAfter(round) - gapAfter(round - 1);
+}
