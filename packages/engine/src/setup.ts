@@ -1,4 +1,4 @@
-// Deterministic game setup: validate the config and pick rooms by player count. design §3.1, §6.1, §16
+// Deterministic game setup: validate the config and pick rooms by player count. core §2
 //
 // Emits, in order: gameCreated (public, no seed), rngSeeded (reveal),
 // roomsSet (public), bankFilled (public) and roundStarted for round 1 (public).
@@ -31,9 +31,8 @@ export const isSafePlayerId = (id: unknown): id is string =>
 export function validateConfig(config: unknown): string[] {
   if (!isObject(config)) return ["config must be an object"];
   const errors: string[] = [];
-  const { seed, players, job, ruleset, eventsEnabled, contentOverrides } = config;
+  const { seed, players, job, ruleset, contentOverrides } = config;
   if (typeof seed !== "string") errors.push("seed must be a string");
-  if (typeof eventsEnabled !== "boolean") errors.push("eventsEnabled must be a boolean");
   if (ruleset !== undefined && (typeof ruleset !== "string" || !Object.hasOwn(RULESETS, ruleset))) errors.push(`unknown ruleset ${show(ruleset)}`);
   if (typeof job !== "string" || !Object.hasOwn(JOBS, job)) errors.push(`unknown job ${show(job)}`);
   // design §17.4: overrides name the job's rooms, so they're checked once the job is known.
@@ -56,7 +55,7 @@ export function validateConfig(config: unknown): string[] {
   return errors;
 }
 
-/** Rooms in play for a crew of `playerCount`. design §6.2 */
+/** Rooms in play for a crew of `playerCount`. core §2 */
 export function roomsFor(job: JobId, playerCount: number): RoomId[] {
   return roomsInPlay(jobById(job), playerCount);
 }
@@ -72,19 +71,18 @@ export function setupEvents(config: GameConfig): GameEvent[] {
       players: config.players,
       job: config.job,
       ruleset: config.ruleset ?? DEFAULT_RULESET,
-      eventsEnabled: config.eventsEnabled,
       contentVersion: CONTENT_VERSION,
       contentOverrides: config.contentOverrides ?? null,
     },
     { type: "rngSeeded", visibility: REVEAL, seed: config.seed },
     { type: "roomsSet", visibility: PUBLIC, rooms: roomsFor(config.job, config.players.length) },
     { type: "bankFilled", visibility: PUBLIC, coins: jobFor(config).bank.coinsPerPlayer * config.players.length },
-    // Round 1 opens for planning as soon as the game is set up. design §4, §5.1
+    // Round 1's move step opens as soon as the game is set up. core §3.1
     { type: "roundStarted", visibility: PUBLIC, round: 1 },
   ];
 }
 
-/** A new game after setup, planning round 1. */
+/** A new game after setup, in round 1's move step. */
 export function createGame(config: GameConfig): GameState {
   return replay(config, setupEvents(config));
 }

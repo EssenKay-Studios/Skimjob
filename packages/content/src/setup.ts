@@ -1,13 +1,12 @@
 // Content needed to set up a game: player-count limits and the server's numbers.
-// Rooms by player count live on the job (jobs.ts). design §16
+// Rooms by player count live on the job (jobs.ts). core §2
 
 export const MIN_PLAYERS = 3;
-export const MAX_PLAYERS = 12;
+export const MAX_PLAYERS = 14;
 
 /**
- * The alibi window after every round's result (owner, 13 Nov): each
- * player may post one alibi for the round until it closes. The server's number (the engine has no
- * clock), kept here so it is one value. design §4.1, §10
+ * How long the alibi step waits for players. The server's number (the engine
+ * has no clock), kept here so it is one value. core §3.2
  */
 export const ALIBI_WINDOW_MS = 20_000;
 
