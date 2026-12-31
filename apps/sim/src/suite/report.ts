@@ -1,28 +1,23 @@
-// The suite report: every cell's rates with Wilson 95% intervals and
+// The suite report: every cell's measures with their 95% intervals and
 // PASS/FAIL against the targets, and the text and JSON forms of it. Pure: cell
 // results in, report out, so a single run and merged shards give the same
-// bytes. design §17.4
-import { checkBand, wilson, type Band, type CheckResult } from "../stats";
+// bytes. core §10
+import { checkBand, type Band, type CheckResult, type Interval } from "../stats";
 import type { SuiteOptions } from "./matrix";
 import type { CellResult } from "./run";
-import { RATES } from "./targets";
+import { MEASURES, type Measure } from "./targets";
+import { estimate } from "./tally";
 
 export const REPORT_KIND = "skimjob-sim-suite";
 export const SHARD_KIND = "skimjob-sim-suite-shard";
-export const REPORT_FORMAT = 2;
+export const REPORT_FORMAT = 3;
 
 export interface Versions {
   readonly engine: string;
   readonly content: string;
 }
 
-export interface RateResult {
-  readonly num: number;
-  readonly den: number;
-  readonly rate: number | null;
-  readonly lo: number | null;
-  readonly hi: number | null;
-  readonly halfWidth: number | null;
+export interface RateResult extends Interval {
   readonly band: Band | null;
   readonly check: CheckResult | null;
 }
@@ -30,7 +25,6 @@ export interface RateResult {
 export interface CellReport {
   readonly key: string;
   readonly players: number;
-  readonly events: boolean;
   readonly games: number;
   readonly converged: boolean;
   readonly rejections: number;
@@ -72,19 +66,16 @@ export interface ShardFile {
   readonly cells: readonly CellResult[];
 }
 
-/** Rates rounded to 0.01 pp in the report, so it reads (and diffs) cleanly. */
+/** Estimates rounded to 4 places in the report, so it reads (and diffs) cleanly. */
 const r4 = (v: number | null): number | null => (v === null ? null : Math.round(v * 1e4) / 1e4);
 
-function rateResult(num: number, den: number, band: Band | null): RateResult {
-  const iv = wilson(num, den);
-  const rounded = { rate: r4(iv.rate), lo: r4(iv.lo), hi: r4(iv.hi) };
-  return { num: r4(num) as number, den, ...rounded, halfWidth: r4(iv.halfWidth), band, check: band === null ? null : checkBand(iv, band) };
+function rateResult(iv: Interval, band: Band | null): RateResult {
+  return { rate: r4(iv.rate), lo: r4(iv.lo), hi: r4(iv.hi), halfWidth: r4(iv.halfWidth), band, check: band === null ? null : checkBand(iv, band) };
 }
 
 function cellReport(c: CellResult): CellReport {
-  const rates: Record<string, RateResult> = {};
-  for (const r of RATES) if (r.applies(c)) rates[r.id] = rateResult(r.num(c.tally), r.den(c.tally), r.checked(c) ? r.band : null);
-  return { key: c.key, players: c.players, events: c.events, games: c.tally.games, converged: c.converged, rejections: c.tally.rejections, rates };
+  const rates = Object.fromEntries(MEASURES.map((m) => [m.id, rateResult(estimate(c.tally, m), m.band)]));
+  return { key: c.key, players: c.players, games: c.tally.games, converged: c.converged, rejections: c.tally.rejections, rates };
 }
 
 export function buildReport(options: SuiteOptions, versions: Versions, cells: readonly CellResult[]): SuiteReport {
@@ -133,7 +124,8 @@ export const shardJson = (s: ShardFile): string => stringifyJson(s) + "\n";
 /** min = max: a fixed number of games per cell (`-n`), not adaptive. */
 const fixedGames = (o: SuiteOptions): boolean => o.minGames === o.maxGames;
 
-const pp = (v: number | null): string => (v === null ? "—" : (v * 100).toFixed(1));
+/** A value in its measure's unit: percent to a tenth, plain numbers to a hundredth. */
+export const show = (v: number | null, m: Measure): string => (v === null ? "—" : m.unit === "number" ? v.toFixed(2) : (v * 100).toFixed(1));
 
 /** PASS / FAIL only when the interval confirms it; otherwise "inconcl.". */
 export function verdictText(c: CheckResult | null): string {
@@ -141,37 +133,45 @@ export function verdictText(c: CheckResult | null): string {
   return c.sure ? c.verdict.toUpperCase() : "inconcl.";
 }
 
-/** "66.1±1.9 PASS": the rate and half-width in percentage points, and the check. */
-function rateCell(r: RateResult | undefined): string {
+/** "66.1±1.9 PASS": the value and half-width in the measure's unit, and the check. */
+function rateCell(r: RateResult | undefined, m: Measure): string {
   if (!r) return "";
   if (r.rate === null) return "—";
-  return `${pp(r.rate)}±${pp(r.halfWidth)} ${verdictText(r.check)}`.trimEnd();
+  return `${show(r.rate, m)}±${show(r.halfWidth, m)} ${verdictText(r.check)}`.trimEnd();
 }
 
-function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
+export function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
   const line = (r: readonly string[]) => r.map((c, i) => (i === 0 ? c.padEnd(widths[i] ?? 0) : c.padStart(widths[i] ?? 0))).join("  ").trimEnd();
   return [line(header), ...rows.map(line)].join("\n");
 }
 
-const bandText = (b: Band): string => (b.lo === 0 ? `≤${Math.round(b.hi * 100)}%` : `${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%`);
+export function bandText(m: Measure): string {
+  if (m.band === null) return "";
+  const { lo, hi } = m.band;
+  if (m.unit === "number") return `${lo}–${hi}`;
+  const pct = (v: number) => `${Math.round(v * 100)}`;
+  return lo === 0 ? `≤${pct(hi)}%` : hi === 1 ? `≥${pct(lo)}%` : `${pct(lo)}–${pct(hi)}%`;
+}
 
 export function formatSuiteReport(r: SuiteReport): string {
   const o = r.options;
-  const rateCols = RATES.filter((d) => r.cells.some((c) => c.rates[d.id] !== undefined));
   const cells = table(
-    ["cell", "games", ...rateCols.map((d) => (d.band ? `${d.label} ${bandText(d.band)}` : d.label))],
-    r.cells.map((c) => [c.key, `${c.games}${c.converged || fixedGames(o) ? "" : "+"}`, ...rateCols.map((d) => rateCell(c.rates[d.id]))]),
+    ["measure", "target", ...r.cells.map((c) => c.key)],
+    [
+      ["games", "", ...r.cells.map((c) => `${c.games}${c.converged || fixedGames(o) ? "" : "+"}`)],
+      ...MEASURES.map((m) => [`${m.label}${m.unit === "number" ? "" : " %"}`, bandText(m), ...r.cells.map((c) => rateCell(c.rates[m.id], m))]),
+    ],
   );
   const mix = o.mix.map((m) => `${m.personality}:${m.weight}`).join(",");
   const lines = [
     `Skimjob sim suite (engine ${r.versions.engine}, content ${r.versions.content}): ${r.games} games, seed "${o.seed}", bots ${mix}`,
     (fixedGames(o)
       ? `Fixed: ${o.maxGames} games per cell${o.maxGames % o.batch === 0 ? "" : ` (rounded up to whole batches of ${o.batch})`}`
-      : `Adaptive: ${o.minGames}–${o.maxGames} games per cell in batches of ${o.batch}, until every checked 95% interval is within ±${(o.ciHalfWidth * 100).toFixed(1)} pp`) +
+      : `Adaptive: ${o.minGames}–${o.maxGames} games per cell in batches of ${o.batch}, until every checked share of games has a 95% interval within ±${(o.ciHalfWidth * 100).toFixed(1)} pp`) +
       (o.contentOverrides ? `; overrides ${JSON.stringify(o.contentOverrides)}` : ""),
     "",
-    "Rates in % ± 95% half-width (Wilson), pp. PASS / FAIL only when the whole interval is inside / outside the target;",
+    "Values ± 95% half-width. Wins are against a fair share (1 = fair), over the games somebody won. PASS / FAIL only when the whole interval is inside / outside the target;",
     "inconcl. = the interval crosses it (more games needed). Intervals are nominal (not adjusted for adaptive stopping or for many checks).",
     ...(fixedGames(o) ? [] : ["games+ = stopped at the --max-games cap (rounded up to whole batches) before every interval was narrow enough."]),
     cells,
@@ -185,8 +185,8 @@ export function formatSuiteReport(r: SuiteReport): string {
 // ---- compare ----
 
 /**
- * What moved between a baseline report and this one: each rate's change in
- * percentage points, with '*' where it is bigger than the two intervals
+ * What moved between a baseline report and this one: each measure's change in
+ * its own unit (percentage points for a %), with '*' where it is bigger than the two intervals
  * combined (√(hw₁² + hw₂²), conservative when both runs share seeds), checks
  * that flipped.
  */
@@ -202,7 +202,6 @@ export function compareReports(base: SuiteReport, cur: SuiteReport): string {
   }
   if (base.options.seed !== cur.options.seed) notes.push(`seeds differ ("${base.options.seed}" vs "${cur.options.seed}"): games aren't paired, so small moves are noise`);
   const baseCells = new Map(base.cells.map((c) => [c.key, c]));
-  const rateCols = RATES.filter((d) => cur.cells.some((c) => c.rates[d.id] !== undefined));
   const flips: string[] = [];
   const rows: string[][] = [];
   for (const c of cur.cells) {
@@ -213,25 +212,25 @@ export function compareReports(base: SuiteReport, cur: SuiteReport): string {
     }
     rows.push([
       c.key,
-      ...rateCols.map((d) => {
+      ...MEASURES.map((d) => {
         const x = c.rates[d.id];
         const y = b.rates[d.id];
         if (!x || !y || x.rate === null || y.rate === null) return "";
-        const delta = (x.rate - y.rate) * 100;
-        const noise = Math.hypot(x.halfWidth ?? 0, y.halfWidth ?? 0) * 100;
+        const delta = x.rate - y.rate;
+        const noise = Math.hypot(x.halfWidth ?? 0, y.halfWidth ?? 0);
         const xv = verdictText(x.check);
         const yv = verdictText(y.check);
-        if (xv !== yv) flips.push(`${c.key} ${d.label}: ${yv} → ${xv} (${pp(y.rate)}% → ${pp(x.rate)}%)`);
-        return `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}${Math.abs(delta) > noise ? "*" : " "}`;
+        if (xv !== yv) flips.push(`${c.key} ${d.label}: ${yv} → ${xv} (${show(y.rate, d)} → ${show(x.rate, d)})`);
+        return `${delta >= 0 ? "+" : ""}${show(delta, d)}${Math.abs(delta) > noise ? "*" : " "}`;
       }),
     ]);
   }
   const onlyBase = [...baseCells.keys()].filter((k) => !cur.cells.some((c) => c.key === k));
   if (onlyBase.length > 0) notes.push(`${onlyBase.length} baseline cell${onlyBase.length > 1 ? "s" : ""} not in this run${onlyBase.length <= 5 ? ` (${onlyBase.join(", ")})` : ""}`);
   return [
-    "Compared with the baseline: change in percentage points; * = bigger than both intervals together.",
+    "Compared with the baseline: change (percentage points for a %); * = bigger than both intervals together.",
     ...notes.map((n) => `  note: ${n}`),
-    table(["cell", ...rateCols.map((d) => d.label)], rows),
+    table(["cell", ...MEASURES.map((d) => d.label)], rows),
     "",
     flips.length === 0 ? "No check changed verdict." : `Checks that changed verdict:\n${flips.map((f) => `  ${f}`).join("\n")}`,
   ].join("\n") + "\n";

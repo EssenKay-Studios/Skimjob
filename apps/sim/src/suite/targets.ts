@@ -1,44 +1,74 @@
-// The suite's rates and their targets. design §17.4 "Balance metrics and rough
-// targets", §21 (the gates).
+// What the simulator measures and the targets it is held to. core §10
 // Targets are report settings, not game rules, so they live here and not in
 // packages/content.
+import type { PersonalityId } from "@skimjob/bots";
+import { BANK_JOB } from "@skimjob/content";
+import type { GameRecord } from "../record";
 import type { Band } from "../stats";
-import type { Cell } from "./matrix";
-import type { Tally } from "./tally";
 
-export interface RateDef {
-  readonly id: string;
-  readonly label: string;
-  readonly num: (t: Tally) => number;
-  readonly den: (t: Tally) => number;
-  /** The target, or null for a rate that is only reported. Checked rates also drive adaptive sampling. */
-  readonly band: Band | null;
-  /** Whether the band is checked in this cell; elsewhere the rate is only reported. */
-  readonly checked: (cell: Cell) => boolean;
-  /** Whether the rate means anything for this cell. */
-  readonly applies: (cell: Cell) => boolean;
-  readonly source: string;
+/** One game's part of a measure: the measure is the sum of `y` over the sum of `x`. */
+export interface Part {
+  readonly y: number;
+  readonly x: number;
 }
 
-const always = (): boolean => true;
-/** 4–12 players. */
-const gated = (c: Cell): boolean => c.gated;
+export interface Measure {
+  readonly id: string;
+  readonly label: string;
+  /**
+   * - games: the share of games something happened in (y is 0 or 1, x is 1), shown in %;
+   * - percent: any other ratio shown in %;
+   * - number: a plain number.
+   */
+  readonly unit: "games" | "percent" | "number";
+  readonly of: (g: GameRecord) => Part;
+  /** The target, or null for a measure that is only reported. */
+  readonly band: Band | null;
+}
 
-export const RATES: readonly RateDef[] = [
-  {
-    id: "success",
-    label: "success",
-    num: (t) => t.successes,
-    den: (t) => t.games,
-    band: { lo: 0.55, hi: 0.7 },
-    checked: gated,
-    applies: always,
-    source: "design §21 G1: success 55–70% (gate: 4–12 players; reported elsewhere)",
+const share = (id: string, label: string, test: (g: GameRecord) => boolean, band: Band | null = null): Measure => ({
+  id, label, unit: "games", of: (g) => ({ y: test(g) ? 1 : 0, x: 1 }), band,
+});
+const perGame = (id: string, label: string, y: (g: GameRecord) => number, band: Band | null = null): Measure => ({
+  id, label, unit: "number", of: (g) => ({ y: y(g), x: 1 }), band,
+});
+const seatSum = (g: GameRecord, coins: "pocketed" | "kept"): number => g.playerRecords.reduce((sum, p) => sum + p[coins], 0);
+
+/** "Close to their fair share of wins" (core §10 gives no number): within a fifth of it. */
+const FAIR: Band = { lo: 0.8, hi: 1.2 };
+
+/**
+ * A style's wins against its fair share: wins (joint winners split one) ÷ the wins its share of the
+ * seats would bring. Over the games somebody won, so the styles average 1.
+ */
+const wins = (style: PersonalityId, label: string): Measure => ({
+  id: `win-${style}`,
+  label,
+  unit: "number",
+  of: (g) => {
+    if (g.winners.length === 0) return { y: 0, x: 0 };
+    const seats = g.playerRecords.filter((p) => p.style === style);
+    return { y: seats.filter((p) => p.winner).length / g.winners.length, x: seats.length / g.players };
   },
-  { id: "bust", label: "bust", num: (t) => t.busts, den: (t) => t.games, band: { lo: 0.08, hi: 0.2 }, checked: gated, applies: always, source: "design §21 G3: 8–20% of games end in a bust" },
-  { id: "theft", label: "sunk by theft", num: (t) => t.theftFailures, den: (t) => t.games, band: null, checked: gated, applies: always, source: "design §21 G8: heists sunk by theft (reported only)" },
-  { id: "wholeCrew", label: "whole-crew win", num: (t) => t.wholeCrewWins, den: (t) => t.successes, band: { lo: 0.05, hi: 0.2 }, checked: gated, applies: always, source: "design §21 G6: 5–20% of successful games are won by the whole crew, every stash equal (§8.2)" },
-  { id: "capStall", label: "cap, ¼ bank left", num: (t) => t.capStalls, den: (t) => t.games, band: { lo: 0, hi: 0.1 }, checked: gated, applies: always, source: "design §21 G4: ≤ 10% of games end at the round cap with over a quarter of the bank left" },
-  { id: "noWinner", label: "no winner", num: (t) => t.noWinner, den: (t) => t.games, band: null, checked: gated, applies: always, source: "games nobody won (reported only)" },
-  { id: "sharedWin", label: "shared win", num: (t) => t.sharedWin, den: (t) => t.games, band: null, checked: gated, applies: always, source: "games two or more players won together (reported only)" },
+  band: FAIR,
+});
+
+export const MEASURES: readonly Measure[] = [
+  perGame("rounds", "rounds", (g) => g.rounds, { lo: 7, hi: 9 }),
+  // One number, two targets: the limit, and the narrower aim.
+  share("bust", "bust", (g) => g.endedBy === "bust", { lo: 0, hi: 0.25 }),
+  share("bust-aim", "bust (aim)", (g) => g.endedBy === "bust", { lo: 0.08, hi: 0.2 }),
+  share("bank", "bank ran low", (g) => g.endedBy === "bankLow"),
+  share("nobody-wins", "nobody wins", (g) => g.winners.length === 0),
+  perGame("raids", "raids/game", (g) => g.raids),
+  // "Well above the line" (core §10 gives no number): at least 10 points above it.
+  { id: "honesty", label: "honesty", unit: "percent", of: (g) => ({ y: g.honesty, x: 1 }), band: { lo: BANK_JOB.honestyLine + 0.1, hi: 1 } },
+  share("below-line", "below the line", (g) => g.belowLine),
+  perGame("pocketed", "pocketed/game", (g) => seatSum(g, "pocketed")),
+  { id: "kept", label: "thief keeps", unit: "percent", of: (g) => ({ y: seatSum(g, "kept"), x: seatSum(g, "pocketed") }), band: null },
+  wins("careful", "wins: careful"),
+  wins("light", "wins: light"),
+  wins("greedy", "wins: greedy"),
+  { id: "votes", label: "votes/round", unit: "number", of: (g) => ({ y: g.votes, x: g.rounds }), band: null },
+  perGame("wrong-votes", "wrong votes/game", (g) => g.wrongVotes),
 ];

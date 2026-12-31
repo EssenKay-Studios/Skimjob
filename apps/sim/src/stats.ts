@@ -1,26 +1,26 @@
-// Confidence intervals for the simulator's rates. design §17.4 (the targets
-// are rates; a rate from a few hundred games is only good to a few points).
+// Confidence intervals for the simulator's measures: from a few hundred games
+// a rate is only good to a few points.
 //
-// Wilson score interval: unlike the plain "p ± z·√(p(1−p)/n)" it stays inside
-// 0..1 and behaves at rates near 0 or 1 and at small n. `successes` may be
-// fractional (joint winners share one win), which the formula takes as is.
+// Shares of games use the Wilson score interval: unlike the plain
+// "p ± z·√(p(1−p)/n)" it stays inside 0..1 and behaves at rates near 0 or 1 and
+// at small n. Every other measure is a ratio of sums over games (`ratio`).
 
 /** z for a two-sided 95% interval. */
 const Z95 = 1.959963984540054;
 
 export interface Interval {
-  /** Successes ÷ trials, or null with no trials. */
+  /** The estimate, or null with nothing to divide by. */
   readonly rate: number | null;
   readonly lo: number | null;
   readonly hi: number | null;
-  /** (hi − lo) ÷ 2; null with no trials. */
+  /** (hi − lo) ÷ 2. */
   readonly halfWidth: number | null;
-  readonly successes: number;
-  readonly trials: number;
 }
 
+const NOTHING: Interval = { rate: null, lo: null, hi: null, halfWidth: null };
+
 export function wilson(successes: number, trials: number, z: number = Z95): Interval {
-  if (trials <= 0) return { rate: null, lo: null, hi: null, halfWidth: null, successes, trials };
+  if (trials <= 0) return NOTHING;
   const p = successes / trials;
   const z2 = z * z;
   const denom = 1 + z2 / trials;
@@ -28,7 +28,20 @@ export function wilson(successes: number, trials: number, z: number = Z95): Inte
   const margin = (z * Math.sqrt((p * (1 - p)) / trials + z2 / (4 * trials * trials))) / denom;
   const lo = Math.max(0, centre - margin);
   const hi = Math.min(1, centre + margin);
-  return { rate: p, lo, hi, halfWidth: (hi - lo) / 2, successes, trials };
+  return { rate: p, lo, hi, halfWidth: (hi - lo) / 2 };
+}
+
+/**
+ * Σy ÷ Σx over `games` independent games, with the normal interval for a ratio
+ * estimate: the games' residuals y − rate·x give its variance.
+ */
+export function ratio(s: { readonly y: number; readonly x: number; readonly yy: number; readonly xy: number; readonly xx: number }, games: number, z: number = Z95): Interval {
+  if (s.x <= 0) return NOTHING;
+  const rate = s.y / s.x;
+  if (games < 2) return { ...NOTHING, rate };
+  const residuals = Math.max(0, s.yy - 2 * rate * s.xy + rate * rate * s.xx);
+  const halfWidth = (z * Math.sqrt((residuals * games) / (games - 1))) / s.x;
+  return { rate, lo: rate - halfWidth, hi: rate + halfWidth, halfWidth };
 }
 
 /** A target band, both ends inclusive; `lo` 0 or `hi` 1 for a one-sided target. */

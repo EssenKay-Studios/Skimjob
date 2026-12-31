@@ -1,5 +1,5 @@
 // A pool of worker threads for the simulator. Each game is a pure function of
-// its settings and index (design §17.2), so which worker plays it changes
+// its settings and index, so which worker plays it changes
 // nothing: callers put results back in index order and get the same output
 // for any pool size. One worker or fewer runs tasks on the main thread.
 import { availableParallelism } from "node:os";

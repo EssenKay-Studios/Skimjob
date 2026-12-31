@@ -1,80 +1,41 @@
-// The summary report printed after a batch: the design §21 balance metrics,
-// one column per player count. Pure: a Summary in, text out.
-import type { GroupWins, Metrics, Summary } from "./metrics";
-import { HONEST_MAX_SHARE, MODERATE_MAX_SHARE, POCKET_BANDS } from "./metrics";
+// The summary printed after a batch: every measure with its target, one column
+// per crew size. core §10
+import type { GameRecord } from "./record";
+import type { Interval } from "./stats";
+import { bandText, show, table } from "./suite/report";
+import { estimate, tallyGames } from "./suite/tally";
+import { MEASURES } from "./suite/targets";
 
-const pct = (v: number | null): string => (v === null ? "—" : `${Math.round(v * 100)}%`);
-const num = (v: number | null): string => (v === null ? "—" : v.toFixed(2));
-const signed = (v: number | null): string => (v === null ? "" : `${v >= 0 ? "+" : ""}${Math.round(v)}`);
-
-interface Row {
-  readonly label: string;
-  readonly target: string;
-  readonly cell: (m: Metrics) => string;
+export interface CrewSummary {
+  readonly games: number;
+  /** Refused bot commands (should be 0). */
+  readonly rejections: number;
+  /** Keyed by measure id. */
+  readonly measures: Readonly<Record<string, Interval>>;
 }
 
-const share = (lo: number) => `${Math.round(lo * 100)}%`;
-const ROWS: readonly Row[] = [
-  { label: "Games", target: "", cell: (m) => String(m.games) },
-  { label: "Heist success rate", target: "55–70%", cell: (m) => pct(m.successRate) },
-  { label: "Bust rate", target: "8–20%", cell: (m) => pct(m.bustRate) },
-  { label: "Raids per game", target: "1–3", cell: (m) => num(m.raids.perGame) },
-  { label: "Games with a raid", target: "50–90%", cell: (m) => pct(m.raids.games) },
-  { label: "Rooftop stalls (rounds)", target: "≤ 15%", cell: (m) => pct(m.raids.stalls) },
-  { label: "Ended at the cap, over ¼ of the bank left", target: "≤ 10%", cell: (m) => pct(m.capStalls) },
-  { label: "Sunk by theft", target: "report", cell: (m) => pct(m.theftRate) },
-  { label: "Whole-crew wins (of successes)", target: "5–20%", cell: (m) => pct(m.wholeCrewRate) },
-  { label: "Bank emptied", target: "", cell: (m) => pct(m.bankEmptied) },
-  { label: "Event cards (rounds from round 2)", target: "≈ 40%", cell: (m) => pct(m.cardRate) },
-  { label: `Win rate, honest (pocket ≤${share(HONEST_MAX_SHARE)})`, target: "< moderate", cell: (m) => pct(m.pocketing.honest?.winRate ?? null) },
-  { label: `Win rate, moderate (≤${share(MODERATE_MAX_SHARE)})`, target: "> honest", cell: (m) => pct(m.pocketing.moderate?.winRate ?? null) },
-  { label: `Win rate, heavy (>${share(MODERATE_MAX_SHARE)})`, target: "< 50%", cell: (m) => pct(m.pocketing.heavy?.winRate ?? null) },
-];
+/** Keyed by crew size. */
+export type Summary = Readonly<Record<number, CrewSummary>>;
 
-function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
-  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
-  const line = (r: readonly string[]) => r.map((c, i) => (i === 0 ? c.padEnd(widths[i] ?? 0) : c.padStart(widths[i] ?? 0))).join("  ").trimEnd();
-  return [line(header), ...rows.map(line)].join("\n");
-}
-
-function columns(summary: Summary): [string, Metrics][] {
-  const cols: [string, Metrics][] = Object.entries(summary.byPlayers).map(([n, m]) => [`${n}p`, m]);
-  if (cols.length > 1) cols.push(["all", summary.overall]);
-  return cols;
-}
-
-/** Rows of "win share (Δ pp vs fair share)" for each group key seen in any column. */
-function groupTable(cols: readonly [string, Metrics][], pickGroup: (m: Metrics) => Record<string, GroupWins>, cell: (g: GroupWins) => string): string {
-  const keys = [...new Set(cols.flatMap(([, m]) => Object.keys(pickGroup(m))))].sort();
-  const rows = keys.map((k) => [k, ...cols.map(([, m]) => {
-    const g = pickGroup(m)[k];
-    return g ? cell(g) : "";
-  })]);
-  return table(["", ...cols.map(([c]) => c)], rows);
+export function summarize(records: readonly GameRecord[]): Summary {
+  const sizes = [...new Set(records.map((g) => g.players))].sort((a, b) => a - b);
+  return Object.fromEntries(
+    sizes.map((n) => {
+      const { games, rejections, sums } = tallyGames(records.filter((g) => g.players === n));
+      return [n, { games, rejections, measures: Object.fromEntries(MEASURES.map((m) => [m.id, estimate({ games, rejections, sums }, m)])) }];
+    }),
+  );
 }
 
 export function formatReport(summary: Summary, title: string): string {
-  const cols = columns(summary);
+  const crews = Object.entries(summary);
   const main = table(
-    ["Balance metric (design §21)", "target", ...cols.map(([c]) => c)],
-    ROWS.map((r) => [r.label, r.target, ...cols.map(([, m]) => r.cell(m))]),
+    ["measure", "target", ...crews.map(([n]) => `${n}p`)],
+    [
+      ["games", "", ...crews.map(([, c]) => String(c.games))],
+      ...MEASURES.map((m) => [`${m.label}${m.unit === "number" ? "" : " %"}`, bandText(m), ...crews.map(([, c]) => show((c.measures[m.id] as Interval).rate, m))]),
+    ],
   );
-  const people = groupTable(cols, (m) => m.personalities, (g) => `${pct(g.successWinShare)} ${signed(g.deltaPp)}`.trim());
-  const pockets = groupTable(
-    cols,
-    (m) => Object.fromEntries(POCKET_BANDS.flatMap((b) => (m.pocketing[b] ? [[b, m.pocketing[b]]] : []))),
-    (g) => String(g.seats),
-  );
-  const rejections = summary.overall.rejections > 0 ? `\nWARNING: bots sent ${summary.overall.rejections} refused commands (should be 0).` : "";
-  return [
-    title,
-    "",
-    main,
-    "",
-    "Personality win share in successful heists, with pp vs fair share 1 ÷ crew",
-    people,
-    "",
-    "Seats per pocketing band",
-    pockets,
-  ].join("\n") + rejections + "\n";
+  const rejections = crews.reduce((sum, [, c]) => sum + c.rejections, 0);
+  return `${title}\n\n${main}\n${rejections > 0 ? `\nWARNING: bots sent ${rejections} refused commands (should be 0).\n` : ""}`;
 }

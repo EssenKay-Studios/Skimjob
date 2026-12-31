@@ -5,12 +5,11 @@
 // stop rule is checked after each fold, so where a cell stops depends only on
 // its own games, never on timing. Workers may run a few batches ahead; any
 // batch past the stop point is thrown away. Result: the same tallies (byte for
-// byte) for any number of workers or shards. design §17.2, §17.4
-import { wilson } from "../stats";
+// byte) for any number of workers or shards.
 import type { Pool } from "../pool";
 import { cellSimOptions, type Cell, type SuiteOptions } from "./matrix";
-import { RATES } from "./targets";
-import { addTallies, emptyTally, type Tally } from "./tally";
+import { MEASURES } from "./targets";
+import { addTallies, emptyTally, estimate, type Tally } from "./tally";
 
 export interface CellResult extends Cell {
   /** Batches folded into the tally. */
@@ -22,16 +21,11 @@ export interface CellResult extends Cell {
 
 /**
  * The stop rule, after a fold: never before minGames; then stop once every
- * checked rate that applies has a 95% half-width ≤ ciHalfWidth (a rate with
- * nothing to count yet, e.g. comebacks with no successes, doesn't hold it
- * up), or at maxGames.
+ * checked share of games has a 95% half-width ≤ ciHalfWidth, or at maxGames.
  */
-export function cellStatus(o: SuiteOptions, cell: Cell, t: Tally): { done: boolean; converged: boolean } {
+export function cellStatus(o: SuiteOptions, t: Tally): { done: boolean; converged: boolean } {
   if (t.games < o.minGames) return { done: false, converged: false };
-  const converged = RATES.filter((r) => r.band !== null && r.checked(cell) && r.applies(cell)).every((r) => {
-    const hw = wilson(r.num(t), r.den(t)).halfWidth;
-    return hw === null || hw <= o.ciHalfWidth;
-  });
+  const converged = MEASURES.filter((m) => m.band !== null && m.unit === "games").every((m) => (estimate(t, m).halfWidth as number) <= o.ciHalfWidth);
   return { done: converged || t.games >= o.maxGames, converged };
 }
 
@@ -65,7 +59,7 @@ export function runCells(o: SuiteOptions, cells: readonly Cell[], pool: Pool, on
         r.pending.delete(r.folded);
         r.tally = r.folded === 0 ? t : addTallies(r.tally, t);
         r.folded++;
-        const status = cellStatus(o, r.cell, r.tally);
+        const status = cellStatus(o, r.tally);
         if (status.done) {
           r.done = true;
           r.converged = status.converged;

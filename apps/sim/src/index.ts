@@ -1,18 +1,17 @@
 // Simulator CLI: runs batches of all-bot games and reports the balance
-// metrics. See docs/design.md §17.4 and `pnpm sim -- --help`.
+// measures. See docs/core-loop.md §10 and `pnpm sim -- --help`.
 import { resolve } from "node:path";
 import { CONTENT_VERSION, ENGINE_VERSION } from "@skimjob/engine";
 import { USAGE, invocationDir, parseSimArgs, type SimOptions } from "./args";
 import { GAMES_PER_TASK, checkOptions, runBatchOn } from "./run";
 import { createPool } from "./pool";
-import { summarize } from "./metrics";
-import { formatReport } from "./report";
+import { formatReport, summarize } from "./report";
 import { prepareOutDir, writeOutputs } from "./output";
 
 function title(o: SimOptions, seconds: number): string {
   const counts = o.playerCounts.length === 1 ? `${o.playerCounts[0]} players` : `players ${o.playerCounts.join(",")}`;
   const mix = o.mix.map((m) => `${m.personality}:${m.weight}`).join(",");
-  const settings = [o.job, `events ${o.eventsEnabled ? "on" : "off"}`];
+  const settings = [o.job];
   if (o.contentOverrides) settings.push(`overrides ${JSON.stringify(o.contentOverrides)}`);
   return [
     `Skimjob simulator (engine ${ENGINE_VERSION}, content ${CONTENT_VERSION})`,

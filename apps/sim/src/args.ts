@@ -1,5 +1,4 @@
 // Command-line options for the simulator. Node built-ins only (util.parseArgs).
-// design §19.3 "Inputs: crew size (3–12), bot mix, overrides and seed."
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -19,8 +18,6 @@ export interface SimOptions {
   readonly mix: readonly MixEntry[];
   readonly seed: string;
   readonly job: string;
-  /** The events deck (design §13). Off by default. */
-  readonly eventsEnabled: boolean;
   /** Parsed but not yet checked: the engine's validateConfig checks it (untrusted JSON). */
   readonly contentOverrides: unknown;
   /** Directory for per-game CSV/JSON, or null for none. */
@@ -30,24 +27,22 @@ export interface SimOptions {
 }
 
 export const DEFAULT_MIX: readonly MixEntry[] = [
-  { personality: "honest", weight: 1 },
-  { personality: "opportunist", weight: 1 },
+  { personality: "careful", weight: 1 },
+  { personality: "light", weight: 1 },
   { personality: "greedy", weight: 1 },
-  { personality: "cautious", weight: 1 },
 ];
 
-export const USAGE = `Skimjob simulator: runs batches of all-bot games and reports balance metrics (design §17.4).
+export const USAGE = `Skimjob simulator: runs batches of all-bot games and reports the balance measures (core §10).
 
 Usage: pnpm sim -- [options]
 
   -n, --games <N>         games per player count (default 100)
-  -p, --players <spec>    player counts: 6, 3-12 or 4,6,8 (default 6)
-  -b, --bots <mix>        bot personalities with optional weights, e.g.
-                          honest:2,greedy:1 (default honest,opportunist,greedy,cautious)
-                          personalities: ${Object.keys(PERSONALITIES).join(", ")}
+  -p, --players <spec>    player counts: 6, 3-14 or 4,6,8 (default 6)
+  -b, --bots <mix>        play styles with optional weights, e.g.
+                          careful:2,greedy:1 (default careful,light,greedy)
+                          styles: ${Object.keys(PERSONALITIES).join(", ")}
   -s, --seed <seed>       base seed; same options + seed = same results (default "sim")
       --job <id>          job (default bank)
-      --events            event cards: a 4-in-10 chance each round from round 2 (design §13)
       --overrides <json>  content overrides as inline JSON or a path to a JSON file, e.g.
                           '{"alarm":{"bulbs":5},"rooms":{"vault":{"coins":4}}}'
       --out <dir>         where per-game CSV/JSON go (default sim-output)
@@ -63,12 +58,12 @@ export type ParsedArgs =
   | { readonly kind: "run"; readonly options: SimOptions; readonly workers: number }
   | { readonly kind: "error"; readonly message: string };
 
-/** "6", "3-12" or "4,6,8" (combinations allowed: "3-5,8"), sorted and deduplicated. */
+/** "6", "3-14" or "4,6,8" (combinations allowed: "3-5,8"), sorted and deduplicated. */
 export function parsePlayerCounts(spec: string): number[] | string {
   const counts = new Set<number>();
   for (const part of spec.split(",")) {
     const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
-    if (!m) return `bad player count "${part}" (use 6, 3-12 or 4,6,8)`;
+    if (!m) return `bad player count "${part}" (use 6, 3-14 or 4,6,8)`;
     const from = Number(m[1]);
     const to = m[2] === undefined ? from : Number(m[2]);
     if (from > to) return `bad player range "${part}"`;
@@ -78,7 +73,7 @@ export function parsePlayerCounts(spec: string): number[] | string {
   return [...counts].sort((a, b) => a - b);
 }
 
-/** "honest:2,greedy" → weights; names are case-insensitive. */
+/** "careful:2,greedy" → weights; names are case-insensitive. */
 export function parseMix(spec: string): MixEntry[] | string {
   const out: MixEntry[] = [];
   for (const part of spec.split(",")) {
@@ -122,7 +117,6 @@ export function parseSimArgs(argv: readonly string[], readFile?: (path: string) 
         bots: { type: "string", short: "b" },
         seed: { type: "string", short: "s" },
         job: { type: "string" },
-        events: { type: "boolean" },
         overrides: { type: "string" },
         out: { type: "string" },
         files: { type: "boolean" },
@@ -165,7 +159,6 @@ export function parseSimArgs(argv: readonly string[], readFile?: (path: string) 
       mix,
       seed: values.seed ?? "sim",
       job: values.job ?? "bank",
-      eventsEnabled: values.events ?? false,
       contentOverrides,
       outDir: values.files === false ? null : (values.out ?? "sim-output"),
       json: values.json ?? false,

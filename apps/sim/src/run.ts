@@ -1,4 +1,4 @@
-// Running a batch of all-bot games. design §17.4
+// Running a batch of all-bot games.
 import { PERSONALITIES, createBots, runBotGame } from "@skimjob/bots";
 import { validateConfig } from "@skimjob/engine";
 import type { SimOptions } from "./args";

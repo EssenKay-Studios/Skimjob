@@ -3,7 +3,7 @@
 // a crash halfway through. They come from disk, so they're untrusted.
 import type { SuiteOptions } from "./matrix";
 import { REPORT_FORMAT, REPORT_KIND, SHARD_KIND, type ShardFile, type SuiteReport } from "./report";
-import type { Tally } from "./tally";
+import { MEASURES } from "./targets";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -11,13 +11,15 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 
-const TALLY_COUNTS = [
-  "games", "successes", "failures", "busts", "theftFailures", "wholeCrewWins", "capStalls", "noWinner", "sharedWin", "rejections",
-] as const satisfies readonly (keyof Tally)[];
-
 export function tallyProblem(v: unknown): string | null {
   if (!isObj(v)) return "tally isn't an object";
-  for (const k of TALLY_COUNTS) if (!isInt(v[k]) || (v[k] as number) < 0) return `tally.${k} isn't a count`;
+  for (const k of ["games", "rejections"] as const) if (!isInt(v[k]) || (v[k] as number) < 0) return `tally.${k} isn't a count`;
+  const sums = v.sums;
+  if (!isObj(sums)) return "tally.sums isn't an object";
+  for (const { id } of MEASURES) {
+    const s = sums[id];
+    if (!isObj(s) || !["y", "x", "yy", "xy", "xx"].every((k) => isNum(s[k]))) return `tally.sums.${id} isn't a measure's sums`;
+  }
   return null;
 }
 
@@ -26,7 +28,6 @@ function optionsProblem(v: unknown): string | null {
   const o = v as Partial<Record<keyof SuiteOptions, unknown>>;
   if (!isStr(o.seed)) return "options.seed isn't a string";
   if (!Array.isArray(o.playerCounts) || !o.playerCounts.every(isInt)) return "options.playerCounts isn't a list of player counts";
-  if (!Array.isArray(o.events) || !o.events.every((e) => typeof e === "boolean")) return "options.events isn't a list of booleans";
   if (!Array.isArray(o.mix) || !o.mix.every((m) => isObj(m) && isStr(m.personality) && isNum(m.weight))) return "options.mix isn't a bot mix";
   for (const k of ["ciHalfWidth", "minGames", "maxGames", "batch"] as const) if (!isNum(o[k]) || (o[k] as number) <= 0) return `options.${k} isn't a positive number`;
   return null;
@@ -46,7 +47,7 @@ export function checkShard(v: unknown): ShardFile | string {
   if (!Array.isArray(v.cells)) return "cells isn't a list";
   for (const [i, c] of v.cells.entries()) {
     if (!isObj(c) || !isStr(c.key)) return `cell ${i + 1} has no key`;
-    if (!isInt(c.players) || typeof c.events !== "boolean" || typeof c.gated !== "boolean") return `cell ${c.key} lacks its settings`;
+    if (!isInt(c.players)) return `cell ${c.key} lacks its crew size`;
     if (!isInt(c.batches) || typeof c.converged !== "boolean") return `cell ${c.key} lacks batches/converged`;
   }
   return v as unknown as ShardFile;

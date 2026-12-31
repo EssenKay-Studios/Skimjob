@@ -1,8 +1,8 @@
-// Per-game output: CSV rows (one per game, one per seat) and JSON. design §17.4 "Outputs"
+// Per-game output: CSV rows (one per game, one per seat) and JSON.
 import { accessSync, constants, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GameRecord } from "./record";
-import type { Summary } from "./metrics";
+import type { Summary } from "./report";
 
 type Cell = string | number | boolean | null;
 
@@ -16,29 +16,15 @@ export function toCsv(header: readonly string[], rows: readonly (readonly Cell[]
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 
-export const GAME_COLUMNS = [
-  "seed", "players", "result", "reason", "endedRound", "honesty", "bankLeft", "capWithBankLeft", "wanted", "raids", "stalls", "cards",
-  "winners", "rejections",
-] as const;
+export const GAME_COLUMNS = ["seed", "players", "endedBy", "rounds", "raids", "honesty", "belowLine", "votes", "wrongVotes", "winners", "rejections"] as const;
 
-export function gameRows(records: readonly GameRecord[]): Cell[][] {
-  return records.map((g) => [
-    g.seed, g.players, g.result, g.reason, g.endedRound, g.honesty, g.bankLeft, g.capWithBankLeft, g.wanted, g.raids, g.stalls, g.cards,
-    g.winners.join(" "), g.rejections,
-  ]);
-}
+export const gameRows = (records: readonly GameRecord[]): Cell[][] =>
+  records.map((g) => GAME_COLUMNS.map((c) => (c === "winners" ? g.winners.join(" ") : g[c])));
 
-export const PLAYER_COLUMNS = [
-  "seed", "players", "result", "player", "personality", "stash", "grabbed", "pocketed", "winner",
-] as const;
+export const PLAYER_COLUMNS = ["seed", "players", "player", "style", "total", "pocketed", "kept", "winner"] as const;
 
-export function playerRows(records: readonly GameRecord[]): Cell[][] {
-  return records.flatMap((g) =>
-    g.playerRecords.map((p) => [
-      g.seed, g.players, g.result, p.id, p.personality, p.stash, p.grabbed, p.pocketed, p.winner,
-    ]),
-  );
-}
+export const playerRows = (records: readonly GameRecord[]): Cell[][] =>
+  records.flatMap((g) => g.playerRecords.map((p) => [g.seed, g.players, p.id, p.style, p.total, p.pocketed, p.kept, p.winner]));
 
 const OUTPUT_FILES = ["games.csv", "players.csv", "games.json", "summary.json"] as const;
 

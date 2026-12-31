@@ -1,73 +1,55 @@
-// A cell's running counts: everything the suite's rates need, folded one game
-// at a time, so a cell of thousands of games is a few numbers instead of its
-// records. Plain JSON data: shard files carry tallies and `merge` adds them.
-// design §17.4
+// A cell's running sums: everything the measures need, folded one game at a
+// time, so a cell of thousands of games is a few numbers instead of its
+// records. Plain JSON data: shard files carry tallies.
 import type { GameRecord } from "../record";
-import { wholeCrewWin } from "../metrics";
+import { ratio, wilson, type Interval } from "../stats";
+import { MEASURES, type Measure } from "./targets";
+
+/** Sums over games of a measure's parts and their products (the products give the interval). */
+export interface Sums {
+  readonly y: number;
+  readonly x: number;
+  readonly yy: number;
+  readonly xy: number;
+  readonly xx: number;
+}
 
 export interface Tally {
   readonly games: number;
-  readonly successes: number;
-  readonly failures: number;
-  /** Failed on a bust. design §5.5 */
-  readonly busts: number;
-  /** Sunk by theft: honesty below the line at the end. design §8.4 */
-  readonly theftFailures: number;
-  /** Successes the whole crew won, every stash equal. design §8.2 */
-  readonly wholeCrewWins: number;
-  /** Ended at the round cap with over a quarter of the bank left. design §21 G4 */
-  readonly capStalls: number;
-  /** Games nobody won (every failure), and games two or more shared. design §8.5 */
-  readonly noWinner: number;
-  readonly sharedWin: number;
   /** Refused bot commands (should be 0). */
   readonly rejections: number;
+  /** Keyed by measure id. */
+  readonly sums: Readonly<Record<string, Sums>>;
 }
 
-export const emptyTally = (): Tally => ({
-  games: 0,
-  successes: 0,
-  failures: 0,
-  busts: 0,
-  theftFailures: 0,
-  wholeCrewWins: 0,
-  capStalls: 0,
-  noWinner: 0,
-  sharedWin: 0,
-  rejections: 0,
+const ZERO: Sums = { y: 0, x: 0, yy: 0, xy: 0, xx: 0 };
+const add = (a: Sums, b: Sums): Sums => ({ y: a.y + b.y, x: a.x + b.x, yy: a.yy + b.yy, xy: a.xy + b.xy, xx: a.xx + b.xx });
+
+export const emptyTally = (): Tally => ({ games: 0, rejections: 0, sums: Object.fromEntries(MEASURES.map((m) => [m.id, ZERO])) });
+
+/** a + b. */
+export const addTallies = (a: Tally, b: Tally): Tally => ({
+  games: a.games + b.games,
+  rejections: a.rejections + b.rejections,
+  sums: Object.fromEntries(MEASURES.map((m) => [m.id, add(a.sums[m.id] as Sums, b.sums[m.id] as Sums)])),
+});
+
+const tallyGame = (g: GameRecord): Tally => ({
+  games: 1,
+  rejections: g.rejections,
+  sums: Object.fromEntries(
+    MEASURES.map((m) => {
+      const { y, x } = m.of(g);
+      return [m.id, { y, x, yy: y * y, xy: x * y, xx: x * x }];
+    }),
+  ),
 });
 
 /** Fold games, in order, into a tally. */
-export function tallyGames(records: readonly GameRecord[], start: Tally = emptyTally()): Tally {
-  const t = { ...start };
-  for (const g of records) {
-    t.games++;
-    const success = g.result === "success";
-    if (success) t.successes++;
-    else t.failures++;
-    if (!success && g.reason === "bust") t.busts++;
-    if (!success && g.reason === "theft") t.theftFailures++;
-    if (wholeCrewWin(g)) t.wholeCrewWins++;
-    if (g.capWithBankLeft) t.capStalls++;
-    if (g.winners.length === 0) t.noWinner++;
-    if (g.winners.length > 1) t.sharedWin++;
-    t.rejections += g.rejections;
-  }
-  return t;
-}
+export const tallyGames = (records: readonly GameRecord[]): Tally => records.map(tallyGame).reduce(addTallies, emptyTally());
 
-/** a + b. */
-export function addTallies(a: Tally, b: Tally): Tally {
-  return {
-    games: a.games + b.games,
-    successes: a.successes + b.successes,
-    failures: a.failures + b.failures,
-    busts: a.busts + b.busts,
-    theftFailures: a.theftFailures + b.theftFailures,
-    wholeCrewWins: a.wholeCrewWins + b.wholeCrewWins,
-    capStalls: a.capStalls + b.capStalls,
-    noWinner: a.noWinner + b.noWinner,
-    sharedWin: a.sharedWin + b.sharedWin,
-    rejections: a.rejections + b.rejections,
-  };
+/** A measure's value over the tallied games, with its 95% interval. */
+export function estimate(t: Tally, m: Measure): Interval {
+  const s = t.sums[m.id] as Sums;
+  return m.unit === "games" ? wilson(s.y, s.x) : ratio(s, t.games);
 }

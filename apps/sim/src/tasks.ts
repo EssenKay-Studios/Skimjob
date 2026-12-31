@@ -1,6 +1,6 @@
 // The work a simulator worker does: play a range of games for one setting and
 // send back their records, or just their tally. Pure (same task, same result),
-// so it makes no difference which thread runs it. design §17.2, §17.4
+// so it makes no difference which thread runs it.
 import type { SimOptions } from "./args";
 import type { GameRecord } from "./record";
 import { runOne } from "./run";

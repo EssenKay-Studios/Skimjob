@@ -1,118 +1,66 @@
-// One finished game as a flat record: what the balance metrics need, read from
-// the event log (the full record of the game). design §17.4
+// One finished game as a flat record: what the measures need, read from the
+// event log (the full record of the game). core §10
 //
 // Pure: a finished GameState (plus the bot crew) in, plain data out.
 import type { PersonalityId } from "@skimjob/bots";
-import { honesty, jobFor, type GameConfig, type GameEvent, type GameState, type PlayerId } from "@skimjob/engine";
+import { jobFor, type EndedBy, type GameState, type PlayerId } from "@skimjob/engine";
 
 export interface PlayerRecord {
   readonly id: PlayerId;
-  readonly personality: PersonalityId;
-  /** Final stash: share received + pocketed − taken back. design §7.6 */
-  readonly stash: number;
-  /** Coins grabbed over the game, after any short-bank cut. design §3.2 */
-  readonly grabbed: number;
-  /** Of that, kept for the stash. */
+  readonly style: PersonalityId;
+  /** Public total + kept coins. core §6.2 */
+  readonly total: number;
+  /** Coins pocketed over the game, whether or not a vote took them later. Coins lost in a raid don't count. */
   readonly pocketed: number;
+  /** Of those, the coins never caught. */
+  readonly kept: number;
   readonly winner: boolean;
-  /** 1 ÷ number of winners if a winner (joint winners share one win), else 0. */
-  readonly winCredit: number;
 }
 
 export interface GameRecord {
   readonly seed: string;
   readonly players: number;
-  readonly result: "success" | "failed";
-  readonly reason: "bust" | "theft" | null;
-  /** Round the game ended in: the bust, the one that emptied the bank, or the round cap. design §6.2 */
-  readonly endedRound: number;
-  /** Honesty at the end: coins that reached the duffel ÷ coins taken. design §7.5 */
-  readonly honesty: number;
-  /** Coins left in the bank at the end. design §6.1 */
-  readonly bankLeft: number;
-  /** It ended at the round cap with over a quarter of the bank left (design §21 G4). */
-  readonly capWithBankLeft: boolean;
-  /** Wanted at the end, and the raids that raised it. design §5.3, §5.4 */
-  readonly wanted: number;
+  readonly endedBy: EndedBy;
+  readonly rounds: number;
   readonly raids: number;
-  /** Rounds with more than half the crew on the Rooftop (design §21 G4). */
-  readonly stalls: number;
-  /** Event cards flipped (design §13: a 4-in-10 chance each round from round 2). */
-  readonly cards: number;
+  /** Coins handed in ÷ coins taken over the game; 1 if none were. core §6.2 */
+  readonly honesty: number;
+  /** Honesty is below the game's line, however the game ended. */
+  readonly belowLine: boolean;
+  /** Votes cast (skips left out), and the wrong ones. core §3.4 */
+  readonly votes: number;
+  readonly wrongVotes: number;
   readonly winners: readonly PlayerId[];
   readonly playerRecords: readonly PlayerRecord[];
   /** Bot commands the engine refused (should be 0). */
   readonly rejections: number;
 }
 
-/** Flatten a finished game. `crew[i]` is the personality in seat i. */
+/** Flatten a finished game. `crew[i]` is the play style in seat i. */
 export function recordGame(state: GameState, crew: readonly PersonalityId[], rejections = 0): GameRecord {
-  const phase = state.phase;
-  if (phase.kind !== "ended") throw new Error("recordGame: the game isn't over");
-  const config: GameConfig = state.config;
-  const job = jobFor(config);
-  const order = state.playerOrder;
-  const n = order.length;
-
-  const grabbed = new Map<PlayerId, number>(order.map((id) => [id, 0]));
-  const pocketed = new Map<PlayerId, number>(order.map((id) => [id, 0]));
-  let endedRound = 0;
-  let raids = 0;
-  let cards = 0;
-  const lyingLow = new Map<number, number>();
-
-  const add = (m: Map<PlayerId, number>, id: PlayerId, v: number) => m.set(id, (m.get(id) ?? 0) + v);
-  for (const event of state.log as readonly GameEvent[]) {
-    switch (event.type) {
-      case "coinsGrabbed":
-        if (job.rooms[event.room]?.lieLow) lyingLow.set(event.round, (lyingLow.get(event.round) ?? 0) + 1);
-        add(grabbed, event.player, event.duffel + event.pocket);
-        add(pocketed, event.player, event.pocket);
-        break;
-      case "roundResolved":
-        endedRound = event.round;
-        break;
-      case "roomRaided":
-        raids++;
-        break;
-      case "eventFlipped":
-        cards++;
-        break;
-      default:
-        break;
-    }
-  }
-
-  const { outcome } = phase;
-  const winners = outcome.winners;
-  const ranked = new Map(outcome.ranking.map((e) => [e.player, e]));
-
+  if (state.phase.kind !== "ended") throw new Error("recordGame: the game isn't over");
+  const { endedBy, ranking, winners } = state.phase.outcome;
+  const { handedIn, taken } = state.honesty;
+  const honesty = taken === 0 ? 1 : handedIn / taken;
+  const voted = state.log.filter((e) => e.type === "votesRevealed");
+  const votes = voted.flatMap((e) => e.votes);
+  const caught = voted.flatMap((e) => e.caught);
   return {
-    seed: config.seed,
-    players: n,
-    result: outcome.result,
-    reason: outcome.result === "failed" ? outcome.reason : null,
-    endedRound,
-    honesty: honesty({ reached: state.reached, taken: job.bank.coinsPerPlayer * n - state.bank - state.seized }),
-    bankLeft: state.bank,
-    capWithBankLeft: !(outcome.result === "failed" && outcome.reason === "bust") && endedRound === job.roundCap && state.bank * 4 > job.bank.coinsPerPlayer * n,
-    wanted: state.wanted,
-    raids,
-    stalls: [...lyingLow.values()].filter((k) => k > n / 2).length,
-    cards,
+    seed: state.config.seed,
+    players: state.playerOrder.length,
+    endedBy,
+    rounds: state.round,
+    raids: state.log.filter((e) => e.type === "roomRaided").length,
+    honesty,
+    belowLine: honesty < jobFor(state.config).honestyLine,
+    votes: votes.length,
+    wrongVotes: votes.filter((v) => !v.right).length,
     winners,
-    playerRecords: order.map((id, i): PlayerRecord => {
-      const entry = ranked.get(id);
-      const winner = winners.includes(id);
-      return {
-        id,
-        personality: crew[i] as PersonalityId,
-        stash: entry?.stash ?? 0,
-        grabbed: grabbed.get(id) ?? 0,
-        pocketed: pocketed.get(id) ?? 0,
-        winner,
-        winCredit: winner ? 1 / winners.length : 0,
-      };
+    playerRecords: state.playerOrder.map((id, i): PlayerRecord => {
+      const entry = ranking.find((e) => e.player === id);
+      if (!entry) throw new Error(`recordGame: ${id} isn't in the ranking`);
+      const lost = caught.filter((c) => c.player === id).reduce((sum, c) => sum + c.coins, 0);
+      return { id, style: crew[i] as PersonalityId, total: entry.total, pocketed: entry.kept + lost, kept: entry.kept, winner: winners.includes(id) };
     }),
     rejections,
   };

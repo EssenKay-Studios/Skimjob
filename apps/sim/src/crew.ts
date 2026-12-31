@@ -1,5 +1,4 @@
 // Building each simulated game: seats, the bot mix, and the game config.
-// design §19.3 (inputs: crew size, bot mix, job, overrides, seed)
 import { PERSONALITIES, type PersonalityId } from "@skimjob/bots";
 import { seedRng, shuffle, type ContentOverrides, type GameConfig, type PlayerSeat } from "@skimjob/engine";
 import type { MixEntry, SimOptions } from "./args";
@@ -44,7 +43,6 @@ export function setupGame(options: SimOptions, players: number, index: number): 
     seed,
     players: seats,
     job: options.job,
-    eventsEnabled: options.eventsEnabled,
     // Checked by the engine's validateConfig before any game runs.
     contentOverrides: options.contentOverrides as ContentOverrides | null,
   };

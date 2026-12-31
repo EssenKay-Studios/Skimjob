@@ -1,20 +1,15 @@
-// The suite's fixed matrix of game settings, one cell per combination, and the
-// options every cell's games are built from. design §21 (crew sizes), §13
-// (events).
+// The suite's cells, one per crew size, and the options every cell's games are
+// built from. core §10
 import type { MixEntry, SimOptions } from "../args";
-
-/** The gates (the target bands) cover games at 4–12 players. */
-const GATED_FROM_PLAYERS = 4;
 
 /** What a whole suite run is: the same SuiteOptions give the same report, whatever the workers or shards. */
 export interface SuiteOptions {
   readonly seed: string;
   readonly playerCounts: readonly number[];
-  readonly events: readonly boolean[];
   readonly mix: readonly MixEntry[];
   /** Untrusted JSON, checked by the engine's validateConfig (as in `pnpm sim`). */
   readonly contentOverrides: unknown;
-  /** Adaptive sampling stops a cell once every targeted rate's 95% half-width is at most this (0.02 = ±2 pp)… */
+  /** Adaptive sampling stops a cell once every checked share of games has a 95% half-width of at most this (0.02 = ±2 pp)… */
   readonly ciHalfWidth: number;
   /** …but never before `minGames`, and never past `maxGames`. */
   readonly minGames: number;
@@ -24,24 +19,13 @@ export interface SuiteOptions {
 }
 
 export interface Cell {
-  /** e.g. "6p/events-on": also part of each game's seed. */
+  /** e.g. "6p": also part of each game's seed. */
   readonly key: string;
   readonly players: number;
-  readonly events: boolean;
-  /** Whether the gates apply: 4–12 players. Other cells are reported only. */
-  readonly gated: boolean;
 }
 
-const cellKey = (players: number, events: boolean): string => `${players}p/events-${events ? "on" : "off"}`;
-
-/** Every cell, in report order: player count, then events. */
-export function buildMatrix(o: Pick<SuiteOptions, "playerCounts" | "events">): Cell[] {
-  const cells: Cell[] = [];
-  for (const n of o.playerCounts) {
-    for (const events of o.events) cells.push({ key: cellKey(n, events), players: n, events, gated: n >= GATED_FROM_PLAYERS });
-  }
-  return cells;
-}
+/** Every cell, in report order. */
+export const buildMatrix = (o: Pick<SuiteOptions, "playerCounts">): Cell[] => o.playerCounts.map((players) => ({ key: `${players}p`, players }));
 
 /**
  * The plain simulator's options for one cell. The seed is the suite seed plus
@@ -58,7 +42,6 @@ export function cellSimOptions(o: SuiteOptions, cell: Cell): SimOptions {
     mix: o.mix,
     seed: `${o.seed}/${cell.key}`,
     job: "bank",
-    eventsEnabled: cell.events,
     contentOverrides: o.contentOverrides,
     outDir: null,
     json: false,

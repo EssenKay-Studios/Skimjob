@@ -21,26 +21,25 @@ export type ParsedSuiteArgs =
   | { readonly kind: "run"; readonly options: SuiteOptions; readonly settings: RunSettings }
   | { readonly kind: "merge"; readonly files: readonly string[]; readonly settings: RunSettings };
 
-const DEFAULTS = { seed: "suite", players: "3-12", events: "on,off", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
+const DEFAULTS = { seed: "suite", players: "3-14", ci: 2, minGames: 400, maxGames: 6000, batch: 200 } as const;
 
-export const SUITE_USAGE = `Skimjob simulation suite: a fixed matrix of all-bot game settings, each played until its
-rates are known to within a target, checked against the design §17.4 targets. Results are
+export const SUITE_USAGE = `Skimjob simulation suite: a fixed set of all-bot games, one cell per crew size, each played
+until its shares of games are known to within a target, checked against the core §10 targets. Results are
 the same for any --workers or --shard split.
 
 Usage: pnpm sim:suite -- [options]
        pnpm sim:suite -- merge <shard.json>... [--out f] [--compare f] [--strict] [--json]
 
-Matrix (one cell per combination):
-  -p, --players <spec>    player counts, e.g. 3-12 or 4,6,8 (default ${DEFAULTS.players})
-      --events <list>     on, off or both (default ${DEFAULTS.events})
-  -b, --bots <mix>        bot mix as in pnpm sim (default honest,opportunist,greedy,cautious)
+Cells (one per crew size):
+  -p, --players <spec>    player counts, e.g. 3-14 or 4,6,8 (default ${DEFAULTS.players})
+  -b, --bots <mix>        bot mix as in pnpm sim (default careful,light,greedy)
       --overrides <json>  content overrides, inline JSON or a file (as in pnpm sim); seeds don't
                           change, so --compare against a run without them pairs the same games
   -s, --seed <seed>       suite seed (default "${DEFAULTS.seed}")
 
 Sampling:
-      --ci <pp>           stop a cell once every checked rate's 95% half-width is at most this
-                          many percentage points (default ${DEFAULTS.ci})
+      --ci <pp>           stop a cell once every checked share of games has a 95% half-width of
+                          at most this many percentage points (default ${DEFAULTS.ci})
       --min-games <N>     games per cell before it may stop (default ${DEFAULTS.minGames})
       --max-games <N>     cap per cell (default ${DEFAULTS.maxGames})
   -n, --games <N>         fixed N games per cell (min = max = N)
@@ -59,15 +58,6 @@ Running:
       --json              print the report as JSON instead of text
   -h, --help              show this help
 `;
-
-function list<T extends string>(spec: string, allowed: readonly T[], name: string): T[] | string {
-  const out: T[] = [];
-  for (const raw of spec.split(",").map((s) => s.trim())) {
-    if (!allowed.includes(raw as T)) return `--${name}: "${raw}" isn't one of ${allowed.join(", ")}`;
-    if (!out.includes(raw as T)) out.push(raw as T);
-  }
-  return out;
-}
 
 const wholeNumber = (v: string | undefined, fallback: number): number => (v === undefined ? fallback : /^\d+$/.test(v.trim()) ? Number(v) : NaN);
 
@@ -94,7 +84,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
       allowNegative: true,
       options: {
         players: { type: "string", short: "p" },
-        events: { type: "string" },
         bots: { type: "string", short: "b" },
         overrides: { type: "string" },
         seed: { type: "string", short: "s" },
@@ -134,7 +123,7 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   });
 
   if (merging) {
-    const matrixFlags = ["players", "events", "bots", "overrides", "seed", "ci", "min-games", "max-games", "games", "batch", "shard"] as const;
+    const matrixFlags = ["players", "bots", "overrides", "seed", "ci", "min-games", "max-games", "games", "batch", "shard"] as const;
     const given = matrixFlags.filter((f) => values[f] !== undefined);
     if (given.length > 0) return error(`merge takes its settings from the shard files, not --${given.join(", --")}`);
     if (positionals.length === 0) return error("merge needs the shard files to combine");
@@ -144,8 +133,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   if (shard && (values.compare !== undefined || values.strict)) return error("--compare and --strict need the whole matrix: give them to merge");
   const playerCounts = parsePlayerCounts(values.players ?? DEFAULTS.players);
   if (typeof playerCounts === "string") return error(playerCounts);
-  const eventList = list(values.events ?? DEFAULTS.events, ["on", "off"], "events");
-  if (typeof eventList === "string") return error(eventList);
   const mix = values.bots === undefined ? DEFAULT_MIX : parseMix(values.bots);
   if (typeof mix === "string") return error(mix);
   let contentOverrides: unknown = null;
@@ -172,7 +159,6 @@ export function parseSuiteArgs(argv: readonly string[], readFile?: (path: string
   const options: SuiteOptions = {
     seed: values.seed ?? DEFAULTS.seed,
     playerCounts,
-    events: eventList.map((e) => e === "on"),
     mix,
     contentOverrides,
     ciHalfWidth: ci / 100,
