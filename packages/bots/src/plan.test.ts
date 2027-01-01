@@ -71,7 +71,7 @@ describe("skimming and the lie — core §3.2, §8", () => {
   it("does not skim when no room is left to claim", () => {
     // Only the Vault and the Rooftop are open, and the Rooftop covers a hand-in of 0 alone.
     const view = viewFor(game(6), "ana");
-    const shut = { ...view, closed: Object.fromEntries(["office", "lobby", "serverRoom", "security"].map((r) => [r, 9])) };
+    const shut = { ...view, closed: Object.fromEntries(["office", "lobby", "depositBoxes", "serverRoom", "security"].map((r) => [r, 9])) };
     for (const m of moves(shut, ALWAYS)) expect([0, 3]).toContain(m.pocket);
   });
 

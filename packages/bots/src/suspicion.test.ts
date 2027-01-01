@@ -32,7 +32,9 @@ describe("suspicion with no hired hands (6 or more players) — core §3.3", () 
   });
 
   it("a hand-in that does not fit the claimed room is a lie", () => {
-    expect(after({ ...honest, ana: { room: "vault", pocket: 2 } }, "fay")).toMatchObject({ ana: 1, ben: 0 });
+    const scores = after({ ...honest, ana: { room: "vault", pocket: 2 } }, "fay");
+    expect(scores.ana).toBe(1);
+    expect(scores.ben).toBeLessThan(1 / 3); // Ana's lie explains most of the missing coins
   });
 
   it("a false claim with no coin missing suspects nobody", () => {
@@ -65,27 +67,44 @@ describe("raids — core §3.3, §5.2", () => {
   });
 });
 
-describe("hired hands hide a lie from the count, so past rounds speak — core §8", () => {
+describe("hired hands hide a lie from the count, so the missing coins and past rounds speak — core §3.3, §8", () => {
+  /** Ben skims 1 behind a hired hand; Dee's hand-in leaves room for it too. */
   const skim: Turns = {
     ana: { room: "vault" },
     ben: { room: "vault", pocket: 1, hands: ["office"], alibi: "office" },
     carl: { room: "vault" },
-    dee: { room: "vault" },
+    dee: { room: "office" },
+  };
+  /** Dee hands in the most any room gives, so only Ben could have pocketed. */
+  const alone: Turns = { ...skim, dee: { room: "vault" } };
+  const bySeat = (...turns: Turns[]) => {
+    const last = turns.pop()!;
+    return suspicion(viewFor(reveal(turns.reduce(round, game(4)), last), "ana"));
   };
 
-  it("a covered lie is only a hunch at first", () => {
-    const first = suspicion(viewFor(reveal(game(4), skim), "ana"));
-    expect(first.get("ben")).toBeCloseTo(1 / 3);
-    expect(first.get("carl")).toBe(0); // handed in the most any room gives
+  it("one missing coin is shared by the players whose hand-in leaves room for it", () => {
+    const first = bySeat(skim);
+    expect(first.get("ben")).toBeCloseTo(1 / 2);
+    expect(first.get("dee")).toBeCloseTo(1 / 2);
+    expect(first.get("carl")).toBe(0);
   });
 
-  it("the hunch grows as coins go missing round after round with nobody else to blame", () => {
-    const state = reveal(round(round(game(4), skim), skim), skim);
-    expect(suspicion(viewFor(state, "ana")).get("ben")).toBeCloseTo(3 / 5);
+  it("is certain when the missing coins need every player who could have them, and clears everyone when none are missing", () => {
+    expect(bySeat(alone).get("ben")).toBe(1);
+    const both = bySeat({ ...skim, dee: { room: "vault", pocket: 1, hands: ["office"], alibi: "office" } });
+    expect([both.get("ben"), both.get("dee")]).toEqual([1, 1]);
+    expect([...bySeat({ ...skim, ben: { room: "office" } }).values()]).toEqual([0, 0, 0]);
   });
 
-  it("and shrinks when none do", () => {
-    const clean: Turns = { ...skim, ben: { room: "office" } };
-    expect(suspicion(viewFor(reveal(round(round(game(4), clean), clean), skim), "ana")).get("ben")).toBeCloseTo(1 / 5);
+  it("the hunch grows as coins go missing round after round, and shrinks when none do", () => {
+    expect(bySeat(alone, alone, skim).get("ben")).toBeCloseTo(3 / 4);
+    const clean: Turns = { ...alone, ben: { room: "office" } };
+    expect(bySeat(clean, clean, skim).get("ben")).toBeCloseTo(1 / 3);
+  });
+
+  it("goes by past rounds alone when nothing adds up: somebody lied with an empty pocket", () => {
+    // Dee hands in 2 and claims the Lobby, yet pocketed nothing; the one missing coin can't explain both plain lies.
+    const turns: Turns = { ...skim, ben: { room: "vault", pocket: 1, alibi: "lobby" }, dee: { room: "office", alibi: "lobby" } };
+    expect(bySeat(turns).get("ben")).toBeCloseTo(1 / 3);
   });
 });
