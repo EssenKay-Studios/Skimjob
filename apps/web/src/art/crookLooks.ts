@@ -43,8 +43,8 @@ export interface CrookLook {
   readonly shape: 0 | 1 | 2;
 }
 
-/** A hired hand (core §8): a plain grey crook with no hat. Only crews of up to 5 have them, so seat 10's grey is free. */
-export const HIRED_HAND_LOOK: CrookLook = { colour: 10, hat: "none", hatColour: 1, shape: 1 };
+/** A plain grey crook with no hat: your own hired hand (core §8), and any counted body that no claim accounts for (core §3.3). */
+export const GREY_LOOK: CrookLook = { colour: 10, hat: "none", hatColour: 1, shape: 1 };
 
 /** Each hat's own colour (dark, red, gold, navy, olive, paper). */
 const HAT_COLOUR: Record<Hat, number> = {

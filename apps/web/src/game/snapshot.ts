@@ -42,8 +42,8 @@ export interface Snapshot {
   readonly taken: number;
   /** Coins that went missing this round. */
   readonly missing: number;
-  /** Your own grab this round, private to you: the room, the coins taken and where they went. */
-  readonly mine: { readonly room: RoomId; readonly took: number; readonly duffel: number; readonly pocket: number; readonly seized: number } | null;
+  /** Your own grab this round, private to you: the room, the coins taken and where they went, and your hired hands' rooms if you have any (core §8). */
+  readonly mine: { readonly room: RoomId; readonly took: number; readonly duffel: number; readonly pocket: number; readonly seized: number; readonly hands?: readonly RoomId[] } | null;
 }
 
 const inRound = <T extends PublicEvent["type"]>(view: PlayerView, type: T, round: number) =>

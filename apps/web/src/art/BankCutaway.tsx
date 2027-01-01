@@ -96,6 +96,8 @@ export interface BankCutawayProps {
   readonly closed?: readonly string[];
   /** Raided rooms and the rounds each stays taped off: "CLOSED 2", a siren, no bell. design §5.3 */
   readonly taped?: Readonly<Record<string, number>>;
+  /** Rooms that don't add up: more players say they were there than were inside. core §3.3 */
+  readonly doubtful?: readonly string[];
   /** Each open room's bell. design §5.1 */
   readonly bells?: Readonly<Partial<Record<string, RoomBell>>>;
   /** Bulbs on every bell, from content. */
@@ -578,6 +580,7 @@ export function BankCutaway({
   onRoomSelect,
   closed = [],
   taped = {},
+  doubtful = [],
   bells = {},
   bulbs = BANK_JOB.alarm.bulbs,
   pile = 1,
@@ -679,6 +682,19 @@ export function BankCutaway({
             pxPerUnit={pxPerUnit}
           />
         ))}
+        {/* Over the floor slab, clear of the room's tag, bell and crooks. */}
+        {lay.rooms.map(
+          ({ id, x, y, w, h }) =>
+            doubtful.includes(id) && (
+              <g key={id} transform={`translate(${x} ${y})`} className="bank-doubt" pointerEvents="none">
+                <rect x="2.5" y="2.5" width={w - 5} height={h - 5} rx="7" fill="none" strokeWidth="3.5" />
+                <rect x="8" y={h - 2} width="118" height="22" rx="5" fill="var(--clay-l)" strokeWidth="1.8" />
+                <text x="67" y={h + 14} textAnchor="middle">
+                  doesn't add up
+                </text>
+              </g>
+            ),
+        )}
         {/* Parapets and cornice sit in front of the rooftop's props */}
         <g filter={`url(#${uid}-wob)`} pointerEvents="none">
           {[lay.shell.x0 - 8, lay.shell.x1 - 10].map((x) => (

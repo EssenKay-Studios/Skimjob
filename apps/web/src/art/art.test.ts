@@ -132,6 +132,11 @@ describe("M2-9 art", () => {
       expect(html(createElement(BankCutaway, wide))).not.toContain("data-bell");
     });
 
+    it("marks only the rooms that don't add up (core §3.3)", () => {
+      expect(html(createElement(BankCutaway, { ...wide, doubtful: ["vault"] })).match(/doesn&#x27;t add up/g)).toHaveLength(1);
+      expect(html(createElement(BankCutaway, wide))).not.toContain("add up");
+    });
+
     it("tapes a raided room: CLOSED with its rounds, a siren, no bell, and it can't be picked", () => {
       const out = html(createElement(BankCutaway, { ...wide, bells: { depositBoxes: { lit: 0 }, vault: { lit: 1 } }, taped: { depositBoxes: 2 }, onRoomSelect: () => {} }));
       expect(out).toContain("CLOSED 2");

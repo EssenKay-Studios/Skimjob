@@ -38,7 +38,7 @@ export interface SnapshotCardProps {
 }
 
 /** More players say they were in the room than bodies were inside. core §3.3 */
-const overclaimed = (r: SnapshotRoom) => r.inside !== undefined && r.crooks.length > r.inside;
+export const overclaimed = (r: SnapshotRoom) => r.inside !== undefined && r.crooks.length > r.inside;
 
 export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.round}, as told`, truth }: SnapshotCardProps) {
   const size = useMedia(SHELL_WIDE_QUERY) ? 30 : 28;
@@ -147,6 +147,7 @@ export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.roun
                 <b className="num">{mine.duffel}</b> to the duffel, <b className="num">{mine.pocket}</b> in your pocket
               </>
             )}
+            {mine.hands && ` · Your hired ${mine.hands.length === 1 ? "hand" : "hands"}: ${mine.hands.map(roomNameOf).join(", ")}`}
           </span>
         </p>
       )}

@@ -111,6 +111,18 @@
   fill: var(--bad);
 }
 
+/* A room that doesn't add up, marked as on the round card (alibi.css .is-quiet). */
+.bank-doubt rect {
+  stroke: var(--clay-d);
+  stroke-dasharray: 7 5;
+}
+.bank-doubt text {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 15px;
+  fill: var(--clay-d);
+}
+
 /* Line boil on the selected outline (ui-style §4): three variants, 0.18 s each. */
 .bank-boil > * {
   opacity: 0;

@@ -102,6 +102,9 @@ describe("the snapshot card (design §10)", () => {
 
   it("shows your own grab, private to you (§10.2, #378)", () => {
     expect(card().replace(/<[^>]+>/g, "")).toContain("You: Vault · took 3 · 2 to the duffel, 1 in your pocket");
+    // core §8: your hired hands' rooms too, when you have any.
+    const hands = renderToStaticMarkup(createElement(SnapshotCard, { snap: { ...snap, mine: { ...snap.mine!, hands: ["office"] } }, crew, me: "p1", bulbs: 5 }));
+    expect(hands).toContain("Your hired hand: Office");
   });
 });
 

@@ -6,7 +6,7 @@ import type { PlayerId, RevealSummary } from "@skimjob/engine";
 import { useState, type ReactNode } from "react";
 import { BankCutaway, type BankOccupant, type RoomBell } from "../art/BankCutaway";
 import { BANK_ROOM_NAMES, type BankRoomId } from "../art/bankLayout";
-import { HIRED_HAND_LOOK } from "../art/crookLooks";
+import { GREY_LOOK } from "../art/crookLooks";
 import { AlibiPopup } from "../components/AlibiPopup";
 import { Button } from "../components/Button";
 import { BagArt } from "../components/CoinBags";
@@ -15,7 +15,7 @@ import { GameShell, type ShellPanel } from "../components/GameShell";
 import { Bubble, Clock, CoolBulb, Lock, Star } from "../components/icons";
 import { Reveal } from "../components/Reveal";
 import { SketchFrame } from "../components/SketchFrame";
-import { SnapshotCard } from "../components/SnapshotCard";
+import { overclaimed, SnapshotCard } from "../components/SnapshotCard";
 import { Underline } from "../components/Underline";
 import { Scoreboard, SeatTicks, VoteLines, VotePanel } from "../components/VotePanel";
 import type { SeatLook } from "../game/board";
@@ -30,7 +30,7 @@ const BULBS = 9; // 10 bodies minus 1
 const COINS: readonly [BankRoomId, number][] = [["lobby", 1], ["office", 2], ["serverRoom", 2], ["vault", 3], ["depositBoxes", 2], ["security", 0], ["rooftop", 0]];
 const ROOMS = COINS.map(([id, coins]) => ({ id, coins, name: BANK_ROOM_NAMES[id] }));
 const CREW = new Map<PlayerId, SeatLook>(["Sam", "Asha", "Ben", "Chloe", "Dev"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
-const HAND: BankOccupant = { id: "hand", name: "Your hired hand", look: HIRED_HAND_LOOK, tag: "HH" };
+const HAND: BankOccupant = { id: "hand", name: "Your hired hand", look: GREY_LOOK, tag: "HH" };
 const crook = (p: PlayerId): BankOccupant => ({ id: p, ...CREW.get(p)! });
 
 /** Round 4's bells: before it, with its 10 bodies in, and cooled by 1 plus the Rooftop's 4. core §5 */
@@ -44,11 +44,11 @@ const AFTER = { vault: 4, office: 3, lobby: 1, security: 1 };
 const said = (id: BankRoomId, inside: number, ...players: PlayerId[]): SnapshotRoom => ({ id, name: BANK_ROOM_NAMES[id], inside, bell: null, kind: "rings", raided: null, quiet: false, crooks: players.map((player) => ({ player, kind: "says" })) });
 const SNAP: Snapshot = {
   round: 4,
-  floors: [[said("rooftop", 4, "p5")], [said("security", 1), said("office", 2, "p1", "p3"), said("serverRoom", 0)], [said("lobby", 1, "p4")], [said("vault", 2, "p2"), said("depositBoxes", 0)]],
+  floors: [[said("rooftop", 4, "p5")], [said("security", 1), said("office", 2, "p1"), said("serverRoom", 0)], [said("lobby", 1, "p4")], [said("vault", 2, "p2"), said("depositBoxes", 0, "p3")]],
   card: null,
   taken: 9,
   missing: 1,
-  mine: { room: "vault", took: 3, duffel: 2, pocket: 1, seized: 0 },
+  mine: { room: "vault", took: 3, duffel: 2, pocket: 1, seized: 0, hands: ["office"] },
 };
 const SCORES = [
   { player: "p1", share: 5 },
@@ -72,7 +72,7 @@ const FINAL = [["p1", 13, 5], ["p3", 14, 3], ["p4", 14, 1], ["p2", 14, 0], ["p5"
 const TRUTH: readonly [PlayerId, BankRoomId, number, number, BankRoomId][] = [
   ["p1", "vault", 2, 1, "office"],
   ["p2", "vault", 3, 0, "vault"],
-  ["p3", "office", 2, 0, "office"],
+  ["p3", "office", 2, 0, "depositBoxes"],
   ["p4", "lobby", 1, 0, "lobby"],
   ["p5", "rooftop", 0, 0, "rooftop"],
 ];
@@ -104,13 +104,17 @@ export function RoundDemo() {
   const ended = step === 5;
 
   // Who the board draws: you and your hired hand until the reveal; then the same for every player (it may go
-  // on a shared screen): each crook in the room they claim, and nothing private. core §4
+  // on a shared screen): each crook in the room they claim, a grey "?" for every other body counted there, and nothing private. core §4
   const occupants: Record<string, BankOccupant[]> = {};
   const put = (r: string, o: BankOccupant) => (occupants[r] ??= []).push(o);
   if (step < 3) {
     if (at) put(at, crook("p1"));
     if (handAt) put(handAt, HAND);
-  } else if (!ended) for (const [p, , , , alibi] of TRUTH) put(alibi, crook(p));
+  } else if (!ended)
+    for (const r of SNAP.floors.flat()) {
+      for (const c of r.crooks) put(r.id, crook(c.player));
+      for (let n = r.crooks.length; n < r.inside!; n++) put(r.id, { id: `${r.id}-${n}`, name: "Somebody", look: GREY_LOOK, tag: "?" });
+    }
   const lit = step === 1 ? bells(BEFORE) : step < 4 ? bells(step === 2 ? BEFORE : AFTER) : bells({});
   if (moving && picked && picked.id !== "rooftop") lit[picked.id] = { ...lit[picked.id]!, preview: hand === picked.id ? 2 : 1 };
 
@@ -230,7 +234,7 @@ export function RoundDemo() {
                     ? "The job is over."
                     : step === 2
                       ? "Round 4: you and your hired hand. Only you see this."
-                      : "Round 4: everyone stands where they say they were, true or not."}
+                      : "Round 4: everyone stands where they say they were. A grey ? was inside too, but nobody says so."}
               </p>
             </div>
             <BankCutaway
@@ -240,6 +244,7 @@ export function RoundDemo() {
               selected={step < 3 ? at : null}
               bells={lit}
               bulbs={BULBS}
+              doubtful={step === 3 || step === 4 ? SNAP.floors.flat().filter(overclaimed).map((r) => r.id) : []}
               pile={ended ? 0 : settled ? 41 / 80 : 50 / 80}
               occupants={occupants}
               {...(moving && { onRoomSelect: setRoom })}

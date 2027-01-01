@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Move, PlayerView, RoomId } from "@skimjob/engine";
 import { CrookAvatar } from "../art/Crook";
-import { HIRED_HAND_LOOK } from "../art/crookLooks";
+import { GREY_LOOK } from "../art/crookLooks";
 import { AlarmBell, type AlarmBellProps } from "../components/Bell";
 import { Button } from "../components/Button";
 import { CoinBags } from "../components/CoinBags";
@@ -213,7 +213,7 @@ export function HiredHands({ rooms, hands, onPlace }: { rooms: readonly { readon
     return (
       <div key={i} className="move__watch">
         <div className="move__hand">
-          <CrookAvatar name={name} look={HIRED_HAND_LOOK} tag="HH" size={40} />
+          <CrookAvatar name={name} look={GREY_LOOK} tag="HH" size={40} />
           <div>
             <p className="hand">{name}</p>
             <p className="meta">One more body in a room. Takes no coins.</p>
