@@ -189,6 +189,7 @@ export function RoundDemo() {
     <DockAct label="The votes are in" act="See the votes" onAct={() => setOpen("round")} />,
     <DockAct label="Job done" act="The reveal" onAct={() => setOpen("round")} />,
   ];
+  const shown = step > 2; // the results: the bank and honesty count this round; shares wait for it to settle
   const settled = step > 3;
   const later = <p className="meta">As in the game today.</p>;
   const panels: readonly ShellPanel[] = [
@@ -214,8 +215,8 @@ export function RoundDemo() {
             countdown={[{ label: "locks in", text: "1:24" }, { label: "closes in", text: "0:14" }, { label: "vote closes in", text: "0:38" }, { label: "round 5 starts in", text: "0:08" }][step - 1] ?? null}
             pocket={ended ? 5 : 1}
             share={ended ? 13 : 5}
-            bank={{ left: ended ? 0 : settled ? 41 : 50, start: 80 }}
-            honesty={ended ? { reached: 55, taken: 67, line: 0.5 } : settled ? { reached: 34, taken: 39, line: 0.5 } : { reached: 26, taken: 30, line: 0.5 }}
+            bank={{ left: ended ? 0 : shown ? 41 : 50, start: 80 }}
+            honesty={ended ? { reached: 55, taken: 67, line: 0.5 } : shown ? { reached: 34, taken: 39, line: 0.5 } : { reached: 26, taken: 30, line: 0.5 }}
             wanted={{ stars: 0, bust: 3 }}
           />
         }
@@ -245,7 +246,7 @@ export function RoundDemo() {
               bells={lit}
               bulbs={BULBS}
               doubtful={step === 3 || step === 4 ? SNAP.floors.flat().filter(overclaimed).map((r) => r.id) : []}
-              pile={ended ? 0 : settled ? 41 / 80 : 50 / 80}
+              pile={ended ? 0 : shown ? 41 / 80 : 50 / 80}
               occupants={occupants}
               {...(moving && { onRoomSelect: setRoom })}
             />
