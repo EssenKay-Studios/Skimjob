@@ -181,6 +181,8 @@
 .shell--wide .shell__board .bank {
   max-width: max(600px, calc((100cqh - var(--shell-board-chrome)) * var(--bank-aspect)));
   margin-inline: auto;
+  /* On a wide, short window the sky and the ground still run to the sides of the board's box (36px: its padding, 6px: the column's). */
+  clip-path: inset(-6px min(0px, calc((100% - 100cqw + 36px + 6px) / 2)));
 }
 .shell__panel {
   display: flex;

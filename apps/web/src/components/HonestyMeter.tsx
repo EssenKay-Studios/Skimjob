@@ -10,7 +10,7 @@ export function HonestyMeter({ reached, taken, line }: { readonly reached: numbe
   return (
     <div className="hud__stat hud__honesty">
       <span className="meta">
-        Honesty <InfoTip info={{ kind: "term", id: "honesty" }} />
+        <b className="num">{pct}%</b> · line {lineText(line)}
       </span>
       <div
         className={share >= line ? "honesty" : "honesty is-sunk"}
@@ -25,7 +25,7 @@ export function HonestyMeter({ reached, taken, line }: { readonly reached: numbe
         <span className="honesty__line" style={{ left: `${line * 100}%` }} />
       </div>
       <span className="meta">
-        <b className="num">{pct}%</b> · line {lineText(line)}
+        Honesty <InfoTip info={{ kind: "term", id: "honesty" }} untitled />
       </span>
     </div>
   );

@@ -54,7 +54,7 @@ export function SnapshotCard({ snap, crew, me, bulbs, title = `Round ${snap.roun
     const what = `${c.player === me ? "You" : name(c.player)} ${c.kind === "says" ? `say${c.player === me ? "" : "s"} the ${room}` : `gave no alibi: in the ${room}`}${stamp ? `: ${stamp}` : ""}`;
     return (
       <li key={c.player}>
-        <span className={`snap__crook snap__crook--${c.kind}`}>
+        <span className={`snap__crook snap__crook--${c.kind}${c.player === me ? " is-me" : ""}`}>
           <CrookAvatar name={what} look={look?.look ?? 0} tag={look?.tag} size={size} />
           {stamp && <span className={`snap__stamp snap__stamp--${stamp.toLowerCase()}`}>{stamp}</span>}
         </span>

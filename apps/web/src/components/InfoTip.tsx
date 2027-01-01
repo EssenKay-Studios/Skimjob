@@ -7,6 +7,7 @@
 // button shows them before the "i" and they name it, with "What it means" after
 // for screen readers (the top bar's event strip, §15.6). With `about`, the "i" is named for what it sits
 // beside ("About: Vault raided") rather than for its tip's title (a recap line, §15.6).
+// `untitled`: the name already stands beside the "i" (the top bar), so the tip shows only its line.
 import { infoText, type InfoRef } from "@skimjob/content";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { Close } from "./icons";
@@ -26,7 +27,7 @@ let pinnedTip: string | undefined;
 /** Opens the "This game" rulebook; the tips under it end with a "More in This game" link. None: no link (outside a game, or inside the rulebook itself). */
 export const MoreInGame = createContext<(() => void) | null>(null);
 
-export function InfoTip({ info, children, about }: { readonly info: InfoRef; readonly children?: ReactNode; readonly about?: string }) {
+export function InfoTip({ info, children, about, untitled }: { readonly info: InfoRef; readonly children?: ReactNode; readonly about?: string; readonly untitled?: boolean }) {
   const entry = infoText(info);
   const more = useContext(MoreInGame);
   const id = useId();
@@ -129,6 +130,7 @@ export function InfoTip({ info, children, about }: { readonly info: InfoRef; rea
   /** Another tip is pinned: this one stays shut until the pinned one closes. */
   const blocked = () => pinnedTip !== undefined && pinnedTip !== id;
 
+  const text = <p id={`${id}-text`}>{entry.text}</p>;
   return (
     <span
       ref={root}
@@ -175,7 +177,7 @@ export function InfoTip({ info, children, about }: { readonly info: InfoRef; rea
       <div ref={tip} id={id} className="infotip__pop" popover="manual" role="note" aria-label={entry.name}>
         <SketchFrame seed={`infotip-${entry.name}`} radius={10} shadow={0.38} className="infotip__tip">
           <header className="infotip__head">
-            <h3>{entry.name}</h3>
+            {untitled ? text : <h3>{entry.name}</h3>}
             <button
               type="button"
               className="infotip__close"
@@ -188,7 +190,7 @@ export function InfoTip({ info, children, about }: { readonly info: InfoRef; rea
               <Close />
             </button>
           </header>
-          <p id={`${id}-text`}>{entry.text}</p>
+          {!untitled && text}
           {more && (
             <button
               type="button"

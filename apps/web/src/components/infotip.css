@@ -90,9 +90,11 @@
   align-items: center;
   gap: 4px;
 }
-.infotip__head h3 {
+.infotip__head > :first-child {
   flex: 1;
   min-width: 0;
+}
+.infotip__head h3 {
   font-size: 16px;
 }
 .infotip__close {

@@ -74,6 +74,7 @@ describe("the snapshot card (design §10)", () => {
   it("rings a said crook dashed and a no-alibi crook solid; nobody can be tapped", () => {
     const out = card();
     expect(out).toMatch(/<span class="snap__crook snap__crook--says">.*?aria-label="Ava says the Vault"/);
+    expect(out.match(/snap__crook--says is-me/g)).toHaveLength(1);
     expect(out).toMatch(/<span class="snap__crook snap__crook--fact">.*?aria-label="Ben gave no alibi: in the Vault"/);
     expect(out).not.toContain("<button class=\"snap__crook");
   });
@@ -145,16 +146,18 @@ describe("the card's key (design §10)", () => {
 });
 
 describe("the scoreboard and the vote (core §3.3, §3.4)", () => {
-  it("lists the highest share first, ties in seat order, with the coins the votes moved", () => {
-    const out = renderToStaticMarkup(createElement(Scoreboard, { crew, me: "p1", scores: [{ player: "p1", duffel: 2, share: -1, votes: -2 }, { player: "p2", duffel: 0, share: 5 }, { player: "p3", duffel: 1, share: 5 }] }));
-    expect(out.replace(/<title>.*?<\/title>|<[^>]+>/g, " ")).toMatch(/Duffel this round\s+Share\s.*Ava\s+0\s+5\s.*Ben\s+1\s+5\s.*You\s+2\s+-1\s+votes\s+−2/);
+  it("lists the highest share first, ties in seat order, with what the round did to each share", () => {
+    const out = renderToStaticMarkup(createElement(Scoreboard, { crew, me: "p1", scores: [{ player: "p1", share: -1, change: -2 }, { player: "p2", share: 5, change: 3 }, { player: "p3", share: 5 }] }));
+    expect(out.replace(/<title>.*?<\/title>|<[^>]+>/g, " ")).toMatch(/This round\s+Share\s.*Ava\s+\+3\s+5\s.*Ben\s+–\s+5\s.*You\s+−2\s+-1/);
   });
 
   it("offers every other player and Skip, never you, says what a miss costs and ticks who has voted", () => {
-    const out = renderToStaticMarkup(createElement(VotePanel, { crew, me: "p1", notes: new Map(), done: ["p2"], cost: 2, left: { text: "0:38", share: 0.5 }, onVote: () => {} }));
+    const out = renderToStaticMarkup(createElement(VotePanel, { crew, me: "p1", claims: new Map([["p2", { room: "vault" as const, coins: 3 }]]), done: ["p2"], cost: 2, left: { text: "0:38", share: 0.5 }, onVote: () => {} }));
     expect(out.match(/class="alibi__tile vote-tile"/g)).toHaveLength(crew.size);
     expect(out).toContain("Skip");
     expect(out).toContain("you pay them 2 coins.");
+    expect(out).toContain('aria-label="says Vault, put 3 in the duffel"');
+    expect(out).toMatch(/>3<\/text>.*?>\?<\/text>/);
     expect(out).toContain("1 of 4 voted");
     expect(out.match(/crook-avatar--ready/g)).toHaveLength(1);
   });

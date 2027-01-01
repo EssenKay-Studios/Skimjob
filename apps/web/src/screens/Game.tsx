@@ -389,7 +389,7 @@ export function Hud({ kicker, title, countdown, skip, pocket, share, bank, hones
           <div className="hud__stat hud__wanted">
             <WantedStars stars={wanted.stars} max={wanted.bust} />
             <span className="meta">
-              Wanted <InfoTip info={{ kind: "term", id: "wanted" }} />
+              Wanted <InfoTip info={{ kind: "term", id: "wanted" }} untitled />
             </span>
           </div>
         </div>

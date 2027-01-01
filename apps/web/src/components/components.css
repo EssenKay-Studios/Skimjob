@@ -7,6 +7,8 @@
   isolation: isolate;
   --fr-fill: var(--paper);
   --fr-ink: var(--ink);
+  /* Not left to the body: a dialog, or a page that hosts the app, sets its own. */
+  color: var(--ink2);
 }
 .sk-frame--tilt {
   rotate: var(--tilt, 0deg);

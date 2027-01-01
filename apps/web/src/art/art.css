@@ -9,6 +9,8 @@
   position: relative;
   width: 100%;
   min-width: 0;
+  /* The sky and the ground are drawn past the sides; the game's board shows more of them (shell.css). */
+  clip-path: inset(-6px 0);
 }
 /* A room's bell sits over the drawing, in the room's top-right corner (design §5.1). When the
    room's name leaves no space beside it, the bell goes under the name (--bell-top), or, when a crowd
@@ -54,6 +56,12 @@
   font-family: var(--font-hand);
   font-weight: 700;
   fill: var(--ink);
+}
+.bank-tag__coins {
+  font-size: 17px;
+  stroke: var(--gold);
+  stroke-width: 2px;
+  paint-order: stroke;
 }
 .bank-sign {
   font-family: var(--font-hand);

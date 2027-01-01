@@ -243,6 +243,10 @@
 .snap__crook--says .crook-avatar {
   border-style: dashed;
 }
+/* You, on your own screen. */
+.snap__crook.is-me .crook-avatar {
+  border: var(--line-bold) solid var(--ink);
+}
 .snap__crook--fact .crook-avatar {
   border-width: var(--line-bold);
 }

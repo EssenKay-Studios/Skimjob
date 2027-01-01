@@ -250,6 +250,10 @@ h3 {
 p {
   margin: 0;
 }
+/* Text takes the colour of its frame or class, whatever a page that hosts the app sets on these tags. */
+:is(p, li, dt, dd, h4, h5, label, td, th, div, span, b) {
+  color: inherit;
+}
 a {
   color: var(--clay-d);
   text-underline-offset: 3px;

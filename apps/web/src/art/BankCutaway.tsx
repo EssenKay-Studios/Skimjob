@@ -41,6 +41,7 @@
 import { BANK_JOB } from "@skimjob/content";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AlarmBell, type BellKind, bellWidth, QuietBell } from "../components/Bell";
+import { Coin } from "../components/MoneyBag";
 import type { Seed } from "../components/sketch";
 import { BANK_ROOM_NAMES, bankLayout, roomBoxPercent, roomSlots, type BankLayout, type BankLayoutMode, type BankRoomId, type RoomBox, type Slot } from "./bankLayout";
 import { CrookFigure, nameTagWidth } from "./Crook";
@@ -133,23 +134,55 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number | null] {
   return [ref, w];
 }
 
-/** Estimated tag width for a Pangolin label (no layout pass needed). */
-const tagWidth = (text: string, size: number) => Math.round(text.length * size * 0.45 + size * 1.25 + 18);
+/** Estimated width of a room's tag (no layout pass needed): its icon, its name in Pangolin and its coin. */
+const tagWidth = (text: string, size: number) => Math.round(text.length * size * 0.45 + size * 1.25 + 45);
 
-function RoomTag({ name, room, size, on }: { name: string; room: BankRoomId; size: number; on: boolean }) {
+/** A room's tag: its icon, its name and a coin with a number in it; a claim ends in a "?". */
+function TagCard({ name, room, size, on, coins, claim }: { name: string; room: BankRoomId; size: number; on: boolean; coins: number; claim?: boolean }) {
   const w = tagWidth(name, size);
   const h = size + 11;
   return (
-    <g className="bank-tag" transform="translate(8 7) rotate(-1.8)">
-      <rect x="2.2" y="2.8" width={w} height={h} rx="5" fill="url(#sk-hatch)" opacity=".5" />
-      <rect width={w} height={h} rx="5" fill={on ? "var(--clay)" : "var(--paper-hi)"} stroke={INK} strokeWidth="1.5" />
+    <>
+      <rect x="2.2" y="2.8" width={claim ? w + 13 : w} height={h} rx="5" fill="url(#sk-hatch)" opacity=".5" />
+      <rect width={claim ? w + 13 : w} height={h} rx="5" fill={on ? "var(--clay)" : "var(--paper-hi)"} stroke={INK} strokeWidth="1.5" />
       <g transform={`translate(6 ${(h - size * 1.1) / 2}) scale(${(size * 1.1) / 24})`} style={{ color: "var(--art-ink)" }}>
         <RoomGlyph room={room} />
       </g>
       <text x={size * 1.25 + 10} y={h / 2 + size * 0.36} className="bank-tag__text" style={{ fontSize: size }}>
         {name}
       </text>
+      <g transform={`translate(${w - 15} ${h / 2}) scale(2.9)`}>
+        <Coin x={0} y={0} />
+      </g>
+      <text x={w - 15} y={h / 2 + 6.2} textAnchor="middle" className="bank-tag__text bank-tag__coins">
+        {coins}
+      </text>
+      {claim && (
+        <text x={w} y={h / 2 + 6.2} className="bank-tag__text" style={{ fontSize: 17 }}>
+          ?
+        </text>
+      )}
+    </>
+  );
+}
+
+/** The tag in its room's corner, with the room's coins per visitor; a long name shrinks to fit the room. core §2 */
+function RoomTag({ name, room, size, on, fit }: { name: string; room: BankRoomId; size: number; on: boolean; fit: number }) {
+  return (
+    <g className="bank-tag" transform={`translate(8 7) rotate(-1.8) scale(${Math.min(1, (fit - 14) / tagWidth(name, size))})`}>
+      <TagCard name={name} room={room} size={size} on={on} coins={BANK_JOB.rooms[room]!.coins} />
     </g>
+  );
+}
+
+/** The same tag as a claim, off the board: the room a player says they were in, the coins they put in the duffel, and a "?". */
+export function ClaimTag({ room, coins }: { room: BankRoomId; coins: number }) {
+  const name = BANK_ROOM_NAMES[room];
+  const w = tagWidth(name, 15);
+  return (
+    <svg className="claim-tag" viewBox={`-1 -1 ${w + 18} 31`} style={{ width: w + 18 }} role="img" aria-label={`says ${name}, put ${coins} in the duffel`}>
+      <TagCard name={name} room={room} size={15} on={false} coins={coins} claim />
+    </svg>
   );
 }
 
@@ -360,7 +393,7 @@ function Room({
         ))}
         {/* The CLOSED card goes over the crooks, so a hat never hides it. */}
         {closed && <RoomSign w={w} h={h} text={tapedLeft === undefined ? "CLOSED" : `CLOSED ${tapedLeft}`} signW={tapedLeft === undefined ? 76 : 96} />}
-        {labels && <RoomTag name={name} room={id} size={tagSize} on={selected} />}
+        {labels && <RoomTag name={name} room={id} size={tagSize} on={selected} fit={w} />}
         <rect className="bank-room__focus" x="3" y="3" width={w - 6} height={h - 6} rx="8" />
         {selected && (
           <>
@@ -383,7 +416,8 @@ function Sky({ layout, uid, time }: { layout: BankLayout; uid: string; time: Tim
   const wide = layout.mode === "wide";
   return (
     <g>
-      <rect width={W} height={streetY} fill={`url(#${uid}-sky)`} />
+      {/* One width further on each side, for a box wider than the drawing (art.css .bank clips it). */}
+      <rect x={-W} width={W * 3} height={streetY} fill={`url(#${uid}-sky)`} />
       {time === "night" ? (
         <g>
           {[
@@ -459,9 +493,9 @@ function Shell({ layout, uid, time }: { layout: BankLayout; uid: string; time: T
   return (
     <g>
       {/* Earth around the basement, cut in section */}
-      <rect x="0" y={streetY} width={W} height={H - streetY} fill="var(--art-earth)" />
-      <rect x="0" y={streetY} width={W} height={H - streetY} fill={`url(#${uid}-soil)`} />
-      <rect x="0" y={streetY} width={W} height={H - streetY} fill="url(#sk-hatch)" opacity=".16" />
+      <rect x={-W} y={streetY} width={W * 3} height={H - streetY} fill="var(--art-earth)" />
+      <rect x={-W} y={streetY} width={W * 3} height={H - streetY} fill={`url(#${uid}-soil)`} />
+      <rect x={-W} y={streetY} width={W * 3} height={H - streetY} fill="url(#sk-hatch)" opacity=".16" />
       {/* Footing */}
       <rect x={x0 - 12} y={footY - slab} width={x1 - x0 + 24} height={slab + 6} fill="var(--art-stone-d)" {...L} />
       <rect x={x0 - 12} y={footY - slab} width={x1 - x0 + 24} height={slab + 6} fill="url(#sk-hatch)" opacity=".35" />
@@ -505,8 +539,8 @@ function Shell({ layout, uid, time }: { layout: BankLayout; uid: string; time: T
         ))}
 
       {/* Sidewalk */}
-      <rect x="0" y={streetY} width={x0} height="8" fill="var(--art-sidewalk)" {...L} />
-      <rect x={x1} y={streetY} width={W - x1} height="8" fill="var(--art-sidewalk)" {...L} />
+      <rect x={-W} y={streetY} width={W + x0} height="8" fill="var(--art-sidewalk)" {...L} />
+      <rect x={x1} y={streetY} width={W * 2 - x1} height="8" fill="var(--art-sidewalk)" {...L} />
       {/* Steps up to the door */}
       {ground && wide && <path d={`M${x1} ${streetY}h${margin * 0.5}v-6h${-margin * 0.32}v-5h${-margin * 0.18}z`} fill="var(--art-stone)" {...L} strokeWidth={1.8} />}
 
@@ -621,7 +655,7 @@ export function BankCutaway({
         </defs>
 
         <Sky layout={lay} uid={uid} time={time} />
-        {tint > 0 && <rect width={lay.width} height={lay.streetY} fill="var(--art-siren-r)" opacity={tint * 0.3} className="bank-alarm" />}
+        {tint > 0 && <rect x={-lay.width} width={lay.width * 3} height={lay.streetY} fill="var(--art-siren-r)" opacity={tint * 0.3} className="bank-alarm" />}
         {scenery && mode === "wide" && <Scenery layout={lay} uid={uid} time={time} />}
         <g filter={`url(#${uid}-wob)`}>
           <Shell layout={lay} uid={uid} time={time} />

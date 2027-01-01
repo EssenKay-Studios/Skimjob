@@ -2,11 +2,12 @@
 // scoreboard, and the ticks of who has acted. core §3.3, §3.4, §4
 import type { PlayerId } from "@skimjob/engine";
 import { useState } from "react";
+import { ClaimTag } from "../art/BankCutaway";
+import type { BankRoomId } from "../art/bankLayout";
 import { CrookAvatar } from "../art/Crook";
 import type { SeatLook } from "../game/board";
 import { Button } from "./Button";
 import { CountdownBar, type CountdownLeft } from "./Countdown";
-import { Coin } from "./icons";
 import { SketchFrame } from "./SketchFrame";
 import { Underline } from "./Underline";
 import "./alibi.css";
@@ -31,12 +32,10 @@ export function SeatTicks({ crew, done, did }: { crew: Crew; done: readonly Play
 
 export interface Score {
   readonly player: PlayerId;
-  /** Coins they put in the duffel this round. */
-  readonly duffel: number;
   /** Their public total. */
   readonly share: number;
-  /** Coins the round's votes won or cost them, once revealed. */
-  readonly votes?: number;
+  /** What the round did to their share; absent until it has settled. */
+  readonly change?: number;
 }
 
 /** Highest share first; ties keep the order given (the seats'). */
@@ -50,12 +49,12 @@ export function Scoreboard({ scores, crew, me }: { scores: readonly Score[]; cre
         <thead className="meta">
           <tr>
             <th scope="col">Player</th>
-            <th scope="col">Duffel this round</th>
+            <th scope="col">This round</th>
             <th scope="col">Share</th>
           </tr>
         </thead>
         <tbody>
-          {[...scores].sort((a, b) => b.share - a.share).map(({ player, duffel, share, votes }) => {
+          {[...scores].sort((a, b) => b.share - a.share).map(({ player, share, change }) => {
             const s = crew.get(player);
             return (
               <tr key={player}>
@@ -65,14 +64,9 @@ export function Scoreboard({ scores, crew, me }: { scores: readonly Score[]; cre
                     <b>{player === me ? "You" : s?.name}</b>
                   </span>
                 </th>
-                <td className="num">
-                  <span className="scores__coins">
-                    {duffel} <Coin />
-                  </span>
-                </td>
+                <td className="num">{change === undefined ? "–" : change < 0 ? `−${-change}` : change > 0 ? `+${change}` : 0}</td>
                 <td className="num">
                   <b>{share}</b>
-                  {!!votes && <span className="meta scores__votes">votes {votes < 0 ? `−${-votes}` : `+${votes}`}</span>}
                 </td>
               </tr>
             );
@@ -86,8 +80,8 @@ export function Scoreboard({ scores, crew, me }: { scores: readonly Score[]; cre
 export interface VotePanelProps {
   readonly crew: Crew;
   readonly me: PlayerId;
-  /** What the crew knows of each player this round, under their name. */
-  readonly notes: ReadonlyMap<PlayerId, string>;
+  /** The room each player says they were in, and the coins they put in the duffel. */
+  readonly claims: ReadonlyMap<PlayerId, { readonly room: BankRoomId; readonly coins: number }>;
   /** Who has voted or skipped. */
   readonly done: readonly PlayerId[];
   /** Coins a wrong vote costs you now. */
@@ -97,13 +91,13 @@ export interface VotePanelProps {
   readonly onVote: (target: PlayerId | null) => void;
 }
 
-export function VotePanel({ crew, me, notes, done, cost, left, onVote }: VotePanelProps) {
+export function VotePanel({ crew, me, claims, done, cost, left, onVote }: VotePanelProps) {
   const [pick, setPick] = useState<PlayerId | "skip" | null>(null);
   const tile = (id: PlayerId | "skip", s?: SeatLook) => (
     <button key={id} type="button" className="alibi__tile vote-tile" aria-pressed={pick === id} onClick={() => setPick(id)}>
       {s && <CrookAvatar name={s.name} look={s.look} tag={s.tag} bot={s.bot} size={40} />}
       <span className="alibi__name">{s ? s.name : "Skip"}</span>
-      <span className="alibi__note">{s ? notes.get(id) : "No cost"}</span>
+      {claims.has(id) ? <ClaimTag {...claims.get(id)!} /> : <span className="alibi__note">{!s && "No cost"}</span>}
     </button>
   );
   return (

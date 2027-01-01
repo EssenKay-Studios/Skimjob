@@ -1,6 +1,6 @@
 // /dev/gallery/round: the new round (docs/core-loop.md), step by step, from the game's own components
 // on one sample round of 5 players. No server and no engine. `?step=1..5` opens a step, `&open` its
-// phone sheet.
+// phone sheet (`&open=crew`: the scoreboard).
 import type { RoomId } from "@skimjob/content";
 import type { PlayerId, RevealSummary } from "@skimjob/engine";
 import { useState, type ReactNode } from "react";
@@ -29,10 +29,10 @@ import "./game.css";
 const BULBS = 9; // 10 bodies minus 1
 const COINS: readonly [BankRoomId, number][] = [["lobby", 1], ["office", 2], ["serverRoom", 2], ["vault", 3], ["security", 0], ["rooftop", 0]];
 const ROOMS = COINS.map(([id, coins]) => ({ id, coins, name: BANK_ROOM_NAMES[id] }));
-const CREW = new Map<PlayerId, SeatLook>(["You", "Asha", "Ben", "Chloe", "Dev"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
+const CREW = new Map<PlayerId, SeatLook>(["Sam", "Asha", "Ben", "Chloe", "Dev"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
 const ALL = [...CREW.keys()];
 const HAND: BankOccupant = { id: "hand", name: "Your hired hand", look: HIRED_HAND_LOOK, tag: "HH" };
-const crook = (p: PlayerId, ghost = false): BankOccupant => ({ id: p, ...CREW.get(p)!, ghost });
+const crook = (p: PlayerId): BankOccupant => ({ id: p, ...CREW.get(p)! });
 
 /** Round 4's bells: before it, with its 10 bodies in, and cooled by 1 plus the Rooftop's 4. core §5 */
 const bells = (lit: Partial<Record<BankRoomId, number>>): Record<string, RoomBell> => ({
@@ -52,21 +52,15 @@ const SNAP: Snapshot = {
   mine: { room: "vault", took: 3, duffel: 2, pocket: 1, seized: 0 },
 };
 const SCORES = [
-  { player: "p1", duffel: 2, share: 5 },
-  { player: "p2", duffel: 3, share: 6 },
-  { player: "p3", duffel: 2, share: 5 },
-  { player: "p4", duffel: 1, share: 6 },
-  { player: "p5", duffel: 0, share: 4 },
+  { player: "p1", share: 5 },
+  { player: "p2", share: 6 },
+  { player: "p3", share: 5 },
+  { player: "p4", share: 6 },
+  { player: "p5", share: 4 },
 ];
-/** You pay Ben, who also takes your pocketed coin; Asha pays Chloe. */
-const WON = [-1, -1, 2, 1, 0];
-const SETTLED = SCORES.map((s, i) => ({ ...s, share: s.share + 1 + WON[i]!, votes: WON[i]! })); // the duffel's split: 1 each
-const NOTES = new Map([
-  ["p2", "Says Vault. Duffel this round: 3"],
-  ["p3", "Says Office. Duffel this round: 2"],
-  ["p4", "Says Lobby. Duffel this round: 1"],
-  ["p5", "Says Rooftop. Duffel this round: 0"],
-]);
+/** The split is 1 each; you pay Ben, who also takes your pocketed coin; Asha pays Chloe. */
+const CHANGE = [0, 0, 3, 2, 1];
+const SETTLED = SCORES.map((s, i) => ({ ...s, share: s.share + CHANGE[i]!, change: CHANGE[i]! }));
 const VOTES = [
   { voter: "p1", target: "p3", right: false },
   { voter: "p2", target: "p4", right: false },
@@ -75,13 +69,15 @@ const VOTES = [
 
 /** The end: 80 coins = 68 in public totals, 9 kept and 3 left in the kitty. */
 const FINAL = [["p1", 13, 5], ["p3", 14, 3], ["p4", 14, 1], ["p2", 14, 0], ["p5", 13, 0]] as const;
-const TRUTH: readonly [PlayerId, RoomId, number, number, RoomId][] = [
+/** Each player: their room, coins in the duffel and the pocket, and the room they claim. */
+const TRUTH: readonly [PlayerId, BankRoomId, number, number, BankRoomId][] = [
   ["p1", "vault", 2, 1, "office"],
   ["p2", "vault", 3, 0, "vault"],
   ["p3", "office", 2, 0, "office"],
   ["p4", "lobby", 1, 0, "lobby"],
   ["p5", "rooftop", 0, 0, "rooftop"],
 ];
+const CLAIMS = new Map(TRUTH.map(([p, , coins, , room]) => [p, { room, coins }]));
 const SUMMARY: RevealSummary = {
   ending: { result: "success", reason: null, topGroup: ["p1"], winners: ["p1"], why: "success" },
   seats: FINAL.map(([player, total, kept], i) => ({ player, place: i + 1, stash: total + kept, topGroup: i === 0, winner: i === 0 })),
@@ -94,7 +90,7 @@ const STEPS = ["Your move", "Alibis", "Results and vote", "Votes revealed", "Job
 export function RoundDemo() {
   const query = new URLSearchParams(location.search);
   const [step, setStep] = useState(Math.min(5, Math.max(1, Number(query.get("step")) || 1)));
-  const [open, setOpen] = useState<string | null>(query.has("open") ? "round" : null);
+  const [open, setOpen] = useState<string | null>(query.has("open") ? query.get("open") || "round" : null);
   const [room, setRoom] = useState<BankRoomId | null>("vault");
   const [hand, setHand] = useState<RoomId | null>("office");
   const [pocket, setPocket] = useState(1);
@@ -108,14 +104,14 @@ export function RoundDemo() {
   const handAt = moving ? hand : "office";
   const ended = step === 5;
 
-  // Who the board draws: you and your hired hand; once alibis are public, everyone else's as dashed claims.
+  // Who the board draws: you and your hired hand until the reveal; then the same for every player (it may go
+  // on a shared screen): each crook in the room they claim, and nothing private. core §4
   const occupants: Record<string, BankOccupant[]> = {};
   const put = (r: string, o: BankOccupant) => (occupants[r] ??= []).push(o);
-  if (!ended) {
+  if (step < 3) {
     if (at) put(at, crook("p1"));
     if (handAt) put(handAt, HAND);
-    if (step > 2) for (const [p, , , , alibi] of TRUTH) put(alibi, crook(p, true));
-  }
+  } else if (!ended) for (const [p, , , , alibi] of TRUTH) put(alibi, crook(p));
   const lit = step === 1 ? bells(BEFORE) : step < 4 ? bells(step === 2 ? BEFORE : AFTER) : bells({});
   if (moving && picked && picked.id !== "rooftop") lit[picked.id] = { ...lit[picked.id]!, preview: hand === picked.id ? 2 : 1 };
 
@@ -140,9 +136,8 @@ export function RoundDemo() {
       <SeatTicks crew={CREW} done={["p2", "p5"]} did="answered" />
     </Card>,
     <>
-      <VotePanel crew={CREW} me="p1" notes={NOTES} done={["p2", "p3", "p5"]} cost={1} left={{ text: "0:38", share: 0.63 }} onVote={() => go(4)} />
+      <VotePanel crew={CREW} me="p1" claims={CLAIMS} done={["p2", "p3", "p5"]} cost={1} left={{ text: "0:38", share: 0.63 }} onVote={() => go(4)} />
       <SnapshotCard snap={SNAP} crew={CREW} me="p1" bulbs={BULBS} />
-      <Scoreboard scores={SCORES} crew={CREW} me="p1" />
     </>,
     <>
       <Card id="votes" title="Round 4: the votes">
@@ -172,7 +167,6 @@ export function RoundDemo() {
           </span>
         </p>
       </Card>
-      <Scoreboard scores={SETTLED} crew={CREW} me="p1" />
       <CountdownBar left={{ text: "0:08", share: 0.8 }} label="round 5 starts in" />
     </>,
     <Reveal
@@ -192,13 +186,13 @@ export function RoundDemo() {
     <DockAct label="The votes are in" act="See the votes" onAct={() => setOpen("round")} />,
     <DockAct label="Job done" act="The reveal" onAct={() => setOpen("round")} />,
   ];
+  const settled = step > 3;
   const later = <p className="meta">As in the game today.</p>;
   const panels: readonly ShellPanel[] = [
     { id: "round", title: ended ? "The result" : "This round", place: "right", tab: { icon: <Clock /> }, node: <div key={step} className="round">{content[step - 1]}</div> },
     { id: "chat", title: "Chat", place: "left", tab: { icon: <Bubble /> }, node: later },
-    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: later },
+    { id: "crew", title: "Crew", place: "left", tab: { icon: <Star /> }, node: <Scoreboard scores={ended ? FINAL.map(([player, share]) => ({ player, share })) : settled ? SETTLED : SCORES} crew={CREW} me="p1" /> },
   ];
-  const settled = step > 3;
   return (
     <div className="page">
       <TopBar>
@@ -237,14 +231,14 @@ export function RoundDemo() {
                     ? "The job is over."
                     : step === 2
                       ? "Round 4: you and your hired hand. Only you see this."
-                      : "Round 4 as you saw it. Dashed figures are alibi claims, true or not."}
+                      : "Round 4: everyone stands where they say they were, true or not."}
               </p>
             </div>
             <BankCutaway
               className="board__bank"
               rooms={ROOMS.map((r) => r.id)}
               time={ended ? "night" : "dusk"}
-              selected={ended ? null : at}
+              selected={step < 3 ? at : null}
               bells={lit}
               bulbs={BULBS}
               pile={ended ? 0 : settled ? 41 / 80 : 50 / 80}

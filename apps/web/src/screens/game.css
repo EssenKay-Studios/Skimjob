@@ -215,27 +215,11 @@
 .scores tbody th {
   padding: 6px 0;
 }
-.scores__who,
-.scores__coins {
+.scores__who {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   overflow-wrap: anywhere;
-}
-/* Room for a short name on one line beside the crook; a long one wraps. */
-.scores__who {
-  min-width: 90px;
-}
-.scores__coins {
-  gap: 3px;
-}
-.scores__coins svg {
-  width: 18px;
-  height: 18px;
-}
-.scores__votes {
-  display: block;
-  white-space: nowrap;
 }
 /* The votes: the same crew down both sides, a line from each voter to the player they named. */
 .votes {
@@ -298,8 +282,10 @@
   align-items: center;
   gap: 2px 8px;
 }
-.vote-tile .crook-avatar {
-  grid-row: span 2;
+.vote-tile .claim-tag {
+  grid-column: 1 / -1;
+  max-width: 100%;
+  overflow: visible;
 }
 
 /* ---------- Panels ---------- */

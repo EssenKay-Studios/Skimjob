@@ -59,7 +59,8 @@ export const bagCoins = (coins: number) => Math.min(Math.max(coins, 0), BAG_COIN
 /** The bank: its coins as a share of the starting bank, so the safe starts full; never empty while a coin is left. design §6.1 */
 export const safeCoins = (left: number, total: number) => (left <= 0 || total <= 0 ? 0 : Math.max(1, Math.round((bagSlots("safe") * Math.min(left, total)) / total)));
 
-function Coin({ x, y }: { x: number; y: number }) {
+/** One small drawn coin, for inside an SVG. */
+export function Coin({ x, y }: { x: number; y: number }) {
   return (
     <g className="money-bag__coin">
       <circle cx={x} cy={y} r="3.9" fill="var(--gold)" stroke="var(--art-gold-d)" strokeWidth="1" />
@@ -136,7 +137,7 @@ export function MoneyBag({ kind, name, info, className, ...art }: { kind: MoneyK
     <div className={`hud__stat money-bag${className ? ` ${className}` : ""}`}>
       <MoneyArt kind={kind} {...art} />
       <span className="meta">
-        {name} <InfoTip info={info} />
+        {name} <InfoTip info={info} untitled />
       </span>
     </div>
   );
