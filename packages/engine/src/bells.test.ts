@@ -13,7 +13,7 @@ describe("bulbs — core §5.1", () => {
 
   it("each body lights one, whatever it takes; the Rooftop has no bell", () => {
     const s = reveal(game(5), [["vault", 3], "vault", "security", "rooftop", "lobby"]);
-    expect(s.bells).toEqual({ vault: 2, office: 0, lobby: 1, security: 1, serverRoom: 0 });
+    expect(s.bells).toEqual({ vault: 2, office: 0, lobby: 1, security: 1, depositBoxes: 0, serverRoom: 0 });
   });
 });
 

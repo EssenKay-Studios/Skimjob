@@ -28,6 +28,7 @@ export interface InfoText {
 export const ROOM_TEXT: Readonly<Record<RoomId, string>> = {
   lobby: "1 coin. A small take, so a small hand-in looks normal here.",
   office: "2 coins for everyone who goes in.",
+  depositBoxes: "2 coins for everyone who goes in.",
   serverRoom: "2 coins for everyone who goes in.",
   managersOffice: "2 coins for everyone who goes in.",
   vault: "3 coins for everyone who goes in. The biggest take.",

@@ -19,12 +19,12 @@ A crew of 3 to 14 robs one bank in one live sitting. Each round every player sec
 | Lobby | 1 | always |
 | Office | 2 | always |
 | Vault | 3 | always |
+| Deposit boxes | 2 | 5 or more players |
 | Server room | 2 | 5 or more players |
 | Manager's office | 2 | 9 or more players |
 | Security | 0 | always |
 | Rooftop | 0 | always |
 
-  The Deposit boxes room is not in play. (Owner to confirm; it may return as a 2-coin room.)
 - **Hired hands** (§8): 2 per player with 3 players, 1 per player with 4 or 5, none with 6 or more.
 - **Bodies** = players + hired hands in play.
 

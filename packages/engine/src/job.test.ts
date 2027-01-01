@@ -13,8 +13,8 @@ describe("jobById", () => {
 });
 
 describe("rooms in play — core §2", () => {
-  it("5 rooms at 3–4, 6 at 5–8, 7 at 9–14", () => {
-    for (let n = 3; n <= 14; n++) expect(roomsInPlay(bank, n)).toHaveLength(n <= 4 ? 5 : n <= 8 ? 6 : 7);
+  it("5 rooms at 3–4, 7 at 5–8, 8 at 9–14", () => {
+    for (let n = 3; n <= 14; n++) expect(roomsInPlay(bank, n)).toHaveLength(n <= 4 ? 5 : n <= 8 ? 7 : 8);
   });
 
   it("roomDef rejects rooms the job doesn't have", () => {

@@ -112,7 +112,7 @@ function playerCommand(state: GameState, t: Tape, style: Style): { command: Reco
   const room = (): string => {
     if (style === "hot" && t.chance(75)) return t.pick(["vault", "office"]);
     if (style === "careful" && t.chance(40)) return t.pick(["office", "lobby", "rooftop"]);
-    return t.chance(95) ? t.pick(state.rooms) : t.pick(["nowhere", "__proto__", "depositBoxes"]);
+    return t.chance(95) ? t.pick(state.rooms) : t.pick(["nowhere", "__proto__", "tellerLine"]);
   };
   const round = t.chance(95) ? state.round : t.int(state.round + 2);
   const step = t.chance(85) ? state.phase.kind : t.pick(["move", "alibi", "vote"]);

@@ -21,15 +21,15 @@ const CORE = ["vault", "office", "lobby", "security", "rooftop"];
 afterEach(() => vi.restoreAllMocks());
 
 describe("rooms by crew size — core §2", () => {
-  it("adds the Server room at 5 players and the Manager's office at 9", () => {
+  it("adds Deposit boxes and the Server room at 5 players and the Manager's office at 9", () => {
     for (const n of [3, 4]) expect(roomsFor("bank", n)).toEqual(CORE);
-    for (const n of [5, 8]) expect(roomsFor("bank", n)).toEqual([...CORE, "serverRoom"]);
-    for (const n of [9, 14]) expect(roomsFor("bank", n)).toEqual([...CORE, "serverRoom", "managersOffice"]);
+    for (const n of [5, 8]) expect(roomsFor("bank", n)).toEqual([...CORE, "depositBoxes", "serverRoom"]);
+    for (const n of [9, 14]) expect(roomsFor("bank", n)).toEqual([...CORE, "depositBoxes", "serverRoom", "managersOffice"]);
   });
 
   it("the game state holds the rooms for its crew, and 16 coins a player", () => {
     const s = createGame(config(6));
-    expect(s.rooms).toHaveLength(6);
+    expect(s.rooms).toHaveLength(7);
     expect(s.bank).toBe(96);
   });
 });
