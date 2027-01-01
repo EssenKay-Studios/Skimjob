@@ -206,7 +206,7 @@
   text-align: left;
 }
 .scores :is(th, td):not(:first-child) {
-  padding-left: 10px;
+  padding-left: 6px;
   text-align: right;
 }
 .scores tbody tr {
@@ -219,8 +219,12 @@
 .scores__coins {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   overflow-wrap: anywhere;
+}
+/* Room for a short name on one line beside the crook; a long one wraps. */
+.scores__who {
+  min-width: 90px;
 }
 .scores__coins {
   gap: 3px;
@@ -229,12 +233,73 @@
   width: 18px;
   height: 18px;
 }
-.scores__change {
+.scores__votes {
   display: block;
+  white-space: nowrap;
+}
+/* The votes: the same crew down both sides, a line from each voter to the player they named. */
+.votes {
+  --vote-row: 62px;
+  display: grid;
+  grid-template-columns: auto minmax(40px, 1fr) auto;
+  gap: 4px 6px;
+}
+.votes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.votes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--vote-row);
+}
+.votes__who {
+  display: grid;
+  justify-items: center;
+  width: 54px;
+  color: var(--ink);
+  font: 600 12px/1.3 var(--font-ui);
+}
+.votes__who > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.votes__lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.vote-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
   color: var(--good);
 }
-.scores__change.is-down {
+.vote-mark.is-wrong {
   color: var(--bad);
+}
+.votes__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.votes__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* A player you can vote for: the crook beside the name and what the crew knows of them. */
+.vote-tile {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 8px;
+}
+.vote-tile .crook-avatar {
+  grid-row: span 2;
 }
 
 /* ---------- Panels ---------- */
@@ -243,6 +308,18 @@
   gap: 14px;
   padding: 18px 20px 20px;
   min-width: 0;
+}
+/* The step's button stays in view at the foot of a panel that scrolls. */
+.panel--act {
+  display: flex;
+  flex-direction: column;
+}
+.panel__act {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 6px 0;
+  background: var(--paper);
 }
 .panel__head {
   display: flex;
@@ -311,9 +388,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-}
-.move__status {
-  flex: 1 1 220px;
 }
 .move__foot > .countdown {
   flex: 1 1 220px;
@@ -447,9 +521,6 @@
   font-size: 22px;
 }
 @media (max-width: 560px) {
-  .move__lock {
-    width: 100%;
-  }
   .panel {
     padding: 16px 14px 18px;
   }

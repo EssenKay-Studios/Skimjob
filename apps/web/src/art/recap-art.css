@@ -51,13 +51,6 @@
   width: 100%;
   height: 100%;
 }
-/* A vote: the voter, then who they voted for. */
-.recap-scene__vote {
-  position: absolute;
-  inset: auto 7px 6px;
-  display: flex;
-  justify-content: space-between;
-}
 /* Crooks in the camera's frame, along its foot. */
 .recap-scene__crooks {
   position: absolute;

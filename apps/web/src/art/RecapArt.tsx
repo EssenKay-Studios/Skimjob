@@ -2,7 +2,7 @@
 // card with a hatched shadow and an ink outline (ui-style §4). Where the board already draws the thing,
 // the scene is the board's own art at a small size: the room's back wall and interior (as the alibi
 // pop-up's tiles), the raid's tape and siren, the bell's bulbs, the Wanted stars, the CCTV wash and
-// camera badge with the crooks in frame, a vote's two crooks; the raccoon of a quiet round. Drawn here in the same
+// camera badge with the crooks in frame; the raccoon of a quiet round. Drawn here in the same
 // ink-and-offset-fill style: the siren light. Decorative: the line's text carries the meaning.
 import { useId, type ReactNode } from "react";
 import type { RoomId } from "@skimjob/content";
@@ -182,24 +182,6 @@ export function RecapScene({ line, bulbs, bustStars, crew }: RecapSceneProps) {
         </>
       );
     }
-  } else if (art === "vote") {
-    back = <rect width={W} height={H} fill={line?.right === undefined ? "var(--oat)" : line.right ? "var(--good-l)" : "var(--bad-l)"} />;
-    if (line?.right !== undefined) over = <path d="M70 72C77 69 83 69 90 72M84 65.5L90.6 72.2L82 77" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />;
-    html = (
-      <>
-        {line?.coins !== undefined && (
-          <span className="recap-scene__coins">
-            <Coin />
-            <b className="num">{line.coins}</b>
-          </span>
-        )}
-        <span className="recap-scene__vote">
-          {line?.players?.map((p) => (
-            <CrookAvatar key={p} name={crew.get(p)?.name ?? p} look={crew.get(p)?.look ?? 0} tag={crew.get(p)?.tag} bot={crew.get(p)?.bot ?? false} size={28} />
-          ))}
-        </span>
-      </>
-    );
   } else if (art === "wanted") {
     back = <Poster from={line?.from ?? 0} to={line?.to ?? 0} max={bustStars} />;
   } else {

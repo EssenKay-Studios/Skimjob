@@ -7,7 +7,7 @@ import type { SeatLook } from "../game/board";
 import type { Snapshot } from "../game/snapshot";
 import { AlibiPopup, type AlibiPopupProps } from "./AlibiPopup";
 import { CardKey, SnapshotCard } from "./SnapshotCard";
-import { Scoreboard, VotePanel } from "./VotePanel";
+import { Scoreboard, VoteLines, VotePanel } from "./VotePanel";
 
 const rooms = [
   { id: "vault", name: "Vault", coins: 3 },
@@ -29,7 +29,7 @@ describe("the alibi pop-up (design §10)", () => {
 
   it("reminds you, privately, what you did, starts on your real room and marks the rooms that fit your hand-in (core §3.2)", () => {
     const out = popup(3, { room: "vault", took: 3, putIn: 1 });
-    expect(out.replace(/<[^>]+>/g, "")).toContain("Only youYou were in the Vault: took 3, put in 1.");
+    expect(out.replace(/<[^>]+>/g, "")).toContain("Only youYou were in the Vault: took 3, put 1 in the duffel.");
     expect(out).toContain("I was in the Vault");
     expect(out.match(/fits your/g)).toHaveLength(1);
     expect(out).toMatch(/Lobby<\/span><span class="alibi__note">1 coin<b class="alibi__fits">/);
@@ -145,18 +145,29 @@ describe("the card's key (design §10)", () => {
 });
 
 describe("the scoreboard and the vote (core §3.3, §3.4)", () => {
-  it("lists what each player put in, their total and its change", () => {
-    const out = renderToStaticMarkup(createElement(Scoreboard, { crew, me: "p1", scores: [{ player: "p1", putIn: 2, total: 5 }, { player: "p2", putIn: 0, total: -1, change: -2 }] }));
-    expect(out.replace(/<title>.*?<\/title>|<[^>]+>/g, " ")).toMatch(/You\s+2\s+5\s.*Ava\s+0\s+-1\s+−2/);
+  it("lists the highest share first, ties in seat order, with the coins the votes moved", () => {
+    const out = renderToStaticMarkup(createElement(Scoreboard, { crew, me: "p1", scores: [{ player: "p1", duffel: 2, share: -1, votes: -2 }, { player: "p2", duffel: 0, share: 5 }, { player: "p3", duffel: 1, share: 5 }] }));
+    expect(out.replace(/<title>.*?<\/title>|<[^>]+>/g, " ")).toMatch(/Duffel this round\s+Share\s.*Ava\s+0\s+5\s.*Ben\s+1\s+5\s.*You\s+2\s+-1\s+votes\s+−2/);
   });
 
   it("offers every other player and Skip, never you, says what a miss costs and ticks who has voted", () => {
     const out = renderToStaticMarkup(createElement(VotePanel, { crew, me: "p1", notes: new Map(), done: ["p2"], cost: 2, left: { text: "0:38", share: 0.5 }, onVote: () => {} }));
-    expect(out.match(/class="alibi__tile"/g)).toHaveLength(crew.size);
+    expect(out.match(/class="alibi__tile vote-tile"/g)).toHaveLength(crew.size);
     expect(out).toContain("Skip");
-    expect(out).toContain("2 coins</b>");
+    expect(out).toContain("you pay them 2 coins.");
     expect(out).toContain("1 of 4 voted");
     expect(out.match(/crook-avatar--ready/g)).toHaveLength(1);
+  });
+});
+
+describe("the votes revealed (core §3.4)", () => {
+  it("draws one line per vote, green and ticked when right, red and crossed when wrong, none for a skip", () => {
+    const out = renderToStaticMarkup(createElement(VoteLines, { crew, me: "p1", votes: [{ voter: "p2", target: "p1", right: true }, { voter: "p1", target: "p3", right: false }] }));
+    expect(out.match(/stroke="var\(--good\)"/g)).toHaveLength(1);
+    expect(out.match(/stroke="var\(--bad\)"/g)).toHaveLength(1);
+    expect(out).toContain("voted for You: right");
+    expect(out).toContain("voted for Ben: wrong");
+    expect(out.match(/>skip</g)).toHaveLength(2);
   });
 });
 

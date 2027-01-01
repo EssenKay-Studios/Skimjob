@@ -14,14 +14,12 @@ import { CountdownBar } from "../components/Countdown";
 import { GameShell, type ShellPanel } from "../components/GameShell";
 import { Bubble, Clock, CoolBulb, Lock, Star } from "../components/icons";
 import { Reveal } from "../components/Reveal";
-import { RoundRecap } from "../components/RoundRecap";
 import { SketchFrame } from "../components/SketchFrame";
 import { SnapshotCard } from "../components/SnapshotCard";
 import { Underline } from "../components/Underline";
-import { Scoreboard, SeatTicks, VotePanel } from "../components/VotePanel";
+import { Scoreboard, SeatTicks, VoteLines, VotePanel } from "../components/VotePanel";
 import type { SeatLook } from "../game/board";
 import { bagsOf } from "../game/move";
-import type { RecapLine } from "../game/recap";
 import type { Snapshot, SnapshotRoom } from "../game/snapshot";
 import { Hud } from "./Game";
 import { HiredHands, MoveForm } from "./MovePanel";
@@ -54,27 +52,25 @@ const SNAP: Snapshot = {
   mine: { room: "vault", took: 3, duffel: 2, pocket: 1, seized: 0 },
 };
 const SCORES = [
-  { player: "p1", putIn: 2, total: 5 },
-  { player: "p2", putIn: 3, total: 6 },
-  { player: "p3", putIn: 2, total: 5 },
-  { player: "p4", putIn: 1, total: 6 },
-  { player: "p5", putIn: 0, total: 4 },
+  { player: "p1", duffel: 2, share: 5 },
+  { player: "p2", duffel: 3, share: 6 },
+  { player: "p3", duffel: 2, share: 5 },
+  { player: "p4", duffel: 1, share: 6 },
+  { player: "p5", duffel: 0, share: 4 },
 ];
-/** Everyone's share is 1; you pay Ben, who also takes your pocketed coin; Asha pays Chloe. */
-const CHANGE = [0, 0, 3, 2, 1];
-const SETTLED = SCORES.map((s, i) => ({ ...s, total: s.total + CHANGE[i]!, change: CHANGE[i]! }));
+/** You pay Ben, who also takes your pocketed coin; Asha pays Chloe. */
+const WON = [-1, -1, 2, 1, 0];
+const SETTLED = SCORES.map((s, i) => ({ ...s, share: s.share + 1 + WON[i]!, votes: WON[i]! })); // the duffel's split: 1 each
 const NOTES = new Map([
-  ["p2", "says Vault, put in 3"],
-  ["p3", "says Office, put in 2"],
-  ["p4", "says Lobby, put in 1"],
-  ["p5", "says Rooftop, put in 0"],
+  ["p2", "Says Vault. Duffel this round: 3"],
+  ["p3", "Says Office. Duffel this round: 2"],
+  ["p4", "Says Lobby. Duffel this round: 1"],
+  ["p5", "Says Rooftop. Duffel this round: 0"],
 ]);
-const vote = (from: PlayerId, to: PlayerId, right: boolean, text: string): RecapLine => ({ id: from, art: "vote", info: { kind: "term", id: "pocket" }, players: [from, to], right, coins: 1, text });
-const VOTES: readonly RecapLine[] = [
-  vote("p3", "p1", true, "Ben voted for you: right. Ben takes your 1 coin."),
-  vote("p1", "p3", false, "You voted for Ben: wrong. You pay 1 coin."),
-  vote("p2", "p4", false, "Asha voted for Chloe: wrong. Asha pays 1 coin."),
-  { id: "skips", art: "vote", info: { kind: "term", id: "pocket" }, players: ["p4", "p5"], text: "Chloe and Dev skipped." },
+const VOTES = [
+  { voter: "p1", target: "p3", right: false },
+  { voter: "p2", target: "p4", right: false },
+  { voter: "p3", target: "p1", right: true },
 ];
 
 /** The end: 80 coins = 68 in public totals, 9 kept and 3 left in the kitty. */
@@ -135,8 +131,8 @@ export function RoundDemo() {
       onLock={() => go(2)}
       final="Your move is final once you lock it in. Miss the deadline and you lie low on the Rooftop, taking nothing."
     >
-      {picked && picked.coins > 0 && <p className="meta">The crew sees what you put in the duffel, never your room or your pocket.</p>}
       <HiredHands rooms={ROOMS} hands={[hand]} onPlace={(_, r) => setHand(r)} />
+      {picked && picked.coins > 0 && <p className="meta">The crew sees what you put in the duffel, never your room or your pocket.</p>}
       <SeatTicks crew={CREW} done={["p2", "p4", "p5"]} did="locked in" />
     </MoveForm>,
     <Card id="alibis" title="Round 4: alibis">
@@ -144,19 +140,19 @@ export function RoundDemo() {
       <SeatTicks crew={CREW} done={["p2", "p5"]} did="answered" />
     </Card>,
     <>
+      <VotePanel crew={CREW} me="p1" notes={NOTES} done={["p2", "p3", "p5"]} cost={1} left={{ text: "0:38", share: 0.63 }} onVote={() => go(4)} />
       <SnapshotCard snap={SNAP} crew={CREW} me="p1" bulbs={BULBS} />
       <Scoreboard scores={SCORES} crew={CREW} me="p1" />
-      <VotePanel crew={CREW} me="p1" notes={NOTES} done={["p2", "p3", "p5"]} cost={1} left={{ text: "0:38", share: 0.63 }} onVote={() => go(4)} />
     </>,
     <>
       <Card id="votes" title="Round 4: the votes">
-        <RoundRecap round={4} lines={VOTES} crew={CREW} bulbs={BULBS} bustStars={3} />
+        <VoteLines crew={CREW} me="p1" votes={VOTES} />
         <p className="snap__mine">
           <span className="snap__coin" aria-hidden="true">
             <Lock />
           </span>
           <span>
-            <b>You:</b> kept <b className="num">0</b> this round, <b className="num">1</b> in all
+            <b>You:</b> Ben took the coin you pocketed. Your Pocket stays at <b className="num">1</b>.
           </span>
         </p>
       </Card>
@@ -219,8 +215,8 @@ export function RoundDemo() {
             kicker={ended ? "Round 7" : "Round 4"}
             title={moving ? "Planning: pick a room" : STEPS[step - 1]!}
             countdown={[{ label: "locks in", text: "1:24" }, { label: "closes in", text: "0:14" }, { label: "vote closes in", text: "0:38" }, { label: "round 5 starts in", text: "0:08" }][step - 1] ?? null}
-            kept={ended ? 5 : 1}
-            total={ended ? 13 : 5}
+            pocket={ended ? 5 : 1}
+            share={ended ? 13 : 5}
             bank={{ left: ended ? 0 : settled ? 41 : 50, start: 80 }}
             honesty={ended ? { reached: 55, taken: 67, line: 0.5 } : settled ? { reached: 34, taken: 39, line: 0.5 } : { reached: 26, taken: 30, line: 0.5 }}
             wanted={{ stars: 0, bust: 3 }}

@@ -122,7 +122,13 @@
   margin: 0 auto;
   padding: 0 var(--gutter-r) 16px var(--gutter-l);
 }
+/* From 1280 px the side columns leave the bank its 600 px, so it keeps its wide drawing. */
 @media (min-width: 1280px) {
+  .shell--wide {
+    grid-template-columns: 260px minmax(0, 1fr) 285px;
+  }
+}
+@media (min-width: 1440px) {
   .shell--wide {
     grid-template-columns: 296px minmax(0, 1fr) 326px;
   }

@@ -176,7 +176,7 @@ interface MoveFormProps {
 /** The move being planned: the room, its fixed coins in the two bags, and Lock it in. core §3.1 */
 export function MoveForm({ round, room, locksIn, bags, onBags, bell, notes, children, final, canLock, onLock }: MoveFormProps) {
   return (
-    <SketchFrame as="section" seed="game-move" radius={18} shadow={0.5} className="panel move" aria-labelledby="move-h">
+    <SketchFrame as="section" seed="game-move" radius={18} shadow={0.5} className="panel panel--act move" aria-labelledby="move-h">
       <div className="panel__head">
         <h2 id="move-h" className="panel__title">
           <Underline seed={`move-${round}`}>{`Round ${round} · ${room ? room.name : "Pick your room"}`}</Underline>
@@ -194,14 +194,14 @@ export function MoveForm({ round, room, locksIn, bags, onBags, bell, notes, chil
       )}
       {room && room.coins > 0 && <CoinBags key={room.name} bags={bags} onBags={onBags} />}
       {children}
-      <div className="move__foot">
-        <Button variant="primary" seed="lock" icon={<Play />} disabled={!canLock} onClick={onLock} className="move__lock">
+      <div className="panel__act">
+        <Button variant="primary" block seed="lock" icon={<Play />} disabled={!canLock} onClick={onLock} className="move__lock">
           {room ? "Lock it in" : "Pick a room"}
         </Button>
-        <p className="meta move__status" aria-live="polite">
-          {final}
-        </p>
       </div>
+      <p className="meta" aria-live="polite">
+        {final}
+      </p>
     </SketchFrame>
   );
 }

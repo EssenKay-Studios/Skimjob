@@ -151,11 +151,11 @@ function SeatEnvelope({
         </div>
         <dl className="reveal__facts">
           <div>
-            <dt>Public total</dt>
+            <dt>Share</dt>
             <dd className="num">{s.stash - kept}</dd>
           </div>
           <div className="reveal__kept">
-            <dt>Kept, hidden until now</dt>
+            <dt>Pocket, hidden until now</dt>
             <dd className="num">{kept}</dd>
           </div>
         </dl>

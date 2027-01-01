@@ -59,12 +59,6 @@ describe("the round recap", () => {
     expect(out).toContain('aria-label="About: Cameras: Ben in the Office, 2 taken"');
   });
 
-  it("draws a vote as the voter, the player they named and the coins that moved (core §3.4)", () => {
-    const out = html([{ id: "v", art: "vote", players: ["p2", "p1"], right: true, coins: 2, info: { kind: "term", id: "pocket" }, text: "Ben voted for you: right." }]);
-    expect(out).toMatch(/recap-scene__coins.*<b class="num">2<\/b>.*recap-scene__vote.*aria-label="Ben/);
-    expect(out).toContain('fill="var(--good-l)"');
-  });
-
   it("shows one quiet line for a round with nothing to list", () => {
     const out = html([]);
     expect(out.match(/<li /g)).toHaveLength(1);

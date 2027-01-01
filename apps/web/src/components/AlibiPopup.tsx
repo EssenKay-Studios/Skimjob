@@ -55,7 +55,7 @@ export function AlibiPopup({ round, rooms, mine, left, onPost }: AlibiPopupProps
                   <Lock /> Only you
                 </span>
                 <span>
-                  You were in the <b>{rooms.find((r) => r.id === mine.room)?.name}</b>: took <b className="num">{mine.took}</b>, put in <b className="num">{mine.putIn}</b>.
+                  You were in the <b>{rooms.find((r) => r.id === mine.room)?.name}</b>: took <b className="num">{mine.took}</b>, put <b className="num">{mine.putIn}</b> in the duffel.
                 </span>
               </div>
             </div>

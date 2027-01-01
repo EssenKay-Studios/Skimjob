@@ -306,8 +306,8 @@ function GameHud({ view, timers, offset, skip }: { view: PlayerView; timers: rea
       title={phase.title}
       countdown={countdown && { ...countdown, label: phase.timerLabel }}
       skip={skip}
-      kept={pocketOf(view)}
-      total={view.share}
+      pocket={pocketOf(view)}
+      share={view.share}
       bank={{ left: view.bank, start: bankTotal(view) }}
       honesty={{ ...view.honesty, line: honestyLine }}
       wanted={{ stars: view.wanted, bust: bustOf(view) }}
@@ -322,8 +322,8 @@ interface HudProps {
   readonly countdown: { readonly label: string; readonly text: string; readonly paused?: boolean } | null;
   readonly skip?: ReactNode;
   /** Your kept coins (private, so only ever yours) and your public total. core §4 */
-  readonly kept: number;
-  readonly total: number;
+  readonly pocket: number;
+  readonly share: number;
   readonly bank: { readonly left: number; readonly start: number };
   readonly honesty: { readonly reached: number; readonly taken: number; readonly line: number };
   readonly wanted: { readonly stars: number; readonly bust: number };
@@ -331,7 +331,7 @@ interface HudProps {
 }
 
 /** The status strip, from plain numbers (the gallery's round demo fills it with sample ones). */
-export function Hud({ kicker, title, countdown, skip, kept, total, bank, honesty, wanted, event }: HudProps) {
+export function Hud({ kicker, title, countdown, skip, pocket, share, bank, honesty, wanted, event }: HudProps) {
   return (
     <section className="hud" aria-label="Heist status">
       <div className="hud__phase">
@@ -356,20 +356,20 @@ export function Hud({ kicker, title, countdown, skip, kept, total, bank, honesty
           <MoneyBag
             className="hud__pocket"
             kind="pouch"
-            name="Kept"
+            name="Pocket"
             info={{ kind: "term", id: "pocket" }}
-            value={kept}
-            coins={bagCoins(kept)}
-            label={`Your kept coins: ${kept}`}
+            value={pocket}
+            coins={bagCoins(pocket)}
+            label={`Your pocket: ${pocket} coins`}
           />
           <MoneyBag
             className="hud__share"
             kind="duffel"
-            name="Total"
+            name="Share"
             info={{ kind: "term", id: "share" }}
-            value={total}
-            coins={bagCoins(total)}
-            label={`Your public total: ${total} coins`}
+            value={share}
+            coins={bagCoins(share)}
+            label={`Share: ${share} coins`}
           />
           {/* design §6.1: the bank's coins left, public; the safe empties as a share of the starting bank. */}
           <MoneyBag

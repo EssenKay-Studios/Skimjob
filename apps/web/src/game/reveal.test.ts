@@ -77,7 +77,7 @@ describe("<Reveal>", () => {
     expect(html.match(/reveal__void/g)).toHaveLength(2);
     expect(html).toContain("total over time: 4, 9");
     // core §6.2: the kept coins come out, beside the public rest of the total.
-    expect(html).toMatch(/Public total<\/dt><dd class="num">6<.*?Kept, hidden until now<\/dt><dd class="num">3</);
+    expect(html).toMatch(/Share<\/dt><dd class="num">6<.*?Pocket, hidden until now<\/dt><dd class="num">3</);
     expect(html).toContain("line 50%");
   });
 
