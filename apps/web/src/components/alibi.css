@@ -24,6 +24,10 @@
   align-items: center;
   gap: 8px;
 }
+/* Stuck while a short phone scrolls the tiles: down over the dialog's own padding, so none shows under it. */
+.alibi > .alibi__foot {
+  bottom: -14px;
+}
 .alibi__foot > .btn {
   flex: 1;
 }

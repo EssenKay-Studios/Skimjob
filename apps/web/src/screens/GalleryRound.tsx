@@ -27,10 +27,9 @@ import { TopBar } from "./TopBar";
 import "./game.css";
 
 const BULBS = 9; // 10 bodies minus 1
-const COINS: readonly [BankRoomId, number][] = [["lobby", 1], ["office", 2], ["serverRoom", 2], ["vault", 3], ["security", 0], ["rooftop", 0]];
+const COINS: readonly [BankRoomId, number][] = [["lobby", 1], ["office", 2], ["serverRoom", 2], ["vault", 3], ["depositBoxes", 2], ["security", 0], ["rooftop", 0]];
 const ROOMS = COINS.map(([id, coins]) => ({ id, coins, name: BANK_ROOM_NAMES[id] }));
 const CREW = new Map<PlayerId, SeatLook>(["Sam", "Asha", "Ben", "Chloe", "Dev"].map((name, i) => [`p${i + 1}`, { name, look: i, bot: false, tag: name.slice(0, 2) }]));
-const ALL = [...CREW.keys()];
 const HAND: BankOccupant = { id: "hand", name: "Your hired hand", look: HIRED_HAND_LOOK, tag: "HH" };
 const crook = (p: PlayerId): BankOccupant => ({ id: p, ...CREW.get(p)! });
 
@@ -45,7 +44,7 @@ const AFTER = { vault: 4, office: 3, lobby: 1, security: 1 };
 const said = (id: BankRoomId, inside: number, ...players: PlayerId[]): SnapshotRoom => ({ id, name: BANK_ROOM_NAMES[id], inside, bell: null, kind: "rings", raided: null, quiet: false, crooks: players.map((player) => ({ player, kind: "says" })) });
 const SNAP: Snapshot = {
   round: 4,
-  floors: [[said("rooftop", 4, "p5")], [said("security", 1), said("office", 2, "p1", "p3"), said("serverRoom", 0)], [said("lobby", 1, "p4")], [said("vault", 2, "p2")]],
+  floors: [[said("rooftop", 4, "p5")], [said("security", 1), said("office", 2, "p1", "p3"), said("serverRoom", 0)], [said("lobby", 1, "p4")], [said("vault", 2, "p2"), said("depositBoxes", 0)]],
   card: null,
   taken: 9,
   missing: 1,

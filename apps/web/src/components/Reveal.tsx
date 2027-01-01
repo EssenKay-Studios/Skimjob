@@ -32,6 +32,7 @@ import { Button } from "./Button";
 import { Chip } from "./Chip";
 import { HonestyMeter } from "./HonestyMeter";
 import { Lock } from "./icons";
+import { bagCoins, MoneyArt } from "./MoneyBag";
 import { SketchFrame } from "./SketchFrame";
 import { SnapshotCard } from "./SnapshotCard";
 import type { Snapshot } from "../game/snapshot";
@@ -149,16 +150,13 @@ function SeatEnvelope({
             <span className="meta">total</span>
           </span>
         </div>
-        <dl className="reveal__facts">
-          <div>
+        <div className="reveal__facts reveal__money">
+          <dl>
             <dt>Share</dt>
             <dd className="num">{s.stash - kept}</dd>
-          </div>
-          <div className="reveal__kept">
-            <dt>Pocket, hidden until now</dt>
-            <dd className="num">{kept}</dd>
-          </div>
-        </dl>
+          </dl>
+          <MoneyArt kind="pouch" value={kept} coins={bagCoins(kept)} label={`Pocket: ${kept} coins`} />
+        </div>
         <StashLine
           values={trend}
           label={`${you ? "Your" : `${name}'s`} total over time: ${trend.join(", ")}`}

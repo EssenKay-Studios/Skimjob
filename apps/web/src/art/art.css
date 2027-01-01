@@ -58,7 +58,7 @@
   fill: var(--ink);
 }
 .bank-tag__coins {
-  font-size: 17px;
+  font-size: 13px;
   stroke: var(--gold);
   stroke-width: 2px;
   paint-order: stroke;

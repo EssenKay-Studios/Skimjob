@@ -94,7 +94,7 @@ export interface VotePanelProps {
 export function VotePanel({ crew, me, claims, done, cost, left, onVote }: VotePanelProps) {
   const [pick, setPick] = useState<PlayerId | "skip" | null>(null);
   const tile = (id: PlayerId | "skip", s?: SeatLook) => (
-    <button key={id} type="button" className="alibi__tile vote-tile" aria-pressed={pick === id} onClick={() => setPick(id)}>
+    <button key={id} type="button" className={s ? "alibi__tile vote-tile" : "alibi__tile vote-tile is-skip"} aria-pressed={pick === id} onClick={() => setPick(id)}>
       {s && <CrookAvatar name={s.name} look={s.look} tag={s.tag} bot={s.bot} size={40} />}
       <span className="alibi__name">{s ? s.name : "Skip"}</span>
       {claims.has(id) ? <ClaimTag {...claims.get(id)!} /> : <span className="alibi__note">{!s && "No cost"}</span>}
@@ -106,9 +106,14 @@ export function VotePanel({ crew, me, claims, done, cost, left, onVote }: VotePa
         <Underline seed="vote">Who pocketed coins?</Underline>
       </h2>
       <CountdownBar left={left} label="vote closes in" />
-      <p className="meta">
-        Right: you take the coins they pocketed. Wrong: you pay them {cost} {cost === 1 ? "coin" : "coins"}.
-      </p>
+      <div className="vote-rule">
+        <p>
+          <b className="is-right">Right:</b> you take what they pocketed.
+        </p>
+        <p>
+          <b className="is-wrong">Wrong:</b> you pay them {cost} {cost === 1 ? "coin" : "coins"}.
+        </p>
+      </div>
       <div className="alibi__rooms" role="group" aria-label="Your vote">
         {[...crew].map(([p, s]) => p !== me && tile(p, s))}
         {tile("skip")}

@@ -77,8 +77,8 @@ describe("<Reveal>", () => {
     expect(html.match(/reveal__void/g)).toHaveLength(2);
     expect(html).toContain("total over time: 4, 9");
     // core §6.2: the kept coins come out, beside the public rest of the total.
-    expect(html).toMatch(/Share<\/dt><dd class="num">6<.*?Pocket, hidden until now<\/dt><dd class="num">3</);
-    expect(html).toContain("line 50%");
+    expect(html).toMatch(/Share<\/dt><dd class="num">6<.*?aria-label="Pocket: 3 coins"/);
+    expect(html).toContain("the line is 50%");
   });
 
   it("shows the first round with the real room, the lie and the raid", () => {

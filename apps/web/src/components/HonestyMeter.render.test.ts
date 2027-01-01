@@ -21,7 +21,8 @@ describe("honesty meter", () => {
     expect(out).toContain('aria-valuenow="75"');
     expect(out).toContain("width:75%");
     expect(out).toContain(`left:${line * 100}%`);
-    expect(out).toContain("line ⅔");
+    expect(out).toContain("the line is ⅔"); // for screen readers; on screen it is only the mark
+    expect(out).toContain('<b class="num">75%</b></span>');
   });
 
   it("is sunk below the line and fine exactly on it", () => {

@@ -153,9 +153,9 @@ describe("the scoreboard and the vote (core §3.3, §3.4)", () => {
 
   it("offers every other player and Skip, never you, says what a miss costs and ticks who has voted", () => {
     const out = renderToStaticMarkup(createElement(VotePanel, { crew, me: "p1", claims: new Map([["p2", { room: "vault" as const, coins: 3 }]]), done: ["p2"], cost: 2, left: { text: "0:38", share: 0.5 }, onVote: () => {} }));
-    expect(out.match(/class="alibi__tile vote-tile"/g)).toHaveLength(crew.size);
+    expect(out.match(/class="alibi__tile vote-tile/g)).toHaveLength(crew.size);
     expect(out).toContain("Skip");
-    expect(out).toContain("you pay them 2 coins.");
+    expect(out.replace(/<[^>]+>/g, "")).toContain("Right: you take what they pocketed.Wrong: you pay them 2 coins.");
     expect(out).toContain('aria-label="says Vault, put 3 in the duffel"');
     expect(out).toMatch(/>3<\/text>.*?>\?<\/text>/);
     expect(out).toContain("1 of 4 voted");

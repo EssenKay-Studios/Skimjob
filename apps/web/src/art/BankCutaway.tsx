@@ -135,7 +135,7 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number | null] {
 }
 
 /** Estimated width of a room's tag (no layout pass needed): its icon, its name in Pangolin and its coin. */
-const tagWidth = (text: string, size: number) => Math.round(text.length * size * 0.45 + size * 1.25 + 45);
+const tagWidth = (text: string, size: number) => Math.round(text.length * size * 0.45 + size * 1.25 + 41);
 
 /** A room's tag: its icon, its name and a coin with a number in it; a claim ends in a "?". */
 function TagCard({ name, room, size, on, coins, claim }: { name: string; room: BankRoomId; size: number; on: boolean; coins: number; claim?: boolean }) {
@@ -143,22 +143,22 @@ function TagCard({ name, room, size, on, coins, claim }: { name: string; room: B
   const h = size + 11;
   return (
     <>
-      <rect x="2.2" y="2.8" width={claim ? w + 13 : w} height={h} rx="5" fill="url(#sk-hatch)" opacity=".5" />
-      <rect width={claim ? w + 13 : w} height={h} rx="5" fill={on ? "var(--clay)" : "var(--paper-hi)"} stroke={INK} strokeWidth="1.5" />
+      <rect x="2.2" y="2.8" width={claim ? w + 11 : w} height={h} rx="5" fill="url(#sk-hatch)" opacity=".5" />
+      <rect width={claim ? w + 11 : w} height={h} rx="5" fill={on ? "var(--clay)" : "var(--paper-hi)"} stroke={INK} strokeWidth="1.5" />
       <g transform={`translate(6 ${(h - size * 1.1) / 2}) scale(${(size * 1.1) / 24})`} style={{ color: "var(--art-ink)" }}>
         <RoomGlyph room={room} />
       </g>
       <text x={size * 1.25 + 10} y={h / 2 + size * 0.36} className="bank-tag__text" style={{ fontSize: size }}>
         {name}
       </text>
-      <g transform={`translate(${w - 15} ${h / 2}) scale(2.9)`}>
+      <g transform={`translate(${w - 14} ${h / 2}) scale(2)`}>
         <Coin x={0} y={0} />
       </g>
-      <text x={w - 15} y={h / 2 + 6.2} textAnchor="middle" className="bank-tag__text bank-tag__coins">
+      <text x={w - 14} y={h / 2 + 4.7} textAnchor="middle" className="bank-tag__text bank-tag__coins">
         {coins}
       </text>
       {claim && (
-        <text x={w} y={h / 2 + 6.2} className="bank-tag__text" style={{ fontSize: 17 }}>
+        <text x={w - 1} y={h / 2 + size * 0.36} className="bank-tag__text" style={{ fontSize: size }}>
           ?
         </text>
       )}

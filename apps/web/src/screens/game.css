@@ -276,11 +276,26 @@
   align-items: center;
   gap: 5px;
 }
+/* What a vote wins or costs. */
+.vote-rule {
+  color: var(--ink);
+  font-size: var(--fs-key);
+}
+.vote-rule .is-right {
+  color: var(--good);
+}
+.vote-rule .is-wrong {
+  color: var(--bad);
+}
 /* A player you can vote for: the crook beside the name and what the crew knows of them. */
 .vote-tile {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 2px 8px;
+}
+.vote-tile.is-skip {
+  display: flex;
+  justify-content: center;
 }
 .vote-tile .claim-tag {
   grid-column: 1 / -1;

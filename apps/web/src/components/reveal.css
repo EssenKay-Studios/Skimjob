@@ -101,13 +101,11 @@
 .reveal__facts dd {
   margin: 0;
 }
-.reveal__kept {
-  padding: 2px 8px;
-  border-radius: var(--radius-chip);
-  background: var(--clay-l);
+.reveal__facts.reveal__money {
+  align-items: center;
 }
-.reveal__facts .reveal__kept dt {
-  color: var(--ink2);
+.reveal__money dl {
+  margin: 0;
 }
 .reveal__trend {
   color: var(--clay-d);

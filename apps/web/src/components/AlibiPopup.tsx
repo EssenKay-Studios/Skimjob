@@ -80,7 +80,7 @@ export function AlibiPopup({ round, rooms, mine, left, onPost }: AlibiPopupProps
             ))}
           </div>
           {/* The tip comes after the tiles: the dialog focuses its first control as it opens, and a focused "i" opens its tip over them. */}
-          <div className="alibi__foot">
+          <div className="alibi__foot panel__act">
             <Button
               variant="primary"
               seed="alibi-post"
