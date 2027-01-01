@@ -115,10 +115,12 @@ describe("the reveal — core §3.3", () => {
     expect(all(s, "roomWatched")).toEqual([]);
   });
 
-  it("the bank and the honesty meter wait for the settle, so voters aren't told how much is missing", () => {
-    expect([s.bank, s.honesty]).toEqual([64, { handedIn: 0, taken: 0 }]);
+  it("counts the round's coins for everyone before the vote: the bank and the honesty meter move", () => {
+    const honesty = { handedIn: 5, taken: 8 };
+    expect(last(s, "coinsCounted")).toEqual({ type: "coinsCounted", visibility: { kind: "public" }, round: 1, taken: 8, handedIn: 5, bank: 56, honesty });
+    expect([s.bank, s.honesty, coinsInGame(s)]).toEqual([56, honesty, 64]);
     const settled = vote(s);
-    expect([settled.bank, settled.honesty]).toEqual([64 - 8, { handedIn: 5, taken: 8 }]);
+    expect([settled.bank, settled.honesty, coinsInGame(settled)]).toEqual([56, honesty, 64]);
   });
 
   it("Security names the players in the watched room, to the watcher only, in time for the vote (core §4)", () => {

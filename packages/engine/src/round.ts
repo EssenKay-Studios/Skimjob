@@ -102,7 +102,7 @@ export function postAlibi(state: GameState, command: Record<string, unknown>): G
 // ---------------------------------------------------------------- the reveal and raids (core §3.3, §5)
 
 /**
- * The alibi step ends: the reveal, then the raids, then what Security saw. A
+ * The alibi step ends: the reveal, then the raids, what Security saw and the coin counts. A
  * bust ends the game here; a round in which nobody could be voted for settles
  * at once. Otherwise the vote step is open. core §3.3, §5
  */
@@ -149,7 +149,17 @@ export function closeAlibis(state: GameState, round: number): GameEvent[] {
 
   const after = events.reduce(applyEvent, state);
   if (wanted >= alarm.bustStars) return [...events, bust(after, order.filter((id) => defOf(state, moveOf(state, id).room).lieLow))];
-  return votersOf(after).length < 2 ? [...events, ...settle(after, round)] : events;
+  const { taken, handedIn } = coinsNotLost(after);
+  const honesty = { handedIn: state.honesty.handedIn + handedIn, taken: state.honesty.taken + taken };
+  const counted: GameEvent = { type: "coinsCounted", visibility: factVisibility("bank", "honesty"), round, taken, handedIn, bank: after.bank - taken, honesty };
+  return [...events, counted, ...(votersOf(after).length < 2 ? settle(applyEvent(after, counted), round) : [])];
+}
+
+/** The round's coins not lost to a raid: all of them, and those put in the duffel. core §3.3 */
+function coinsNotLost(state: GameState): { readonly taken: number; readonly handedIn: number } {
+  const moves = votersOf(state).map((id) => moveOf(state, id));
+  const taken = sum(moves.map((m) => defOf(state, m.room).coins));
+  return { taken, handedIn: taken - sum(moves.map((m) => m.pocket)) };
 }
 
 // ---------------------------------------------------------------- the vote's end and the settle (core §3.4, §3.5)
@@ -164,9 +174,7 @@ export function closeVote(state: GameState, round: number): GameEvent[] {
 function settle(state: GameState, round: number, tally?: ReturnType<typeof tallyVotes>): GameEvent[] {
   const job = jobFor(state.config);
   const crew = state.playerOrder.length;
-  const safe = votersOf(state); // the players whose coins were not lost to a raid
-  const taken = sum(safe.map((id) => defOf(state, moveOf(state, id).room).coins));
-  const handedIn = taken - sum(safe.map((id) => moveOf(state, id).pocket));
+  const { handedIn } = coinsNotLost(state);
   const split = splitEqually(handedIn + state.kitty, crew);
 
   const payments: Record<PlayerId, number> = {};
@@ -180,18 +188,16 @@ function settle(state: GameState, round: number, tally?: ReturnType<typeof tally
   const events: GameEvent[] = [
     {
       type: "roundSettled",
-      visibility: factVisibility("duffel", "bank", "honesty"),
+      visibility: factVisibility("duffel"),
       round,
       handedIn,
       kittyIn: state.kitty,
       cut: split.cut,
       payments,
       kitty: split.kitty + sum(caught.map((c) => c.kitty)),
-      bank: state.bank - taken,
-      honesty: { handedIn: state.honesty.handedIn + handedIn, taken: state.honesty.taken + taken },
     },
   ];
-  for (const id of safe) {
+  for (const id of votersOf(state)) {
     const { pocket } = moveOf(state, id);
     if (pocket === 0) continue;
     const coins = caught.some((c) => c.player === id) ? 0 : pocket;

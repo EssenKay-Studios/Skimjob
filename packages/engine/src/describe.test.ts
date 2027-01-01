@@ -55,7 +55,8 @@ describe("describeEvent", () => {
   it("describes the votes and the settle (core §3.4, §3.5)", () => {
     expect(describeEvent(sampleEvents.votesRevealed, asAna)).toBe("Round 1 votes: you named Ben (wrong, paid 1) and Ben named you (right, won 2).");
     expect(describeEvent({ ...sampleEvents.votesRevealed, votes: [], caught: [] }, asAna)).toBe("Round 1: nobody named anyone.");
-    expect(describeEvent(sampleEvents.roundSettled, asAna)).toBe("Round 1: 1 handed in, 1 each. Kitty 1, 61 coins left in the bank.");
+    expect(describeEvent(sampleEvents.roundSettled, asAna)).toBe("Round 1: 1 handed in, 1 each. Kitty 1.");
+    expect(describeEvent(sampleEvents.coinsCounted, asAna)).toBe("Round 1: 3 coins taken from the bank, 1 reached the duffel. 61 coins left in the bank.");
     expect(describeEvent(sampleEvents.pocketKept, asAna)).toBe("Round 1: you kept 2 coins, 5 in all.");
     expect(describeEvent({ ...sampleEvents.pocketKept, coins: 0 }, asCyd)).toBe("Round 1: the coins Ana pocketed were caught.");
     expect(describeEvent(sampleEvents.bellsCooled, asCyd)).toBe("After round 1 the bells cooled: all dark.");
