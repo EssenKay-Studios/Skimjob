@@ -13,7 +13,7 @@ describe("bulbs — core §5.1", () => {
 
   it("each body lights one, whatever it takes; the Rooftop has no bell", () => {
     const s = reveal(game(5), [["vault", 3], "vault", "security", "rooftop", "lobby"]);
-    expect(s.bells).toEqual({ vault: 2, office: 0, lobby: 1, security: 1, serverRoom: 0 });
+    expect(s.bells).toEqual({ vault: 2, office: 0, lobby: 1, security: 1, depositBoxes: 0, serverRoom: 0 });
   });
 });
 
@@ -48,6 +48,8 @@ describe("raids — core §5.2", () => {
   it("adds to the bulbs already lit, and resets the bell", () => {
     expect(hot.bells.vault).toBe(1);
     expect(last(partial, "roomRaided").players).toEqual(["p0", "p1", "p2"]);
+    // The 9 lost coins are in the raid, not in the round's count. core §3.3
+    expect(last(partial, "coinsCounted")).toMatchObject({ taken: 3, handedIn: 2, bank: hot.bank - 9 - 3 });
     expect(partial.bells.vault).toBe(0);
   });
 
@@ -90,7 +92,8 @@ describe("the bust — core §5.3", () => {
     expect(last(s, "gameEnded").outcome).toMatchObject({ result: "failed", reason: "bust", endedBy: "bust", escapees: ["p1", "p2"], winners: ["p1"] });
     // p0 has the highest total, but was in the Vault.
     expect(last(s, "gameEnded").outcome.ranking[0]).toMatchObject({ player: "p0", kept: 3 });
-    expect(all(s, "roundSettled")).toHaveLength(1);
+    // Nothing of a bust's round is counted or settled: its coins stay in the bank, but for the raids'.
+    expect([all(s, "coinsCounted").length, all(s, "roundSettled").length, s.bank]).toEqual([1, 1, 96 - 6 - 10]);
     expect(coinsInGame(s)).toBe(96);
   });
 

@@ -50,15 +50,15 @@ describe("job data is consistent", () => {
 });
 
 describe("First National Bank — core §2 to §8", () => {
-  it("coins per visitor, and no Deposit boxes (core §2)", () => {
+  it("coins per visitor (core §2)", () => {
     const coins = Object.fromEntries(Object.values(BANK_JOB.rooms).map((d) => [d.id, d.coins]));
-    expect(coins).toEqual({ lobby: 1, office: 2, managersOffice: 2, serverRoom: 2, vault: 3, security: 0, rooftop: 0 });
+    expect(coins).toEqual({ lobby: 1, office: 2, depositBoxes: 2, managersOffice: 2, serverRoom: 2, vault: 3, security: 0, rooftop: 0 });
   });
 
-  it("the Server room joins at 5 players and the Manager's office at 9 (core §2)", () => {
+  it("Deposit boxes and the Server room join at 5 players and the Manager's office at 9 (core §2)", () => {
     expect(BANK_JOB.roomTiers).toEqual([
       { minPlayers: 3, rooms: ["vault", "office", "lobby", "security", "rooftop"] },
-      { minPlayers: 5, rooms: ["serverRoom"] },
+      { minPlayers: 5, rooms: ["depositBoxes", "serverRoom"] },
       { minPlayers: 9, rooms: ["managersOffice"] },
     ]);
   });

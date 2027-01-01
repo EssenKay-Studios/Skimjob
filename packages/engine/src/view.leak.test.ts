@@ -98,7 +98,7 @@ describe("no leaks in real games — core §4", () => {
       [
         "gameCreated", "rngSeeded", "roomsSet", "bankFilled", "roundStarted",
         "moveLocked", "moveSubmitted", "defaultMoveAssigned", "movesClosed", "alibiLocked", "alibiPosted",
-        "roundRevealed", "coinsTaken", "roomRaided", "handsArrested", "roomWatched",
+        "roundRevealed", "coinsTaken", "roomRaided", "handsArrested", "roomWatched", "coinsCounted",
         "voteLocked", "voteCast", "votesRevealed", "roundSettled", "pocketKept", "bellsCooled", "bankSplit", "gameEnded",
       ].sort(),
     );
@@ -116,7 +116,12 @@ describe("two different rounds that look the same — core §4", () => {
     const one = views(["lobby", ["vault", 1], "office", "rooftop"]);
     const two = views(["lobby", "office", ["vault", 1], "rooftop"]);
     expect(one).toEqual(two);
-    expect(one[0]?.ledger.at(-1)?.event).toMatchObject({ type: "roundRevealed", handIns: { p1: 2, p2: 2 } });
+    // The totals are public before the vote: a coin is missing, but not whose.
+    expect(one[0]?.ledger.slice(-2).map((e) => e.event)).toMatchObject([
+      { type: "roundRevealed", handIns: { p1: 2, p2: 2 } },
+      { type: "coinsCounted", taken: 6, handedIn: 5 },
+    ]);
+    expect(one[0]).toMatchObject({ bank: 58, honesty: { handedIn: 5, taken: 6 } });
   });
 
   it("whose hired hand stood where, or that a body is a hired hand", () => {

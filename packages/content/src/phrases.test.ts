@@ -36,7 +36,7 @@ describe("the phrase catalog — design §15.2", () => {
   });
 
   it("every line fits the bot line limits with every room name, a two-digit number and the longest name — design §16", () => {
-    expect(rooms).toEqual(expect.arrayContaining(["Manager's office", "Server room"]));
+    expect(rooms).toEqual(expect.arrayContaining(["Manager's office", "Deposit boxes", "Server room"]));
     for (const { voice, kind, line } of all) {
       for (const room of rooms) {
         const text = line.replace("{room}", room).replace("{n}", "12").replace("{name}", NAME);

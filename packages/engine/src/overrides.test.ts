@@ -34,7 +34,7 @@ describe("validateOverrides — configs are untrusted JSON (design §17.4)", () 
   });
 
   it("rejects rooms the job doesn't have, including prototype keys from JSON.parse", () => {
-    expect(errs({ rooms: { depositBoxes: { coins: 2 } } })).toEqual(["contentOverrides.rooms.depositBoxes: job bank has no such room"]);
+    expect(errs({ rooms: { tellerLine: { coins: 2 } } })).toEqual(["contentOverrides.rooms.tellerLine: job bank has no such room"]);
     expect(errs(JSON.parse('{"rooms":{"__proto__":{"coins":3}}}'))).toHaveLength(1);
     expect(errs({ rooms: { toString: { coins: 3 } } })).toHaveLength(1);
   });

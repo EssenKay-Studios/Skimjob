@@ -19,12 +19,12 @@ A crew of 3 to 14 robs one bank in one live sitting. Each round every player sec
 | Lobby | 1 | always |
 | Office | 2 | always |
 | Vault | 3 | always |
+| Deposit boxes | 2 | 5 or more players |
 | Server room | 2 | 5 or more players |
 | Manager's office | 2 | 9 or more players |
 | Security | 0 | always |
 | Rooftop | 0 | always |
 
-  The Deposit boxes room is not in play. (Owner to confirm; it may return as a 2-coin room.)
 - **Hired hands** (§8): 2 per player with 3 players, 1 per player with 4 or 5, none with 6 or more.
 - **Bodies** = players + hired hands in play.
 
@@ -60,6 +60,8 @@ When every alibi is in, the round resolves and these become public together:
 - every **alibi**.
 
 Then raids are checked (§5). Raids resolve before the vote.
+
+Last, unless the raids were a bust, the round's coins are counted for everyone: how many were **taken from the bank** and how many of them **reached the duffel**. The bank count and the honesty meter move with them. Coins lost in a raid are counted in the raid instead. Whose coins are missing is never told.
 
 ### 3.4 Vote
 
@@ -137,7 +139,7 @@ Because a round can take at most 3 coins per player, the bank never runs short i
 
 ## 7. Conservation
 
-Every coin from the starting bank is always in exactly one place: the bank, a public total, a kept total, the kitty, or lost to a raid. Vote payments move coins between public totals. Tests check this after every command.
+Every coin from the starting bank is always in exactly one place: the bank, a public total, a kept total, the kitty, lost to a raid, or, from the reveal until the vote step ends, in the hands of the player who took it. Vote payments move coins between public totals. Tests check this after every command.
 
 ## 8. Hired hands
 
@@ -199,9 +201,10 @@ Each is final and accepted only in its own step. **A step ends by itself** insid
 | `roomRaided` | public | `room`, `players`, `lost`, `closedThrough`, `wanted` |
 | `handsArrested` | the player | `count` |
 | `roomWatched` | the player | `room`, `seen` |
+| `coinsCounted` | public | the round's `taken` and `handedIn` (raid losses left out), the new `bank` and `honesty: { handedIn, taken }` |
 | `voteLocked` / `voteCast` | public / the player | the tick / the `target` |
 | `votesRevealed` | public | `votes: { voter, target, right, coins }[]` (skips left out), `caught: { player, coins, kitty }[]` |
-| `roundSettled` | public | `handedIn`, `kittyIn`, `cut`, `payments` (net, by player), `kitty`, `bank`, `honesty: { handedIn, taken }` |
+| `roundSettled` | public | `handedIn`, `kittyIn`, `cut`, `payments` (net, by player), `kitty` |
 | `pocketKept` | the player | `coins` not caught, the new `kept` total |
 | `bellsCooled` | public | `bells` |
 | `bankSplit` | public | the last `coins`, `cut`, `kitty` |
@@ -226,7 +229,7 @@ Numbers are on `BANK_JOB` (`packages/content/src/jobs.ts`). `GameConfig.contentO
 
 - **Bulbs** are fixed at the start: an arrested hired hand does not shrink the bells.
 - **A player who misses the move timer** has their hired hands on the Rooftop too.
-- **The bank count and the honesty meter move when the round settles**, not at the reveal: a drop at the reveal would tell voters how much was pocketed. Until then the round's coins still count as in the bank, so a bust settles nothing and leaves them there. Coins lost in a raid leave the bank with the raid.
+- **The bank count and the honesty meter move at the reveal** (`coinsCounted`), before the vote, so voters know how much was pocketed but not by whom (owner). Coins lost in a raid leave the bank with the raid. A bust counts and settles nothing: the round's other coins stay in the bank.
 - **Hand-ins at the reveal** are what players put in, raided players included; the raid then takes those coins.
 - **No vote step** when fewer than 2 players can vote: the round settles at once.
 - **A right vote's coins** are paid to public totals. Its remainder joins the kitty after the round's split, so it is shared in the next one.

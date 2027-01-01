@@ -62,7 +62,7 @@ export interface GameState {
   readonly round: number;
   /** Rooms in play for this crew size. core §2 */
   readonly rooms: readonly RoomId[];
-  /** Coins left in the bank (public). A round's coins leave it when the round settles, or in its raid. core §7 */
+  /** Coins left in the bank (public). A round's coins leave it at the reveal. core §3.3, §7 */
   readonly bank: number;
   /** Seat order, matching config.players. */
   readonly playerOrder: readonly PlayerId[];

@@ -136,10 +136,7 @@ export interface VoteCast {
 
 // ---------------------------------------------------------------- the reveal and raids (core §3.3, §5)
 
-/**
- * The round's reveal; the vote step is open. The bank and the honesty meter
- * move only when the round settles. core §3.3
- */
+/** The round's reveal; the vote step is open. core §3.3 */
 export interface RoundRevealed {
   readonly type: "roundRevealed";
   readonly visibility: PublicVisibility;
@@ -203,6 +200,30 @@ export interface RoomWatched {
   readonly seen: readonly PlayerId[];
 }
 
+/** Honesty's two counts over the whole game; coins lost in a raid are in neither. core §6.2 */
+export interface Honesty {
+  readonly handedIn: number;
+  readonly taken: number;
+}
+
+/**
+ * The round's coins, counted for everyone before the vote: totals, never whose.
+ * Coins lost in a raid are in its `roomRaided` instead. Absent on a bust, which
+ * leaves the round's other coins in the bank. core §3.3
+ */
+export interface CoinsCounted {
+  readonly type: "coinsCounted";
+  readonly visibility: PublicVisibility;
+  readonly round: number;
+  /** Coins taken from the bank this round, and how many of them reached the duffel. */
+  readonly taken: number;
+  readonly handedIn: number;
+  /** Coins left in the bank. */
+  readonly bank: number;
+  /** The honesty meter so far. */
+  readonly honesty: Honesty;
+}
+
 // ---------------------------------------------------------------- the vote and the settle (core §3.4, §3.5)
 
 /** One vote. `coins` is what the voter gains (right) or pays the target (wrong). core §3.4 */
@@ -227,12 +248,6 @@ export interface VotesRevealed {
   readonly caught: readonly { readonly player: PlayerId; readonly coins: number; readonly kitty: number }[];
 }
 
-/** Honesty's two counts over the whole game; coins lost in a raid are in neither. core §6.2 */
-export interface Honesty {
-  readonly handedIn: number;
-  readonly taken: number;
-}
-
 /** The round's public settling. core §3.5 steps 1 and 2 */
 export interface RoundSettled {
   readonly type: "roundSettled";
@@ -248,10 +263,6 @@ export interface RoundSettled {
   readonly payments: Readonly<Record<PlayerId, number>>;
   /** The kitty now: the split's remainder and any coins a right vote left over. */
   readonly kitty: number;
-  /** Coins left in the bank. */
-  readonly bank: number;
-  /** The honesty meter so far. */
-  readonly honesty: Honesty;
 }
 
 /** The player's pocketed coins were settled: `coins` of them were not caught, and `kept` is their hidden total now. core §3.5 step 3 */
@@ -340,6 +351,7 @@ export type GameEvent =
   | RoomRaided
   | HandsArrested
   | RoomWatched
+  | CoinsCounted
   | VoteLocked
   | VoteCast
   | VotesRevealed

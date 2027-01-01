@@ -97,7 +97,7 @@ describe("viewFor — the viewer's own data and the public table — core §4", 
       raided: [],
     });
     const raided = reveal(game(5, { alarm: { bulbs: 1 } }), ["vault", "vault", "lobby", "office", "rooftop"]);
-    expect(viewFor(raided, "p4")).toMatchObject({ bank: 74, closed: { vault: 3 }, wanted: 1, raided: ["p0", "p1"] });
+    expect(viewFor(raided, "p4")).toMatchObject({ bank: 71, honesty: { handedIn: 3, taken: 3 }, closed: { vault: 3 }, wanted: 1, raided: ["p0", "p1"] });
   });
 
   it("the ticks of the open step are public, and start again with each step", () => {

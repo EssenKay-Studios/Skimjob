@@ -115,6 +115,8 @@ function applyChange(state: GameState, event: GameEvent): GameState {
       };
     case "handsArrested":
       return updatePlayer(state, event.player, () => ({ arrested: event.count }));
+    case "coinsCounted":
+      return { ...state, bank: event.bank, honesty: event.honesty };
     case "votesRevealed":
       // core §3.4: a right vote resets the voter's misses; a skip leaves them. The coins move in `roundSettled`.
       return event.votes.reduce((s, v) => updatePlayer(s, v.voter, (p) => ({ missStreak: v.right ? 0 : p.missStreak + 1 })), state);
@@ -122,8 +124,6 @@ function applyChange(state: GameState, event: GameEvent): GameState {
       return {
         ...mapPlayers(state, (p) => ({ total: p.total + event.cut + (event.payments[p.id] ?? 0) })),
         kitty: event.kitty,
-        bank: event.bank,
-        honesty: event.honesty,
       };
     case "pocketKept":
       return updatePlayer(state, event.player, () => ({ kept: event.kept }));

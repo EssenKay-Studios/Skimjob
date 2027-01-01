@@ -80,6 +80,8 @@ export const totals = (state: GameState): number[] => state.playerOrder.map((id)
 /** Each seat's kept coins, in seat order. */
 export const kept = (state: GameState): number[] => state.playerOrder.map((id) => state.players[id]?.kept ?? NaN);
 
-/** Every coin's place: this must always be the bank's starting pile. core §7 */
-export const coinsInGame = (state: GameState): number =>
-  state.bank + state.kitty + state.lost + [...totals(state), ...kept(state)].reduce((a, b) => a + b, 0);
+/** Every coin's place: this must always be the bank's starting pile. Until the vote step ends, the round's coins are still in the players' hands. core §7 */
+export const coinsInGame = (state: GameState): number => {
+  const inHand = state.phase.kind === "vote" ? all(state, "coinsTaken").filter((e) => e.round === state.round).map((e) => e.duffel + e.pocket) : [];
+  return state.bank + state.kitty + state.lost + [...totals(state), ...kept(state), ...inHand].reduce((a, b) => a + b, 0);
+};

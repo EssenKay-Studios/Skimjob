@@ -82,6 +82,8 @@ function line(e: GameEvent, ctx: DescribeContext): string {
       return `${you(e.player) ? "Your" : `${ctx.name(e.player)}'s`} hired ${e.count === 1 ? "hand was" : `hands (${e.count}) were`} arrested in round ${e.round} and will sit out the next one.`;
     case "roomWatched":
       return `Round ${e.round}, on the cameras: ${e.seen.length === 0 ? "nobody" : names(e.seen)} in ${the(e.room)}${you(e.player) ? "" : ` (seen by ${ctx.name(e.player)})`}.`;
+    case "coinsCounted":
+      return `Round ${e.round}: ${coins(e.taken)} taken from the bank, ${e.handedIn} reached the duffel. ${coins(e.bank)} left in the bank.`;
     case "voteLocked":
       return `${verb(e.player, "locked", "locked")} in a vote for round ${e.round}.`;
     case "voteCast":
@@ -91,7 +93,7 @@ function line(e: GameEvent, ctx: DescribeContext): string {
         ? `Round ${e.round}: nobody named anyone.`
         : `Round ${e.round} votes: ${list(e.votes.map((v) => `${verb(v.voter, "named", "named")} ${who(v.target)} (${v.right ? `right, won ${v.coins}` : `wrong, paid ${v.coins}`})`))}.`;
     case "roundSettled":
-      return `Round ${e.round}: ${e.handedIn} handed in, ${e.cut} each. Kitty ${e.kitty}, ${coins(e.bank)} left in the bank.`;
+      return `Round ${e.round}: ${e.handedIn} handed in, ${e.cut} each. Kitty ${e.kitty}.`;
     case "pocketKept":
       return e.coins === 0
         ? `Round ${e.round}: the coins ${verb(e.player, "pocketed", "pocketed")} were caught.`

@@ -79,11 +79,11 @@ export interface PlayerView {
   /** The latest round started; 0 during setup. Kept because not every phase carries it. */
   readonly round: number;
   readonly rooms: readonly RoomId[];
-  /** Coins left in the bank; a round's coins leave it when the round settles. core §4 */
+  /** Coins left in the bank; a round's coins leave it at the reveal. core §3.3 */
   readonly bank: number;
   /** Coins carried into the next split. core §3.5 */
   readonly kitty: number;
-  /** The honesty meter, as of the last settled round. core §6.2 */
+  /** The honesty meter, as of the last reveal. core §3.3, §6.2 */
   readonly honesty: Honesty;
   /** Bulbs on every bell: one more body and the room is raided. core §5.1 */
   readonly bulbs: number;

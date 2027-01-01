@@ -53,6 +53,7 @@ export const sampleEvents: { readonly [T in GameEventType]: EventOfType<T> } = {
   roomRaided: { type: "roomRaided", visibility: PUBLIC, round: 1, room: "vault", players: [ana], lost: 3, closedThrough: 3, wanted: 1 },
   handsArrested: { type: "handsArrested", visibility: privateTo(ben), player: ben, round: 1, count: 1 },
   roomWatched: { type: "roomWatched", visibility: privateTo(ben), player: ben, round: 1, room: "vault", seen: [ana] },
+  coinsCounted: { type: "coinsCounted", visibility: PUBLIC, round: 1, taken: 3, handedIn: 1, bank: 61, honesty: { handedIn: 1, taken: 3 } },
   voteLocked: { type: "voteLocked", visibility: PUBLIC, player: ben, round: 1 },
   voteCast: { type: "voteCast", visibility: privateTo(ben), player: ben, round: 1, target: ana },
   votesRevealed: {
@@ -74,8 +75,6 @@ export const sampleEvents: { readonly [T in GameEventType]: EventOfType<T> } = {
     cut: 1,
     payments: { [ana]: -1, [ben]: 3 },
     kitty: 1,
-    bank: 61,
-    honesty: { handedIn: 1, taken: 3 },
   },
   pocketKept: { type: "pocketKept", visibility: privateTo(ana), player: ana, round: 1, coins: 2, kept: 5 },
   bellsCooled: { type: "bellsCooled", visibility: PUBLIC, round: 1, bells: { vault: 0, office: 0, lobby: 0, security: 0 } },

@@ -64,7 +64,7 @@ export const BANK_JOB: JobDef = {
   name: "First National Bank",
   roomTiers: [
     { minPlayers: 3, rooms: ["vault", "office", "lobby", "security", "rooftop"] },
-    { minPlayers: 5, rooms: ["serverRoom"] },
+    { minPlayers: 5, rooms: ["depositBoxes", "serverRoom"] },
     { minPlayers: 9, rooms: ["managersOffice"] },
   ],
   rooms: {
@@ -73,6 +73,7 @@ export const BANK_JOB: JobDef = {
     lobby: { id: "lobby", name: "Lobby", coins: 1, lieLow: false, info: "none" },
     security: { id: "security", name: "Security", coins: 0, lieLow: false, info: "watchRoom" },
     rooftop: { id: "rooftop", name: "Rooftop", coins: 0, lieLow: true, info: "none" },
+    depositBoxes: { id: "depositBoxes", name: "Deposit boxes", coins: 2, lieLow: false, info: "none" },
     serverRoom: { id: "serverRoom", name: "Server room", coins: 2, lieLow: false, info: "none" },
     managersOffice: { id: "managersOffice", name: "Manager's office", coins: 2, lieLow: false, info: "none" },
   },
